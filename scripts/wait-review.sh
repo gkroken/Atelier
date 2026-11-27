@@ -6,6 +6,8 @@
 #   scripts/wait-review.sh            HEAD
 #   scripts/wait-review.sh 37b73c6    a given commit
 #
+# After a recheck request (code_review/recheck/atelier-<sha>.md), only a report newer than the
+# request counts, so the old report never answers it.
 # Gives up after ATELIER_REVIEW_WAIT seconds (default 3 hours), exit 1.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,7 +17,9 @@ report="$root/code_review/reports/atelier-$sha.md"
 limit=${ATELIER_REVIEW_WAIT:-10800}
 poll=${ATELIER_REVIEW_POLL:-30}
 waited=0
-until [[ -f $report ]]; do
+recheck="$root/code_review/recheck/atelier-$sha.md"
+answered() { [[ -f $report ]] && { [[ ! -f $recheck ]] || [[ $report -nt $recheck ]]; }; }
+until answered; do
     (( waited >= limit )) && { echo "no review of atelier-$sha after $waited s"; exit 1; }
     sleep "$poll"; waited=$((waited + poll))
 done
