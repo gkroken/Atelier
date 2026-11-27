@@ -84,6 +84,21 @@ reference.
 Workbench server (copy its SSSD ID-mapping config), or existing home folders will look
 like someone else's.
 
+**Amended 2026-11-27 — how OIDC is built (spine #2c).** As in forge, the reference this
+ADR names: `github.com/coreos/go-oidc/v3` (Apache-2.0) verifies ID tokens and fetches the
+provider's keys, with `golang.org/x/oauth2` (BSD-3-Clause) for the code exchange;
+`github.com/go-jose/go-jose/v4` (Apache-2.0) comes with go-oidc. Hand-written JWT and JWKS
+handling (algorithm choice, key rotation, `kid` lookup) is where sign-in bugs live, so a
+widely used library is the safer choice here, unlike the hundred lines of PAM binding in
+ADR-0017. The flow follows the OAuth 2.0 Security BCP (RFC 9700): authorization code
+with PKCE (S256) even though Atelier is a confidential client, plus state and a nonce,
+and `azp` checked when a token names several audiences. Scopes are `openid profile`
+only. The username claim must be a plain string; it is resolved through `getpwnam`, then
+PAM's account check (`pam.Checker.Account`), so an IdP name that matches a local or
+system account, or an AD account that is disabled or locked, can't sign in. Discovery is
+lazy and retried: Atelier starts, and password sign-in works, while the provider is down.
+`internal/auth/oidc`; a fake provider for tests in `internal/auth/oidc/oidctest`.
+
 ---
 
 ## ADR-0006 — Home folders on the host or NFS, bind-mounted; only your own

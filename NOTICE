@@ -11,3 +11,18 @@ go.yaml.in/yaml/v2 v2.4.2
     Licensed under the Apache License, Version 2.0.
   MIT License, Copyright (c) 2006 Kirill Simonov (files ported from libyaml;
   see LICENSE.libyaml in the module)
+
+github.com/coreos/go-oidc/v3 v3.21.0
+  Apache License 2.0, Copyright 2014 CoreOS, Inc. Its NOTICE reads:
+    CoreOS Project
+    Copyright 2014 CoreOS, Inc
+    This product includes software developed at CoreOS, Inc.
+    (http://www.coreos.com/).
+
+github.com/go-jose/go-jose/v4 v4.1.9
+  Apache License 2.0 (no NOTICE file)
+  BSD-3-Clause, Copyright (c) 2012 The Go Authors (its json package, forked from
+  encoding/json)
+
+golang.org/x/oauth2 v0.38.0
+  BSD-3-Clause, Copyright 2009 The Go Authors
