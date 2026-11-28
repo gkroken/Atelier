@@ -340,7 +340,10 @@ groups in `atelier.yaml`, resolved from the OS at sign-in like every other group
 Ordered by how much they change the design. Each has a recommendation; the UI spec and
 mockup prompt assume the recommendation.
 
-**D1. What counts as idle.** *Recommendation:* a session is idle when no browser has had
+**D1. What counts as idle.** *Decided 2026-11-28, refined in `docs/design/idle.md`,
+which governs where they differ: an open tab's background polling and heartbeats don't
+count as activity, and the CPU threshold is 0.05 cores, not a share of the limit.*
+*Original recommendation:* a session is idle when no browser has had
 it open (no HTTP or websocket traffic through the proxy) **and** its CPU use has stayed
 below 5 % of its limit, both for the whole timeout (default 4 h). Proxy traffic alone
 would suspend an overnight model fit the moment the user closes the laptop, losing it.

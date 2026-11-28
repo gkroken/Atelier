@@ -10,8 +10,11 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 **Current status (2026-11-28):** spines #0, #1, #1b, #3 and #6 done; #2 done except trying
 OIDC against a real provider; #5 in progress (suspend/resume done; idle waits on the
 user's answer in docs/design/idle.md); #4 in progress (dashboard, New Session and
-confirmations; names, folders and images wait on decisions). **NEXT = spine #7**
-(admin dashboard, image management), and the rest of #4/#5 as decisions arrive. The
+confirmations). The user approved on 2026-11-28: the schema change for session names,
+folders and why a session was suspended; the admin role (D3, admin.groups) and the image
+catalogue for #7; pulling the code-server and JupyterLab images. **NEXT:** #4 names and
+folders, then #7, then idle (#5). Keycloak and SSSD in containers stand in for the real
+OIDC and SSSD checks; the bare-metal firewall run waits for a real server. The
 re-measure on the work server is owed.
 
 ---
@@ -188,8 +191,8 @@ Dependency-ordered. Each item lists what "done" means.
   the suspend, leaving the session running (atelier-0740cf8-N1). Web: Suspend and
   Resume on the home page; opening a suspended session, from /open or its own URL,
   offers Resume rather than resuming on a GET. Left: the code-server/Jupyter steps,
-  idle detection (proposal in docs/design/idle.md, answering atelier-acb6372-N1; waits on
-  the user's answer to whether an open tab keeps a session awake, atelier-048bd16-N1). Started early while #3 waited
+  idle detection (docs/design/idle.md, accepted 2026-11-28: an open tab alone doesn't
+  keep a session awake). Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the
