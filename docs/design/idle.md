@@ -2,7 +2,8 @@
 
 **Status:** proposal, 2026-11-28. Answers atelier-acb6372-N1 before any idle timer is
 built. It refines decision D1 in `product-design.md` (traffic **and** CPU, 4 h default),
-which the user approved. Nothing here is implemented yet.
+which the user approved; where D1 says "5 % of its limit", this note's absolute CPU
+threshold replaces it (see "CPU"). Nothing here is implemented yet.
 
 ## Why this needs care
 
@@ -27,7 +28,7 @@ step and suspends the session (the same Suspend as the button). Any one signal s
 | Signal | Busy when | Measured |
 |---|---|---|
 | **User activity** | the proxy carried a request from a browser that the IDE definition doesn't mark as background, or websocket data from the browser above the definition's keepalive level | per minute, in the proxy |
-| **CPU** | the container's CPU use averaged over a 5-minute window is at or above 5 % of its CPU limit | every minute, from the backend |
+| **CPU** | the container's CPU use averaged over a 5-minute window is at or above 0.05 cores (5 % of one core), whatever its limit or the host's size | every minute, from the backend |
 | **The save step** | the IDE's save step fails when the timer runs out | once, at suspend |
 
 ### User activity: what counts
@@ -51,16 +52,23 @@ Consequence, stated plainly: someone who reads a long notebook without touching
 anything for 4 h, while nothing runs, gets suspended. That is intended. They resume in
 about the time a start takes, with their files and, for RStudio, their R state.
 
-### CPU: relative to what
+### CPU: an absolute amount, not a share
 
-- **The session's own CPU limit**, not one core and not the host. A 4-core session using
-  one full core is at 25 %: busy. A session with no limit is measured against the
-  host's core count.
+- **Busy at 0.05 cores or more**, that is 50 ms of CPU each second, averaged over the
+  window. Not a percentage of the session's limit or of the host: either would make the
+  bar for "busy" rise with the machine. Sessions have no CPU limit until spine #6, so a
+  share of the host would put a single-threaded job using one full core at 1/32 ≈ 3 %
+  on a 32-core server: "quiet", and suspended (atelier-0369a0a-F1). An absolute
+  threshold treats a one-core job as busy on any host and under any profile.
 - **Averaged over 5 minutes**, from the container's cumulative CPU time read once a
   minute, so a single burst or a single quiet minute doesn't decide.
-- **5 %** of a 1-core session is 50 ms of CPU each second. Measure the background CPU of
-  an idle RStudio, code-server and JupyterLab before switching the timer on, and raise
-  the threshold for an IDE whose idle load is near it.
+- Measure the background CPU of an idle RStudio, code-server and JupyterLab before
+  switching the timer on. Raise the threshold for an IDE whose idle load is near it,
+  never above what one busy thread uses.
+- Reading it cheaply: the cumulative CPU time is all the average needs. Read it with
+  Docker's single-sample stats (`stream=false&one-shot=true`; the default samples twice,
+  1-2 s per container) or from the container's cgroup `cpu.stat`, through the backend,
+  for all sessions concurrently with a bound (atelier-0369a0a-N2).
 
 ### The save step as a busy signal
 
@@ -110,16 +118,24 @@ each run long enough to cover several windows with a short test timeout:
 2. **Tab closed, nothing running**: suspends.
 3. **Tab closed, CPU job running** (an R loop, a Python loop): never suspends.
 4. **Tab closed, R waiting** (`Sys.sleep`, a blocked read): RStudio doesn't suspend (the
-   save step refuses); the result for the others is recorded as the known gap.
+   save step refuses); the result for the others is recorded as the known gap. Then let
+   the job finish and check that rserver kept no pending suspend from the refused
+   step: the R session must not suspend itself to disk later while the container is
+   up, which would drop its connections and external pointers (atelier-0369a0a-N1).
+   If it does, the save step must cancel the request when it gives up.
 5. **Typing in the editor every few minutes**: never suspends.
 6. **Keep running on**: never suspends until the cap.
+7. **A single-threaded job on a big host**: one core busy on a host with more than 20
+   cores, tab closed: never suspends. A unit test also checks that the busy decision
+   doesn't depend on the host's core count or the session's limit (atelier-0369a0a-F1).
 
 ## Decisions taken in this proposal (for the product)
 
 - Background polling and heartbeats don't count as activity. The alternative, counting
   all traffic, would make idle suspension useless for anyone who leaves tabs open.
 - A failed save step means busy, for idle as for the button.
-- CPU is measured against the session's limit, over 5-minute windows.
+- CPU is an absolute amount, busy at 0.05 cores, over 5-minute windows: not a share of
+  the limit or host (atelier-0369a0a-F1).
 - The idle timer is off for each IDE until its validation passes.
 - A per-session Keep running option with a cap covers jobs that wait without CPU.
   This is new: the UI spec gets it in spine #4.
