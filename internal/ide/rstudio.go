@@ -32,6 +32,7 @@ var RStudio = Definition{
 	Name:       "rstudio",
 	Title:      "RStudio",
 	Mark:       "R",
+	Tint:       "#3B6EA5",
 	Image:      "rocker/rstudio:4.5",
 	Port:       8787,
 	Entrypoint: []string{"/bin/sh", "-c"},

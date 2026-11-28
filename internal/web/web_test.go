@@ -312,7 +312,7 @@ func TestSignInStartOpen(t *testing.T) {
 		t.Errorf("a successful sign-in was delayed: %v", e.slept)
 	}
 	id := e.start(b)
-	if w := b.do("GET", mainOrigin+"/", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="muted">alice</span>`) {
+	if w := b.do("GET", mainOrigin+"/", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="who">alice</span>`) {
 		t.Fatalf("home: %d %s", w.Code, w.Body)
 	}
 	e.ideGot = nil
@@ -366,7 +366,7 @@ func TestSpellingsShareOneAccount(t *testing.T) {
 	a2.signIn("ALICE", "pw-a")
 	a3.signIn("alice@corp", "pw-a")
 	for _, b := range []*browser{a2, a3} {
-		if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="muted">alice</span>`) {
+		if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="who">alice</span>`) {
 			t.Errorf("home: %s", w.Body)
 		}
 		if w := b.open(id); w.Code != 200 {

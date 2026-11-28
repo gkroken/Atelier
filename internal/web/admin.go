@@ -57,10 +57,11 @@ func (f *Front) isAdmin(r *http.Request, user string) bool {
 
 // adminRow is one session in the overview (ui-spec §6.1).
 type adminRow struct {
-	ID, Owner, Name, Mark, IDE, Folder string
-	StateText, Class, Profile, Limits  string
-	Age                                string
-	Running, Suspended                 bool
+	ID, Owner, Name, Mark, Tint, IDE  string
+	Folder                            string
+	StateText, Class, Profile, Limits string
+	Age                               string
+	Running, Suspended                bool
 }
 
 func (f *Front) adminSessions(w http.ResponseWriter, r *http.Request, user string) {
@@ -75,7 +76,7 @@ func (f *Front) adminSessions(w http.ResponseWriter, r *http.Request, user strin
 	var reserved int64
 	for _, s := range sessions {
 		d := f.definition(s.IDE)
-		row := adminRow{ID: s.ID, Owner: s.Owner, Name: d.Title, Mark: d.Mark, IDE: d.Title, Profile: "—", Limits: "no limits", Age: span(now.Sub(s.Started))}
+		row := adminRow{ID: s.ID, Owner: s.Owner, Name: d.Title, Mark: d.Mark, Tint: d.Tint, IDE: d.Title, Profile: "—", Limits: "no limits", Age: span(now.Sub(s.Started))}
 		if s.Name != "" {
 			row.Name = s.Name
 		}
@@ -128,7 +129,7 @@ func (f *Front) adminConfirm(w http.ResponseWriter, r *http.Request, user, actio
 		name = s.Name
 	}
 	f.render(w, http.StatusOK, adminConfirmPage, map[string]any{
-		"User": user, "Admin": true, "Action": action, "ID": s.ID, "Name": name, "Owner": s.Owner,
+		"User": user, "Admin": true, "Tab": "sessions", "Action": action, "ID": s.ID, "Name": name, "Owner": s.Owner,
 	})
 }
 
@@ -156,7 +157,7 @@ type imageRow struct {
 	Name, Title, Description, Reference string
 	IDEs                                []ide.Definition
 	State, Class, Detail, Error         string
-	Pulled, InUse                       string
+	Pulled, Digest, InUse               string
 	Retry                               bool
 }
 
@@ -211,7 +212,7 @@ func (f *Front) adminImages(w http.ResponseWriter, r *http.Request, user string)
 			row.Pulled = "Already on the server"
 		}
 		if d := strings.TrimPrefix(im.Digest, "sha256:"); d != "" && im.State == launcher.ImageReady {
-			row.Pulled += " · " + d[:min(12, len(d))]
+			row.Digest = "sha256:" + d[:min(12, len(d))] + "…"
 		}
 		rows = append(rows, row)
 	}

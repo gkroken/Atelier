@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,10 @@ func TestDefinitionsAreComplete(t *testing.T) {
 	for _, name := range Names() {
 		d, _ := Lookup(name)
 		t.Run(name, func(t *testing.T) {
+			// The tint goes into a style attribute, so it must be exactly a colour.
+			if !regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`).MatchString(d.Tint) {
+				t.Errorf("Tint %q is not #rrggbb", d.Tint)
+			}
 			if d.Title == "" || d.Image == "" || len(d.Cmd) == 0 {
 				t.Errorf("missing Title, Image or Cmd: %+v", d)
 			}

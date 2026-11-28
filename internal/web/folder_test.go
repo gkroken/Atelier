@@ -21,7 +21,7 @@ func TestFolderInTheWeb(t *testing.T) {
 	}
 	w := b.do("POST", mainOrigin+"/start", url.Values{"ide": {"fake"}, "folder": {"~/projects/thesis"}}, nil)
 	id := strings.TrimPrefix(w.Header().Get("Location"), "/open/")
-	if home := b.do("GET", mainOrigin+"/", nil, nil).Body.String(); !strings.Contains(home, "~/projects/thesis · Started") {
+	if home := b.do("GET", mainOrigin+"/", nil, nil).Body.String(); !strings.Contains(home, `<span class="mono">~/projects/thesis</span>`) {
 		t.Errorf("row: %s", home)
 	}
 	w = b.do("POST", mainOrigin+"/start", url.Values{"ide": {"fake"}, "folder": {"../bob"}}, nil)

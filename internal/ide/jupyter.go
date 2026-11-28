@@ -21,6 +21,7 @@ var JupyterLab = Definition{
 	Name:       "jupyterlab",
 	Title:      "JupyterLab",
 	Mark:       "J",
+	Tint:       "#B8661A",
 	Image:      "quay.io/jupyter/minimal-notebook:lab-4.6.5",
 	Port:       8888,
 	Entrypoint: []string{"/bin/sh", "-c"},

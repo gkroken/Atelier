@@ -100,6 +100,23 @@ func TestAdminPages(t *testing.T) {
 	}
 }
 
+// The Administration link shows on every signed-in page for an admin, not only the
+// dashboard; never for anyone else.
+func TestAdministrationLinkOnEveryPage(t *testing.T) {
+	e, admin, bob, bobID := adminEnv(t)
+	aliceID := e.start(admin)
+	for _, p := range []string{"/", "/new", "/rename?id=" + aliceID, "/suspend?id=" + aliceID, "/quit?id=" + aliceID, "/admin/sessions", "/admin/images"} {
+		if page := admin.do("GET", mainOrigin+p, nil, nil).Body.String(); !strings.Contains(page, `href="/admin/sessions"`) {
+			t.Errorf("admin GET %s: no Administration link", p)
+		}
+	}
+	for _, p := range []string{"/", "/new", "/rename?id=" + bobID, "/quit?id=" + bobID} {
+		if page := bob.do("GET", mainOrigin+p, nil, nil).Body.String(); strings.Contains(page, "/admin/") {
+			t.Errorf("bob GET %s shows an admin link", p)
+		}
+	}
+}
+
 func TestSpanAndGB(t *testing.T) {
 	for in, want := range map[int64]string{512 << 20: "512 MB", 1 << 30: "1 GB", 412 << 30: "412 GB"} {
 		if got := gb(in); got != want {

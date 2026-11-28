@@ -13,7 +13,8 @@ import (
 
 // row is one session as the dashboard shows it.
 type row struct {
-	ID, Mark, IDE, Started   string
+	ID, Mark, Tint, IDE      string
+	Started                  string
 	Name                     string // the user's name for it, else the IDE's title
 	Folder                   string // "~/projects/thesis"; empty for the home
 	Named                    bool
@@ -30,7 +31,7 @@ func (f *Front) definition(name string) ide.Definition {
 
 func (f *Front) row(s launcher.Session) row {
 	d := f.definition(s.IDE)
-	r := row{ID: s.ID, Mark: d.Mark, IDE: d.Title, Started: "Started " + f.when(s.Started), Name: d.Title}
+	r := row{ID: s.ID, Mark: d.Mark, Tint: d.Tint, IDE: d.Title, Started: "Started " + f.when(s.Started), Name: d.Title}
 	if s.Name != "" {
 		r.Name, r.Named = s.Name, true
 	}
@@ -148,7 +149,7 @@ func (f *Front) newSession(w http.ResponseWriter, r *http.Request, user string) 
 	none := lv.Grant.Limited && len(profiles) == 0
 	choices, anyImage := f.ideImages()
 	f.render(w, http.StatusOK, newPage, map[string]any{
-		"User": user, "IDEs": choices, "Catalogue": f.o.Launcher.HasCatalogue(), "Limits": lv, "Profiles": profiles, "MaxName": launcher.MaxNameLen,
+		"User": user, "Admin": f.isAdmin(r, user), "IDEs": choices, "Catalogue": f.o.Launcher.HasCatalogue(), "Limits": lv, "Profiles": profiles, "MaxName": launcher.MaxNameLen,
 		"NoneGranted": none, "Off": lv.AtCap || lv.LoadErr || none || !anyImage,
 	})
 }
@@ -238,7 +239,7 @@ func (f *Front) confirm(w http.ResponseWriter, r *http.Request, user, action str
 		return
 	}
 	d := f.definition(s.IDE)
-	data := map[string]any{"User": user, "Session": s, "Action": action, "IDE": d.Title, "Keeps": d.SuspendKeeps}
+	data := map[string]any{"User": user, "Admin": f.isAdmin(r, user), "Session": s, "Action": action, "IDE": d.Title, "Keeps": d.SuspendKeeps}
 	what := d.Title
 	if s.Name != "" {
 		what = "“" + s.Name + "”"

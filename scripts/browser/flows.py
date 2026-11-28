@@ -106,11 +106,14 @@ with sync_playwright() as p:
 
     # Suspend through its confirmation.
     pg.goto(main + "/")
+    pg.click(f"#s-{sid} details.more summary")  # Suspend, Rename and Quit are in the row's menu
+    check("the row's menu opens without JavaScript", pg.is_visible(f"#s-{sid} a:has-text('Suspend')"))
     pg.click(f"#s-{sid} a:has-text('Suspend')")
     check("the suspend confirmation names what stops", "Running code stops" in pg.content())
     pg.click("button:has-text('Suspend session')")
     pg.wait_for_url(main + "/", timeout=120000)
     check("the row says who suspended it", "by you" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
+    pg.click(f"#s-{sid} details.more summary")
     pg.click(f"#s-{sid} a:has-text('Rename')")
     pg.fill("input[name=name]", "Thesis, chapter 4")
     pg.click("button:has-text('Save')")
@@ -128,6 +131,7 @@ with sync_playwright() as p:
 
     # Quit through its confirmation: the session is gone.
     pg.goto(main + "/")
+    pg.click(f"#s-{sid} details.more summary")
     pg.click(f"#s-{sid} a:has-text('Quit')")
     pg.click("button:has-text('Quit session')")
     pg.wait_for_url(main + "/", timeout=120000)

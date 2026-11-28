@@ -52,12 +52,12 @@ func TestNewSessionOffersTheGrantedSizes(t *testing.T) {
 	page := b.do("GET", mainOrigin+"/new", nil, nil).Body.String()
 	if !strings.Contains(page, `name="profile" value="small" checked`) || !strings.Contains(page, `name="profile" value="large">`) ||
 		strings.Index(page, `value="small"`) > strings.Index(page, `value="large"`) || !strings.Contains(page, "8 CPUs · 64 GB") ||
-		!strings.Contains(page, "Need more?") || strings.Contains(page, "disabled") {
+		!strings.Contains(page, "Need more?") || strings.Contains(page, " disabled>") {
 		t.Errorf("two sizes: %s", page)
 	}
 	e.policy.grants["alice"] = launcher.Grant{Limited: true, Profiles: []launcher.Profile{smallP}, Cap: 4}
 	page = b.do("GET", mainOrigin+"/new", nil, nil).Body.String()
-	if !strings.Contains(page, `type="hidden" name="profile" value="small"`) || !strings.Contains(page, "Small · 2 CPUs · 8 GB") ||
+	if !strings.Contains(page, `type="hidden" name="profile" value="small"`) || !strings.Contains(page, `<span class="t">Small</span><span class="d">2 CPUs · 8 GB</span>`) ||
 		strings.Contains(page, `type="radio" name="profile"`) || strings.Contains(page, "Need more?") {
 		t.Errorf("one size: %s", page)
 	}

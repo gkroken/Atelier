@@ -29,6 +29,9 @@ type Definition struct {
 	Title string
 	// Mark is the short monogram shown beside Title (ui-spec §2: no vendor logos).
 	Mark string
+	// Tint is the colour of the Mark's tile, "#rrggbb": a muted hue per IDE, so the
+	// tiles tell IDEs apart at a glance (always beside the IDE's name).
+	Tint string
 	// Image is the image sessions use until admins publish their own (ADR-0014, spine
 	// #7). It must already be on the host (ADR-0004).
 	Image string
