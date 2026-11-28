@@ -4,12 +4,16 @@
 //
 // Group membership comes from the OS at every decision (account.Resolve, so through
 // SSSD for AD), so a change in AD applies at the next start, not the next sign-in. A
-// configured group the OS doesn't know is a group nobody is in: it grants nothing.
+// configured group the OS says doesn't exist is a group nobody is in: it grants
+// nothing. A lookup that fails for another reason (SSSD unreachable) fails the whole
+// decision, so the user is told to try again rather than given less than they have
+// (atelier-1e50f6c-N1).
 package limits
 
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os/user"
@@ -65,10 +69,16 @@ func (p *Policy) Grant(_ context.Context, name string) (launcher.Grant, error) {
 	for _, g := range acct.Groups {
 		member[g] = true
 	}
+	var lookupErr error
 	in := func(group string) bool {
 		gid, err := p.group(group)
-		if err != nil {
-			p.log.Warn("limits: group not found; it grants nothing", "group", group, "err", err)
+		var unknown user.UnknownGroupError
+		switch {
+		case errors.As(err, &unknown):
+			p.log.Warn("limits: group not found; it grants nothing", "group", group)
+			return false
+		case err != nil:
+			lookupErr = cmp.Or(lookupErr, fmt.Errorf("look up group %q: %w", group, err))
 			return false
 		}
 		return member[gid]
@@ -83,6 +93,9 @@ func (p *Policy) Grant(_ context.Context, name string) (launcher.Grant, error) {
 		if c.Everyone || slices.ContainsFunc(c.Groups, in) {
 			g.Profiles = append(g.Profiles, p.profiles[i])
 		}
+	}
+	if lookupErr != nil {
+		return launcher.Grant{}, lookupErr
 	}
 	// Smallest first: by memory, then CPUs, then config order (stable).
 	slices.SortStableFunc(g.Profiles, func(a, b launcher.Profile) int {

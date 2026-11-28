@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os/user"
 	"strings"
 	"testing"
 
@@ -37,7 +38,10 @@ func policy(t *testing.T, cfg config.Limits) *Policy {
 		if id, ok := groupIDs[name]; ok {
 			return id, nil
 		}
-		return 0, errors.New("unknown group")
+		if name == "flaky" {
+			return 0, errors.New("sss_nss: connection refused")
+		}
+		return 0, user.UnknownGroupError(name)
 	}
 	return p
 }
@@ -121,5 +125,18 @@ func TestLimitedWithNothingGranted(t *testing.T) {
 func TestUnresolvableAccount(t *testing.T) {
 	if _, err := policy(t, cfg).Grant(context.Background(), "mallory"); !errors.Is(err, account.ErrNoAccount) {
 		t.Errorf("err %v", err)
+	}
+}
+
+// A group lookup that fails for now (SSSD unreachable) fails the decision: never a
+// lower cap or fewer profiles in silence (atelier-1e50f6c-N1).
+func TestGroupLookupFailureFailsTheGrant(t *testing.T) {
+	for _, c := range []config.Limits{
+		{Sessions: 4, GroupSessions: []config.GroupSessions{{Group: "flaky", Sessions: 8}}},
+		{Sessions: 4, Profiles: []config.Profile{{Name: "x", Title: "X", CPUs: 1, Memory: "1GiB", Groups: []string{"flaky"}}}},
+	} {
+		if g, err := policy(t, c).Grant(context.Background(), "alice"); err == nil {
+			t.Errorf("granted %+v despite a failed group lookup", g)
+		}
 	}
 }
