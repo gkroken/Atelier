@@ -285,6 +285,24 @@ out of a session must be added to this table, with the test that holds it:
 coder under the user's instruction to follow its recommendation while the user was away
 (atelier-4e18c55-Q1); the user has since confirmed it.
 
+**Amended 2026-11-28 — the host firewall (spine #2d).** The rows marked "spine #2" are
+held by `deploy/firewall/atelier.nft`, an nftables table (`inet atelier`) the admin
+installs once with `atelier-firewall.service`; Atelier runs without root and can't
+install or read it. Every rule matches the session bridge by name, which is why the
+network's bridge is named (`docker.bridge`, default `atelier0`; the backend refuses a
+session network on another bridge). Input from the bridge: only replies (session ->
+host closed). Forward: nothing new into the bridge (LAN, other containers -> session
+closed); from the bridge, DNAT'd traffic (published ports) and 169.254.0.0/16 and
+fe80::/10 dropped, the rest allowed. Output to the bridge: only Atelier's account
+(`meta skuid`) opens connections. Drops, not rejects. DNS keeps working: Docker's
+embedded resolver forwards from the host's namespace, not through the bridge. Tests:
+`scripts/firewall-test.sh` (in `scripts/check.sh`) checks each row without root in a
+made-up host in a user namespace; `deploy/firewall/verify-host.sh` is the live deny test
+on a real host, as root. The metadata row is now held too, not only on cloud VMs.
+**Rejected:** Atelier managing the rules itself (needs CAP_NET_ADMIN, which the
+non-root service account must not have, ADR-0017); iptables rules in DOCKER-USER (only
+the forward path, and nft is what current distributions ship).
+
 ---
 
 ## ADR-0016 — Session URLs are /s/<id>/ on a hostname of their own

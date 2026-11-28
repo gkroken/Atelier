@@ -1,0 +1,46 @@
+#!/usr/sbin/nft -f
+# Atelier's host firewall for the session network (ADR-0015).
+#
+# Install and check: see README.md in this folder. Loaded with
+#   nft -D session_bridge=atelier0 -D atelier_user=atelier -f atelier.nft
+# session_bridge is atelier.yaml's docker.bridge; atelier_user the account Atelier runs
+# as. Tested without root by scripts/firewall-test.sh, on a real host by verify-host.sh.
+#
+# Every rule matches the session bridge only: nothing else on the host changes.
+# Reloading is safe: the table is replaced whole.
+
+table inet atelier
+delete table inet atelier
+
+table inet atelier {
+	# Sessions -> the host itself: its services on 0.0.0.0 (PostgreSQL, a TCP Docker
+	# API, Atelier's own ports) and the gateway address. Replies to connections the
+	# host opened (the proxy's) still pass.
+	chain input {
+		type filter hook input priority filter - 10; policy accept;
+		iifname $session_bridge ct state established,related accept
+		iifname $session_bridge icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
+		iifname $session_bridge counter drop comment "session -> host"
+	}
+
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+		# Nothing routed opens a connection to a session: not other containers, not the LAN.
+		oifname $session_bridge ct state established,related accept
+		oifname $session_bridge counter drop comment "routed -> session"
+		# Sessions -> ports published on the host, which Docker DNATs to other containers.
+		iifname $session_bridge ct status dnat counter drop comment "session -> published port"
+		# Sessions -> link-local addresses (cloud metadata at 169.254.169.254).
+		iifname $session_bridge ip daddr 169.254.0.0/16 counter drop comment "session -> link-local"
+		iifname $session_bridge ip6 daddr fe80::/10 counter drop comment "session -> link-local"
+		# Everything else a session opens (the internet, the LAN) is allowed.
+	}
+
+	# Host accounts -> sessions: only the Atelier process (the proxy) opens connections.
+	chain output {
+		type filter hook output priority filter - 10; policy accept;
+		oifname $session_bridge ct state established,related accept
+		oifname $session_bridge meta skuid $atelier_user accept comment "Atelier -> session"
+		oifname $session_bridge counter drop comment "other account -> session"
+	}
+}
