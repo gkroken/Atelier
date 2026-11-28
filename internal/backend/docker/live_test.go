@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -310,5 +311,53 @@ func TestLiveExec(t *testing.T) {
 	}
 	if fi, err := os.Stat(filepath.Join(home, "out")); err == nil && fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
 		t.Errorf("out owned by %d", fi.Sys().(*syscall.Stat_t).Uid)
+	}
+}
+
+// List finds containers by label, running or stopped, and Inspect names the image ID.
+func TestLiveListAndImage(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	label := "atelier.livetest." + strconv.Itoa(os.Getpid())
+	mk := func(start bool) string {
+		id, err := b.Create(context.Background(), backend.Spec{
+			Image: image, UID: os.Getuid(), GID: os.Getgid(),
+			Home:       backend.Mount{Source: t.TempDir(), Target: "/home/tester"},
+			Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{"exec sleep 600"},
+			Labels: map[string]string{label: "x"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+		if start {
+			if err := b.Start(context.Background(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	running, stopped := mk(true), mk(false)
+	cs, err := b.List(context.Background(), label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range cs {
+		got[c.ID] = c.Running
+	}
+	if len(got) != 2 || got[running] != true || got[stopped] != false {
+		t.Errorf("List = %+v; want %s running and %s stopped", cs, running[:12], stopped[:12])
+	}
+	st, err := b.Inspect(context.Background(), running)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want struct{ ID string }
+	if err := b.do(context.Background(), "GET", "/images/"+image+"/json", nil, "", &want); err != nil {
+		t.Fatal(err)
+	}
+	if st.Image == "" || st.Image != want.ID {
+		t.Errorf("Inspect image = %q, want %q", st.Image, want.ID)
 	}
 }

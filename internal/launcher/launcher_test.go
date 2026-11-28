@@ -66,6 +66,18 @@ func (f *fakeBackend) Exec(ctx context.Context, id string, cmd []string) (int, e
 	return code, err
 }
 
+func (f *fakeBackend) List(_ context.Context, label string) ([]backend.Container, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var cs []backend.Container
+	for id, s := range f.specs {
+		if _, ok := s.Labels[label]; ok {
+			cs = append(cs, backend.Container{ID: id, Labels: s.Labels, Running: f.exitCode == 0})
+		}
+	}
+	return cs, nil
+}
+
 func newFakeBackend() *fakeBackend { return &fakeBackend{specs: map[string]backend.Spec{}} }
 
 func (f *fakeBackend) Create(_ context.Context, s backend.Spec) (string, error) {

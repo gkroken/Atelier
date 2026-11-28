@@ -93,6 +93,9 @@ func (b *runningBackend) Start(context.Context, string) error                 { 
 func (b *runningBackend) Stop(context.Context, string, time.Duration) error   { return nil }
 func (b *runningBackend) Remove(context.Context, string) error                { return nil }
 func (b *runningBackend) Exec(context.Context, string, []string) (int, error) { return 0, nil }
+func (b *runningBackend) List(context.Context, string) ([]backend.Container, error) {
+	return nil, nil
+}
 func (b *runningBackend) Inspect(context.Context, string) (backend.State, error) {
 	return backend.State{Running: true, IP: "127.0.0.1"}, nil
 }

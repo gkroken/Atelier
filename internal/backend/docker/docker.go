@@ -373,6 +373,7 @@ func (b *Backend) Remove(ctx context.Context, id string) error {
 // Inspect implements backend.Backend.
 func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error) {
 	var out struct {
+		Image string `json:"Image"`
 		State struct {
 			Running  bool `json:"Running"`
 			ExitCode int  `json:"ExitCode"`
@@ -386,7 +387,7 @@ func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error)
 	if err := b.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/json", nil, "", &out); err != nil {
 		return backend.State{}, fmt.Errorf("inspect container %s: %w", short(id), err)
 	}
-	st := backend.State{Running: out.State.Running, ExitCode: out.State.ExitCode}
+	st := backend.State{Running: out.State.Running, ExitCode: out.State.ExitCode, Image: out.Image}
 	// A session container is attached to exactly one network; take its address. Sorted
 	// so the choice is stable if that ever changes.
 	names := make([]string, 0, len(out.NetworkSettings.Networks))
@@ -401,6 +402,35 @@ func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error)
 		}
 	}
 	return st, nil
+}
+
+// List implements backend.Backend.
+func (b *Backend) List(ctx context.Context, label string) ([]backend.Container, error) {
+	if label == "" {
+		return nil, errors.New("list containers: empty label")
+	}
+	filters, err := json.Marshal(map[string][]string{"label": {label}})
+	if err != nil {
+		return nil, err
+	}
+	var out []struct {
+		ID     string            `json:"Id"`
+		Labels map[string]string `json:"Labels"`
+		State  string            `json:"State"`
+	}
+	if err := b.do(ctx, http.MethodGet, "/containers/json", nil, "all=1&filters="+url.QueryEscape(string(filters)), &out); err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	cs := make([]backend.Container, 0, len(out))
+	for _, c := range out {
+		// The daemon filters, but a container without the label must never be taken
+		// for a session, so check again.
+		if _, ok := c.Labels[label]; !ok {
+			continue
+		}
+		cs = append(cs, backend.Container{ID: c.ID, Labels: c.Labels, Running: c.State == "running"})
+	}
+	return cs, nil
 }
 
 // errNotModified is Docker's 304: start of a running or stop of a stopped container.

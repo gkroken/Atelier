@@ -76,6 +76,16 @@ type State struct {
 	// IP is the container's address on its network, empty when it is not running.
 	// Session ports are never published on the host; the proxy dials IP directly.
 	IP string
+	// Image is the ID of the image the container was created from ("sha256:..."):
+	// what actually ran, whatever its tag points at later.
+	Image string
+}
+
+// Container is one entry of List.
+type Container struct {
+	ID      string
+	Labels  map[string]string
+	Running bool
 }
 
 // Backend creates and controls session containers.
@@ -91,6 +101,9 @@ type Backend interface {
 	// folder are untouched.
 	Remove(ctx context.Context, id string) error
 	Inspect(ctx context.Context, id string) (State, error)
+	// List returns every container that carries the label (whatever its value),
+	// running or not. Startup uses it to find the sessions a previous run left.
+	List(ctx context.Context, label string) ([]Container, error)
 	// Exec runs cmd in a running container, as the container's own user and with its
 	// environment, and waits for it to end. It returns cmd's exit code. Used for an IDE
 	// definition's cleanup, which must run as the session's account: Atelier's own

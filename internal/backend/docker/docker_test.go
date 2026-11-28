@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -377,14 +378,37 @@ func TestNotFoundIsErrNotFound(t *testing.T) {
 
 func TestInspect(t *testing.T) {
 	f, b := newFake(t)
-	f.on("GET /containers/c1/json", 200, `{"State":{"Running":true,"ExitCode":0},
+	f.on("GET /containers/c1/json", 200, `{"Image":"sha256:abc","State":{"Running":true,"ExitCode":0},
 		"NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.17.0.5"}}}}`)
 	st, err := b.Inspect(context.Background(), "c1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.Running || st.IP != "172.17.0.5" {
+	if !st.Running || st.IP != "172.17.0.5" || st.Image != "sha256:abc" {
 		t.Errorf("state = %+v", st)
+	}
+}
+
+func TestList(t *testing.T) {
+	f, b := newFake(t)
+	f.on(`GET /containers/json?all=1&filters=%7B%22label%22%3A%5B%22atelier.session%22%5D%7D`, 200, `[
+		{"Id":"c1","Labels":{"atelier.session":"s1","atelier.owner":"alice"},"State":"running"},
+		{"Id":"c2","Labels":{"atelier.session":"s2"},"State":"exited"},
+		{"Id":"c3","Labels":{"other":"x"},"State":"running"}]`)
+	cs, err := b.List(context.Background(), "atelier.session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// c3 lacks the label: a daemon that ignored the filter must not hand it back.
+	want := []backend.Container{
+		{ID: "c1", Labels: map[string]string{"atelier.session": "s1", "atelier.owner": "alice"}, Running: true},
+		{ID: "c2", Labels: map[string]string{"atelier.session": "s2"}, Running: false},
+	}
+	if !reflect.DeepEqual(cs, want) {
+		t.Errorf("List = %+v\nwant %+v", cs, want)
+	}
+	if _, err := b.List(context.Background(), ""); err == nil {
+		t.Error("List with an empty label: no error (it would list every container)")
 	}
 }
 
