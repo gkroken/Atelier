@@ -2,7 +2,6 @@ package oidc
 
 import (
 	"context"
-	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,9 +19,10 @@ import (
 // string (atelier-a1d2526-F1). Verification itself stays in go-oidc and go-jose; this
 // only decides which public keys to hand them.
 //
-// Rotation (OIDC Core 10.1): a token whose kid isn't cached triggers a fetch, at most
-// once per minRefresh, so a stream of forged kids can't make Atelier hammer the
-// provider. A failed fetch is retried at most every retryAfter.
+// Rotation (OIDC Core 10.1): a token no cached key verifies (a new kid, or a key
+// rotated under the same kid or none) triggers a fetch, at most once per minRefresh,
+// so a stream of forged tokens can't make Atelier hammer the provider. A failed fetch
+// is retried at most every retryAfter.
 type keys struct {
 	url        string
 	client     *http.Client
@@ -36,7 +36,8 @@ type keys struct {
 	lastErr  error
 }
 
-// minRefresh is the least time between two fetches triggered by unknown kids.
+// minRefresh is the least time between two fetches triggered by tokens no cached key
+// verifies.
 const minRefresh = 10 * time.Second
 
 // maxJWKS bounds a JWKS response; real ones are a few kilobytes.
@@ -52,18 +53,23 @@ var supportedAlgs = map[string]bool{
 	"EdDSA": true,
 }
 
-// forToken returns the public keys that may have signed a token with this key ID.
-// ErrUnavailable when the keys can't be fetched; an empty result (the kid is unknown
-// even after a fetch) is the caller's ErrInvalid.
-func (k *keys) forToken(ctx context.Context, kid string) ([]crypto.PublicKey, error) {
+// verifying returns the published key that verifies the token's signature, or nil
+// when none does, even after a fetch. It refetches when no cached key verifies: the
+// kid is new, or the provider rotated a key without changing its kid (or uses none)
+// (atelier-1c55d8c-F1). ErrUnavailable when the keys can't be fetched.
+//
+// Only the signature is checked here; the caller hands the key to go-oidc, which
+// checks it again along with the claims.
+func (k *keys) verifying(ctx context.Context, jws *jose.JSONWebSignature) (*jose.JSONWebKey, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if match := k.match(kid); len(match) > 0 {
-		return match, nil
+	kid := jws.Signatures[0].Header.KeyID
+	if key := k.match(jws, kid); key != nil {
+		return key, nil
 	}
 	now := k.now()
 	if !k.fetched.IsZero() && now.Sub(k.fetched) < minRefresh {
-		return nil, nil // fetched just now and the kid still isn't there
+		return nil, nil // fetched just now and still no key verifies
 	}
 	if !k.lastFail.IsZero() && now.Sub(k.lastFail) < k.retryAfter {
 		return nil, fmt.Errorf("%w: signing keys: fetch failed %s ago: %v", ErrUnavailable, now.Sub(k.lastFail).Round(time.Second), k.lastErr)
@@ -74,17 +80,22 @@ func (k *keys) forToken(ctx context.Context, kid string) ([]crypto.PublicKey, er
 		return nil, fmt.Errorf("%w: signing keys from %s: %v", ErrUnavailable, k.url, err)
 	}
 	k.set, k.fetched, k.lastFail, k.lastErr = set, now, time.Time{}, nil
-	return k.match(kid), nil
+	return k.match(jws, kid), nil
 }
 
-func (k *keys) match(kid string) []crypto.PublicKey {
-	var out []crypto.PublicKey
-	for _, key := range k.set {
-		if kid == "" || key.KeyID == kid {
-			out = append(out, key.Key)
+// match is the cached key with this kid (any key, when the token names none) that
+// verifies the signature.
+func (k *keys) match(jws *jose.JSONWebSignature, kid string) *jose.JSONWebKey {
+	for i := range k.set {
+		key := &k.set[i]
+		if kid != "" && key.KeyID != kid {
+			continue
+		}
+		if _, err := jws.Verify(key); err == nil {
+			return key
 		}
 	}
-	return out
+	return nil
 }
 
 // fetch gets the JWKS. Any failure to get a usable set (unreachable, a non-200

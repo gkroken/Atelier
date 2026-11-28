@@ -143,6 +143,17 @@ func (p *Provider) Rotate(t testing.TB) {
 	p.Set(func(p *Provider) { p.Key, p.KeyID = key, p.KeyID+"-next" })
 }
 
+// RotateKeepingKeyID replaces the signing key but publishes it under the same kid (or
+// none, if KeyID is empty), as some providers do.
+func (p *Provider) RotateKeepingKeyID(t testing.TB) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Set(func(p *Provider) { p.Key = key })
+}
+
 // authorize signs in p.User at once and redirects back with a code, as a provider
 // does for someone already signed in to it.
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {

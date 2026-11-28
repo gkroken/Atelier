@@ -22,6 +22,7 @@ package oidc
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -250,15 +251,14 @@ func (p *Provider) verify(ctx context.Context, d *discovered, raw string) (*gooi
 	if err != nil || len(jws.Signatures) != 1 {
 		return nil, fmt.Errorf("%w: id_token: not a JWS signed once with %v: %v", ErrInvalid, d.algs, err)
 	}
-	kid := jws.Signatures[0].Header.KeyID
-	pub, err := d.keys.forToken(ctx, kid)
+	key, err := d.keys.verifying(ctx, jws)
 	if err != nil {
 		return nil, err
 	}
-	if len(pub) == 0 {
-		return nil, fmt.Errorf("%w: id_token: signed with key %q, which the provider doesn't publish", ErrInvalid, kid)
+	if key == nil {
+		return nil, fmt.Errorf("%w: id_token: no key the provider publishes verifies it (kid %q)", ErrInvalid, jws.Signatures[0].Header.KeyID)
 	}
-	v := gooidc.NewVerifier(p.cfg.Issuer, &gooidc.StaticKeySet{PublicKeys: pub},
+	v := gooidc.NewVerifier(p.cfg.Issuer, &gooidc.StaticKeySet{PublicKeys: []crypto.PublicKey{key.Key}},
 		&gooidc.Config{ClientID: p.cfg.ClientID, SupportedSigningAlgs: d.algs})
 	idt, err := v.Verify(ctx, raw)
 	if err != nil {

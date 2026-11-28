@@ -390,3 +390,46 @@ func TestHMACTokenRefused(t *testing.T) {
 		t.Fatalf("HS256 token: %v, want ErrInvalid", err)
 	}
 }
+
+// A provider that rotates its key under the same kid, or uses no kid at all, is
+// followed: a token no cached key verifies triggers a fetch once minRefresh has
+// passed (atelier-1c55d8c-F1, the reviewer's probe). Within minRefresh it is refused
+// without a fetch, and a token signed with a key never published stays refused.
+func TestRotationWithoutNewKeyID(t *testing.T) {
+	for _, kid := range []string{"", "stable"} {
+		t.Run("kid="+kid, func(t *testing.T) {
+			idp := oidctest.New(t)
+			idp.Set(func(q *oidctest.Provider) { q.KeyID = kid })
+			p := newProvider(t, idp)
+			now := time.Unix(1_000_000, 0)
+			p.now = func() time.Time { return now }
+			if _, err := signIn(t, p, NewFlow()); err != nil {
+				t.Fatal(err)
+			}
+			idp.RotateKeepingKeyID(t)
+			if _, err := signIn(t, p, NewFlow()); !errors.Is(err, ErrInvalid) || idp.JWKSFetches != 1 {
+				t.Fatalf("within minRefresh: %v, %d fetches (want refused, no fetch)", err, idp.JWKSFetches)
+			}
+			now = now.Add(minRefresh)
+			if _, err := signIn(t, p, NewFlow()); err != nil {
+				t.Fatalf("after rotation: %v (fetches %d)", err, idp.JWKSFetches)
+			}
+			if idp.JWKSFetches != 2 {
+				t.Errorf("%d fetches, want 2", idp.JWKSFetches)
+			}
+			// Deny control: a key never published, under the same kid, after minRefresh.
+			other, err := rsa.GenerateKey(rand.Reader, 2048)
+			if err != nil {
+				t.Fatal(err)
+			}
+			idp.Set(func(q *oidctest.Provider) { q.SignWith = other })
+			now = now.Add(minRefresh)
+			if _, err := signIn(t, p, NewFlow()); !errors.Is(err, ErrInvalid) {
+				t.Errorf("unpublished key: %v, want ErrInvalid", err)
+			}
+			if idp.JWKSFetches != 3 {
+				t.Errorf("%d fetches, want 3 (one refresh for the failing signature)", idp.JWKSFetches)
+			}
+		})
+	}
+}
