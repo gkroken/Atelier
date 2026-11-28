@@ -34,13 +34,25 @@ type fakeBackend struct {
 	execs    []string
 	execCode int
 	execErr  error
+	// execTakes makes Exec take this long, or until its context ends, like a real
+	// cleanup; removeErr makes Remove fail. Remove, like Docker, fails on a done context.
+	execTakes time.Duration
+	removeErr error
 }
 
-func (f *fakeBackend) Exec(_ context.Context, id string, cmd []string) (int, error) {
+func (f *fakeBackend) Exec(ctx context.Context, id string, cmd []string) (int, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.execs = append(f.execs, id+" "+strings.Join(cmd, " "))
-	return f.execCode, f.execErr
+	takes, code, err := f.execTakes, f.execCode, f.execErr
+	f.mu.Unlock()
+	if takes > 0 {
+		select {
+		case <-time.After(takes):
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+	return code, err
 }
 
 func newFakeBackend() *fakeBackend { return &fakeBackend{specs: map[string]backend.Spec{}} }
@@ -60,9 +72,15 @@ func (f *fakeBackend) Start(context.Context, string) error { return nil }
 func (f *fakeBackend) Stop(context.Context, string, time.Duration) error {
 	return nil
 }
-func (f *fakeBackend) Remove(_ context.Context, id string) error {
+func (f *fakeBackend) Remove(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.removeErr != nil {
+		return f.removeErr
+	}
 	if _, ok := f.specs[id]; !ok {
 		return backend.ErrNotFound
 	}
@@ -432,5 +450,77 @@ func TestQuitRunsTheCleanupFirst(t *testing.T) {
 	_ = l.Quit(context.Background(), "alice", s.ID)
 	if want := []string{"remove " + s.ContainerID}; !slices.Equal(be.execs, want) {
 		t.Errorf("calls %q, want %q", be.execs, want)
+	}
+}
+
+// A quit, once begun, finishes even if its caller goes away: a request that times out
+// or a browser that disconnects during a slow cleanup must not leave the container
+// running with no session pointing at it (atelier-e0eb765-F1).
+func TestQuitOutlivesItsCaller(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"slow"}
+	be := newFakeBackend()
+	be.execTakes = time.Hour // the cleanup only ends when its own bound does
+	l := newLauncher(be)
+	l.cleanupTimeout = 200 * time.Millisecond
+	s, err := l.Start(context.Background(), alice, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := l.Quit(ctx, "alice", s.ID); err != nil {
+		t.Fatalf("Quit: %v", err)
+	}
+	if d := time.Since(start); d < 150*time.Millisecond || d > 2*time.Second {
+		t.Errorf("Quit took %s: the cleanup should get its own bound, not the caller's", d)
+	}
+	if !slices.Contains(be.removed, s.ContainerID) || be.live() != 0 {
+		t.Errorf("container not removed: removed %v", be.removed)
+	}
+	if got := l.List("alice"); len(got) != 0 {
+		t.Errorf("still listed: %v", got)
+	}
+}
+
+// A container that can't be removed stays listed, so it can be quit again later.
+func TestQuitThatCantRemoveIsListedAgain(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	be := newFakeBackend()
+	l := newLauncher(be)
+	s, _ := l.Start(context.Background(), alice, def)
+	be.removeErr = errors.New("docker is down")
+	if err := l.Quit(context.Background(), "alice", s.ID); err == nil {
+		t.Fatal("Quit succeeded without removing the container")
+	}
+	if got := l.List("alice"); len(got) != 1 || got[0].ID != s.ID {
+		t.Fatalf("after a failed removal, alice lists %v", got)
+	}
+	be.removeErr = nil
+	if err := l.Quit(context.Background(), "alice", s.ID); err != nil || be.live() != 0 {
+		t.Errorf("second quit: %v, %d containers left", err, be.live())
+	}
+}
+
+// Shutdown quits every session at once: slow cleanups don't hold up later removals.
+func TestQuitAllRunsCleanupsTogether(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"slowish"}
+	be := newFakeBackend()
+	be.execTakes = 300 * time.Millisecond
+	l := newLauncher(be)
+	for range 4 {
+		if _, err := l.Start(context.Background(), alice, def); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := time.Now()
+	l.QuitAll(context.Background())
+	if d := time.Since(start); d > 900*time.Millisecond {
+		t.Errorf("QuitAll took %s for four 300 ms cleanups: one after another", d)
+	}
+	if be.live() != 0 {
+		t.Errorf("%d containers left", be.live())
 	}
 }

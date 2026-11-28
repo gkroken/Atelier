@@ -61,6 +61,8 @@ type Launcher struct {
 	opts     Options
 	health   *http.Client
 	log      *slog.Logger
+	// cleanupTimeout is defaultCleanupTimeout; tests shorten it.
+	cleanupTimeout time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -76,7 +78,7 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 		log = slog.Default()
 	}
 	return &Launcher{
-		be: be, identify: identify, opts: opts, log: log,
+		be: be, identify: identify, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
 		health: &http.Client{
 			Timeout:       2 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -218,8 +220,12 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	return s.Route, nil
 }
 
-// cleanupTimeout bounds a definition's cleanup at quit.
-const cleanupTimeout = 15 * time.Second
+// Bounds on the steps of a quit: a definition's cleanup (best effort), then removing
+// the container (essential).
+const (
+	defaultCleanupTimeout = 15 * time.Second
+	removeTimeout         = 30 * time.Second
+)
 
 // ErrNotFound: no such session for that user.
 var ErrNotFound = errors.New("session not found")
@@ -235,16 +241,26 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	}
 	delete(l.sessions, id)
 	l.mu.Unlock()
+	// Once begun, a quit finishes on its own time, not the caller's: a browser that
+	// disconnects or a request deadline must not leave the container running with no
+	// session pointing at it (atelier-e0eb765-F1). Each step has its own bound.
+	ctx = context.WithoutCancel(ctx)
 	if len(s.cleanup) > 0 {
 		// In the container, as the user: Atelier's account can't delete their files.
-		cctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+		cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
 		code, err := l.be.Exec(cctx, s.ContainerID, s.cleanup)
 		cancel()
 		if err != nil || code != 0 {
 			l.log.Warn("session cleanup failed; its per-session folder stays in the home", "session", id, "owner", user, "exit", code, "err", err)
 		}
 	}
-	if err := l.be.Remove(ctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
+	rctx, cancel := context.WithTimeout(ctx, removeTimeout)
+	defer cancel()
+	if err := l.be.Remove(rctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
+		// Still there: list it again, so its owner (or shutdown) can quit it again.
+		l.mu.Lock()
+		l.sessions[id] = s
+		l.mu.Unlock()
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}
 	l.log.Info("session quit", "session", id, "owner", user)
@@ -275,9 +291,16 @@ func (l *Launcher) QuitAll(ctx context.Context) {
 		all = append(all, s)
 	}
 	l.mu.Unlock()
+	// All at once: one by one, slow cleanups would hold up every later removal.
+	var wg sync.WaitGroup
 	for _, s := range all {
-		if err := l.Quit(ctx, s.Owner, s.ID); err != nil && !errors.Is(err, ErrNotFound) {
-			l.log.Warn("quit session on shutdown", "session", s.ID, "err", err)
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := l.Quit(ctx, s.Owner, s.ID); err != nil && !errors.Is(err, ErrNotFound) {
+				l.log.Warn("quit session on shutdown", "session", s.ID, "err", err)
+			}
+		}()
 	}
+	wg.Wait()
 }
