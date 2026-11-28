@@ -54,6 +54,10 @@ type Spec struct {
 	Files []File
 	// Labels are attached to the container, for finding Atelier's containers again.
 	Labels map[string]string
+	// CPUs and Memory (bytes) limit the container: its profile (ADR-0013). Zero is no
+	// limit. Memory is a hard limit with no swap beyond it.
+	CPUs   int
+	Memory int64
 }
 
 // Mount is a host folder bind-mounted read-write into the container.
@@ -119,6 +123,9 @@ var (
 )
 
 // Validate checks spec against the invariants. Every Backend calls it first.
+// minMemory is the smallest memory limit Docker accepts (6 MiB).
+const minMemory = 6 << 20
+
 func Validate(spec Spec) error {
 	bad := func(format string, a ...any) error {
 		return fmt.Errorf("%w: %s", ErrInvalidSpec, fmt.Sprintf(format, a...))
@@ -144,6 +151,12 @@ func Validate(spec Spec) error {
 	}
 	if spec.Home.Target == "/" {
 		return bad("home target is the container root")
+	}
+	if spec.CPUs < 0 || spec.Memory < 0 {
+		return bad("negative limits %d CPUs, %d bytes", spec.CPUs, spec.Memory)
+	}
+	if spec.Memory > 0 && spec.Memory < minMemory {
+		return bad("memory limit %d bytes is below Docker's minimum", spec.Memory)
 	}
 	for _, f := range spec.Files {
 		if err := absClean(f.Path, path.IsAbs, path.Clean); err != nil || f.Path == "/" {

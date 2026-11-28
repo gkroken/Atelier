@@ -209,6 +209,29 @@ func assertKeys(t *testing.T, what string, m map[string]any, want ...string) {
 
 // The home must be a real directory owned by the session's UID. Each case is refused
 // before Docker is called.
+// A profile's limits are sent as CPU and memory limits with no swap beyond; with no
+// profile, none of the three keys is sent (the exact-keys test above).
+func TestCreateSendsTheLimits(t *testing.T) {
+	f, b := newFake(t)
+	f.on("GET /images/rocker/rstudio:4.5/json", 200, `{"Id":"sha256:img"}`)
+	f.on("GET /networks/atelier-test-net", 200, isolatedNet)
+	f.on("POST /containers/create?name=atelier-test", 201, `{"Id":"c0ffee"}`)
+	f.on("PUT /containers/c0ffee/archive?path=%2F", 200, ``)
+	sp := spec(t)
+	sp.CPUs, sp.Memory = 4, 16<<30
+	if _, err := b.Create(context.Background(), sp); err != nil {
+		t.Fatal(err)
+	}
+	var got struct{ HostConfig map[string]any }
+	if err := json.Unmarshal(f.bodies["POST /containers/create?name=atelier-test"], &got); err != nil {
+		t.Fatal(err)
+	}
+	hc := got.HostConfig
+	if hc["NanoCPUs"] != float64(4e9) || hc["Memory"] != float64(16<<30) || hc["MemorySwap"] != float64(16<<30) {
+		t.Errorf("limits NanoCPUs=%v Memory=%v MemorySwap=%v", hc["NanoCPUs"], hc["Memory"], hc["MemorySwap"])
+	}
+}
+
 func TestCreateRefusesHomeNotOwnedByTheUser(t *testing.T) {
 	base := spec(t)
 	dir := t.TempDir()

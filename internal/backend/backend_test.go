@@ -61,6 +61,9 @@ func TestValidateDenies(t *testing.T) {
 		"setuid file":             func(s *Spec) { s.Files[0].Mode = 0o4755 },
 		"bad container name":      func(s *Spec) { s.Name = "-x" },
 		"slash container name":    func(s *Spec) { s.Name = "a/b" },
+		"negative CPUs":           func(s *Spec) { s.CPUs = -1 },
+		"negative memory":         func(s *Spec) { s.Memory = -1 },
+		"memory below minimum":    func(s *Spec) { s.Memory = 1 << 20 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := validSpec()

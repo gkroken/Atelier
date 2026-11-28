@@ -44,7 +44,11 @@ func TestLive(t *testing.T) {
 			id -u > out.uid; id -g > out.gid; id -un > out.name
 			cp /etc/passwd out.passwd
 			grep '^CapEff:' /proc/self/status > out.caps
-			grep -c ' /home/tester ' /proc/self/mountinfo > out.homemounts`},
+			grep -c ' /home/tester ' /proc/self/mountinfo > out.homemounts
+			cat /sys/fs/cgroup/memory.max > out.memmax; cat /sys/fs/cgroup/cpu.max > out.cpumax
+			cat /sys/fs/cgroup/memory.swap.max > out.swapmax 2>/dev/null || echo none > out.swapmax`},
+		CPUs:   1,
+		Memory: 512 << 20,
 		UID:    uid,
 		GID:    gid,
 		Home:   backend.Mount{Source: home, Target: "/home/tester"},
@@ -92,6 +96,16 @@ func TestLive(t *testing.T) {
 			t.Errorf("%s owned by %d:%d on the host, want %d:%d", name, sys.Uid, sys.Gid, uid, gid)
 		}
 		return strings.TrimSpace(string(data))
+	}
+	// The profile's limits reach the kernel (cgroup v2): 512 MiB, one CPU, no swap.
+	if got := read("out.memmax"); got != "536870912" {
+		t.Errorf("memory.max = %s, want 536870912", got)
+	}
+	if got := read("out.cpumax"); got != "100000 100000" {
+		t.Errorf("cpu.max = %s, want one CPU (100000 100000)", got)
+	}
+	if got := read("out.swapmax"); got != "0" && got != "none" {
+		t.Errorf("memory.swap.max = %s, want 0", got)
 	}
 	if got := read("out.uid"); got != fmt.Sprint(uid) {
 		t.Errorf("uid in container = %s, want %d", got, uid)

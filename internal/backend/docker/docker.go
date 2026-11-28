@@ -106,6 +106,12 @@ type hostConfig struct {
 	// its own children, so processes orphaned under it (a terminal's or R's system()
 	// children) stay zombies for the session's life. tini forwards signals and reaps.
 	Init bool `json:"Init"`
+	// The profile's limits (ADR-0013), sent only when set. MemorySwap equal to Memory:
+	// no swap beyond the limit, so a session that runs out is stopped by the kernel
+	// rather than slowing the host by swapping.
+	NanoCPUs   int64 `json:"NanoCPUs,omitempty"`
+	Memory     int64 `json:"Memory,omitempty"`
+	MemorySwap int64 `json:"MemorySwap,omitempty"`
 }
 
 type mount struct {
@@ -166,6 +172,9 @@ func (b *Backend) Create(ctx context.Context, spec backend.Spec) (string, error)
 			SecurityOpt: []string{"no-new-privileges"},
 			NetworkMode: b.network,
 			Init:        true,
+			NanoCPUs:    int64(spec.CPUs) * 1e9,
+			Memory:      spec.Memory,
+			MemorySwap:  spec.Memory,
 		},
 	}
 	q := ""
