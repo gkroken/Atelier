@@ -159,7 +159,8 @@ Dependency-ordered. Each item lists what "done" means.
   (`pw_name`), never what the user typed: a test signs in to one account under two
   spellings (`alice`, `ALICE` or `alice@corp`) and sees one session list
   (atelier-3b90b60-N3).
-- [ ] **#3 Schema.** PostgreSQL schema for users, sessions, images, profiles, grants;
+- [ ] **#3 Schema.** (Proposal in `docs/design/schema.md`, waiting for the user's answers
+  to its questions Q1–Q4; no database code before that.) PostgreSQL schema for users, sessions, images, profiles, grants;
   migrations. *Done:* migrations run forward from empty; schema reviewed before anything
   depends on it. On startup Atelier reconciles containers labelled `atelier.session` with
   the stored sessions: it adopts the known ones and removes the rest, including a
