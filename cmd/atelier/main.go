@@ -141,8 +141,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go logins.Run(ctx, time.Minute)
+	// The audit writer has its own context, ended only after everything that records
+	// events has stopped (atelier-0e58af7-F1).
+	auditCtx, auditStop := context.WithCancel(context.Background())
+	defer auditStop()
 	auditDone := make(chan struct{})
-	go func() { events.Run(ctx); close(auditDone) }()
+	go func() { events.Run(auditCtx); close(auditDone) }()
 	go pruneHistory(ctx, pool, time.Duration(cfg.Database.RetentionDays)*24*time.Hour, log)
 	errc := make(chan error, 1)
 	go func() {
@@ -157,25 +161,11 @@ func run() error {
 		return err
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(shutdown)
-	// Sessions keep running: the next start adopts them. Quits under way finish, or
-	// the next start's Reconcile finishes them.
-	if err := l.Drain(shutdown); err != nil {
-		log.Warn("shutdown: a quit didn't finish in time; the next start finishes it")
-	}
-	// Its own bound: a slow quit that used up the shutdown deadline mustn't cost the
-	// last attempt at recording sign-outs (atelier-424d1cc-N1).
-	fctx, fcancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer fcancel()
-	select { // queued events are written before exit (bounded inside Run)
-	case <-auditDone:
-	case <-time.After(10 * time.Second):
-	}
-	if n := logins.Flush(fctx); n > 0 {
-		log.Error("shutdown: sign-outs not recorded in the database; those sign-ins will work again after the restart until they expire", "count", n)
-	}
+	shutdown{
+		server: srv.Shutdown, drain: l.Drain,
+		auditStop: auditStop, auditDone: auditDone, auditWait: 10 * time.Second,
+		flush: logins.Flush, log: log,
+	}.run()
 	return nil
 }
 
@@ -196,6 +186,44 @@ func openDatabase(dbURL string, log *slog.Logger) (*pgxpool.Pool, error) {
 	}
 	log.Info("database ready", "database", db.Describe(dbURL), "migrations_applied", n)
 	return pool, nil
+}
+
+// shutdown stops Atelier in order:
+//  1. what records events stops: in-flight requests finish (server), quits under
+//     way finish (drain); sessions themselves keep running, and the next start
+//     adopts them;
+//  2. the audit writer writes what they recorded, then stops (bounded by
+//     auditWait) (atelier-0e58af7-F1);
+//  3. the last attempt at sign-outs not yet in the database, on its own 5 s
+//     (atelier-424d1cc-N1), so neither step above can use it up.
+type shutdown struct {
+	server    func(context.Context) error
+	drain     func(context.Context) error
+	auditStop func()
+	auditDone <-chan struct{}
+	auditWait time.Duration
+	flush     func(context.Context) int
+	log       *slog.Logger
+}
+
+func (s shutdown) run() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_ = s.server(ctx)
+	if err := s.drain(ctx); err != nil {
+		s.log.Warn("shutdown: a quit didn't finish in time; the next start finishes it")
+	}
+	s.auditStop()
+	select {
+	case <-s.auditDone:
+	case <-time.After(s.auditWait):
+		s.log.Warn("shutdown: audit events still queued were not written")
+	}
+	fctx, fcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer fcancel()
+	if n := s.flush(fctx); n > 0 {
+		s.log.Error("shutdown: sign-outs not recorded in the database; those sign-ins will work again after the restart until they expire", "count", n)
+	}
 }
 
 // pruneHistory deletes ended sessions and audit events older than the retention

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gkroken/Atelier/internal/auth/devauth"
 	"github.com/gkroken/Atelier/internal/auth/pam"
@@ -117,5 +118,63 @@ func TestOpenDatabaseRefusesAnUnreachableServer(t *testing.T) {
 	// Described from its parsed settings, never printed (atelier-9f46558-F1).
 	if strings.Contains(err.Error(), "MARKER") || strings.Contains(err.Error(), "postgres://") {
 		t.Errorf("error %q prints the URL", err)
+	}
+}
+
+// Shutdown's order: what records events stops first, then the audit writer drains,
+// then sign-outs get their last attempt on a deadline of their own, whatever the
+// steps before it took (atelier-0e58af7-F1, atelier-424d1cc-N1).
+func TestShutdownOrder(t *testing.T) {
+	var steps []string
+	auditDone := make(chan struct{})
+	var flushDeadline time.Duration
+	shutdown{
+		server: func(context.Context) error { steps = append(steps, "server"); return nil },
+		drain: func(ctx context.Context) error {
+			steps = append(steps, "drain")
+			return nil
+		},
+		auditStop: func() {
+			steps = append(steps, "audit stop")
+			go func() { time.Sleep(1500 * time.Millisecond); steps = append(steps, "audit drained"); close(auditDone) }()
+		},
+		auditDone: auditDone,
+		auditWait: 5 * time.Second,
+		flush: func(ctx context.Context) int {
+			steps = append(steps, "flush")
+			d, _ := ctx.Deadline()
+			flushDeadline = time.Until(d)
+			return 0
+		},
+		log: slog.New(slog.DiscardHandler),
+	}.run()
+	want := "server drain audit stop audit drained flush"
+	if got := strings.Join(steps, " "); got != want {
+		t.Errorf("order %q, want %q", got, want)
+	}
+	if flushDeadline < 4*time.Second {
+		t.Errorf("flush had %v left", flushDeadline)
+	}
+}
+
+// A writer that never finishes doesn't hold shutdown, and the flush still runs with
+// its own time.
+func TestShutdownDoesntWaitForeverForAudit(t *testing.T) {
+	flushed := false
+	start := time.Now()
+	shutdown{
+		server:    func(context.Context) error { return nil },
+		drain:     func(context.Context) error { return nil },
+		auditStop: func() {},
+		auditDone: make(chan struct{}), // never closes
+		auditWait: 100 * time.Millisecond,
+		flush: func(ctx context.Context) int {
+			flushed = ctx.Err() == nil
+			return 0
+		},
+		log: slog.New(slog.DiscardHandler),
+	}.run()
+	if d := time.Since(start); d > 2*time.Second || !flushed {
+		t.Errorf("took %v, flushed with a live context: %v", d, flushed)
 	}
 }
