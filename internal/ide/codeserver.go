@@ -40,6 +40,11 @@ exec /usr/bin/code-server \
   "$ATELIER_HOME"`},
 	StripPrefix: true,
 	Health:      Health{Path: "/healthz", MaxStatus: 299},
+	// The per-session user data folder (open editors, window state); settings,
+	// keybindings and extensions are shared and stay (atelier-83f3ee9-N1).
+	Cleanup: []string{"/bin/sh", "-c", `set -eu
+: "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
+rm -rf -- "$ATELIER_HOME/.local/share/code-server/atelier/$ATELIER_SESSION_ID"`},
 }
 
 func init() { register(CodeServer) }

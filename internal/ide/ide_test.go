@@ -1,7 +1,9 @@
 package ide
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -155,5 +157,63 @@ func TestRStudioScriptStopsOnEmptySessionID(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "ATELIER_SESSION_ID") {
 		t.Errorf("script failed, but not on the session ID guard: %s", out)
+	}
+}
+
+// Each definition that keeps a folder per session in the home removes it at quit, and
+// only it: other sessions' folders and the shared settings stay. The cleanup runs here
+// with sh, as it would in the container (atelier-83f3ee9-N1).
+func TestCleanupRemovesOnlyItsSessionsFolder(t *testing.T) {
+	folders := map[string]string{ // definition -> its per-session folder, under the home
+		"rstudio":     ".local/share/rstudio/atelier",
+		"code-server": ".local/share/code-server/atelier",
+	}
+	for _, name := range Names() {
+		d, _ := Lookup(name)
+		keepsPerSession := strings.Contains(strings.Join(d.Cmd, " "), "$ATELIER_SESSION_ID")
+		folder, known := folders[name]
+		if keepsPerSession != known || keepsPerSession != (d.Cleanup != nil) {
+			t.Errorf("%s: per-session state %v, cleanup %v, in this test %v", name, keepsPerSession, d.Cleanup != nil, known)
+			continue
+		}
+		if d.Cleanup == nil {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			mine, other := "aaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbb"
+			for _, p := range []string{folder + "/" + mine + "/User", folder + "/" + other, ".config/shared"} {
+				if err := os.MkdirAll(filepath.Join(home, p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := func(id string) error {
+				c := exec.Command(d.Cleanup[0], d.Cleanup[1:]...)
+				c.Env = []string{"ATELIER_SESSION_ID=" + id, "ATELIER_HOME=" + home, "PATH=/usr/bin:/bin"}
+				return c.Run()
+			}
+			// Without a session ID it stops, rather than remove every session's folder.
+			if err := run(""); err == nil {
+				t.Error("cleanup ran without a session ID")
+			}
+			if _, err := os.Stat(filepath.Join(home, folder)); err != nil {
+				t.Fatalf("an empty session ID removed the parent folder: %v", err)
+			}
+			if err := run(mine); err != nil {
+				t.Fatalf("cleanup: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(home, folder, mine)); !os.IsNotExist(err) {
+				t.Errorf("the session's folder is still there: %v", err)
+			}
+			for _, p := range []string{folder + "/" + other, ".config/shared"} {
+				if _, err := os.Stat(filepath.Join(home, p)); err != nil {
+					t.Errorf("%s went too: %v", p, err)
+				}
+			}
+			// Quitting twice, or a session that never made its folder: still fine.
+			if err := run(mine); err != nil {
+				t.Errorf("cleanup with the folder already gone: %v", err)
+			}
+		})
 	}
 }

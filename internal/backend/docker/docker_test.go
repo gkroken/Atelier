@@ -397,3 +397,52 @@ func TestErrorMessageFromDaemon(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// Exec creates an exec as the container's own user (no User field), starts it
+// detached, and polls until it has run, returning its exit code.
+func TestExec(t *testing.T) {
+	f, b := newFake(t)
+	f.on("POST /containers/c0ffee/exec", 201, `{"Id":"e1"}`)
+	f.on("POST /exec/e1/start", 200, ``)
+	polls := 0
+	f.mu.Lock()
+	f.handlers["GET /exec/e1/json"] = func(w http.ResponseWriter, _ []byte) {
+		polls++
+		switch polls {
+		case 1: // created, not yet run
+			io.WriteString(w, `{"Running":false,"ExitCode":null}`)
+		case 2:
+			io.WriteString(w, `{"Running":true,"ExitCode":null}`)
+		default:
+			io.WriteString(w, `{"Running":false,"ExitCode":3}`)
+		}
+	}
+	f.mu.Unlock()
+	code, err := b.Exec(context.Background(), "c0ffee", []string{"/bin/sh", "-c", "exit 3"})
+	if err != nil || code != 3 || polls != 3 {
+		t.Fatalf("Exec = %d, %v after %d polls", code, err, polls)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(f.bodies["POST /containers/c0ffee/exec"], &body); err != nil {
+		t.Fatal(err)
+	}
+	assertKeys(t, "exec", body, "Cmd", "AttachStdout", "AttachStderr")
+	if !strings.Contains(string(f.bodies["POST /exec/e1/start"]), `"Detach":true`) {
+		t.Errorf("start body %s", f.bodies["POST /exec/e1/start"])
+	}
+	// A container that is gone, or a context that ends, is an error, not exit code 0.
+	if _, err := b.Exec(context.Background(), "gone", []string{"true"}); err == nil {
+		t.Error("exec in a missing container succeeded")
+	}
+	f.mu.Lock()
+	f.handlers["GET /exec/e1/json"] = func(w http.ResponseWriter, _ []byte) { io.WriteString(w, `{"Running":true,"ExitCode":null}`) }
+	f.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := b.Exec(ctx, "c0ffee", []string{"sleep", "9"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("exec past its context: %v", err)
+	}
+	if _, err := b.Exec(context.Background(), "c0ffee", nil); err == nil {
+		t.Error("an empty command was run")
+	}
+}

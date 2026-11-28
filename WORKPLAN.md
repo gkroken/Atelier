@@ -169,7 +169,9 @@ Dependency-ordered. Each item lists what "done" means.
 - [ ] **#4 Home page and New Session dialog.**
 - [ ] **#5 Suspend and resume**, idle detection per IDE. (Started early while #3 waits
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
-  orphans are reaped; not yet checked with RStudio's own image.) *Done:* a suspend hook in each
+  orphans are reaped; quitting removes the per-session data folder through the
+  definition's Cleanup, run in the container as the user; neither yet checked with the
+  RStudio or code-server images.) *Done:* a suspend hook in each
   definition saves the IDE's state before the container stops, and Stop doesn't wait out
   its timeout (today rserver as PID 1 ignores SIGTERM: Stop(10 s) ends in SIGKILL with no
   workspace saved, atelier-10f7686-N1); a live test suspends and resumes RStudio with the

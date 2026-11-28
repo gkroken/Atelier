@@ -324,6 +324,43 @@ func (b *Backend) Stop(ctx context.Context, id string, timeout time.Duration) er
 	return nil
 }
 
+// Exec implements backend.Backend. The process gets the container's user, environment,
+// capabilities (none) and no-new-privileges, like the IDE itself. Its output is
+// discarded; the exit code is polled for, so nothing has to read a hijacked stream.
+func (b *Backend) Exec(ctx context.Context, id string, cmd []string) (int, error) {
+	if len(cmd) == 0 {
+		return 0, errors.New("exec: empty command")
+	}
+	var created struct {
+		ID string `json:"Id"`
+	}
+	body := map[string]any{"Cmd": cmd, "AttachStdout": false, "AttachStderr": false}
+	if err := b.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/exec", body, "", &created); err != nil {
+		return 0, fmt.Errorf("exec in container %s: %w", short(id), err)
+	}
+	path := "/exec/" + url.PathEscape(created.ID)
+	if err := b.do(ctx, http.MethodPost, path+"/start", map[string]any{"Detach": true}, "", nil); err != nil {
+		return 0, fmt.Errorf("exec in container %s: start: %w", short(id), err)
+	}
+	for {
+		var st struct {
+			Running  bool `json:"Running"`
+			ExitCode *int `json:"ExitCode"` // null until it has run
+		}
+		if err := b.do(ctx, http.MethodGet, path+"/json", nil, "", &st); err != nil {
+			return 0, fmt.Errorf("exec in container %s: inspect: %w", short(id), err)
+		}
+		if !st.Running && st.ExitCode != nil {
+			return *st.ExitCode, nil
+		}
+		select {
+		case <-ctx.Done():
+			return 0, fmt.Errorf("exec in container %s: %w", short(id), ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // Remove implements backend.Backend. Anonymous volumes go with the container; the home
 // bind mount is not a volume and is never touched.
 func (b *Backend) Remove(ctx context.Context, id string) error {

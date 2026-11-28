@@ -40,6 +40,8 @@ type Session struct {
 	ContainerID string
 	Route       proxy.Route
 	Started     time.Time
+
+	cleanup []string // the definition's Cleanup
 }
 
 // Identify returns who is making a request, or false if nobody is signed in.
@@ -146,6 +148,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 		ID: id, Owner: acct.Name, IDE: def.Name, ContainerID: cid,
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: time.Now(),
+		cleanup: def.Cleanup,
 	}
 	l.mu.Lock()
 	l.sessions[id] = s
@@ -215,6 +218,9 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	return s.Route, nil
 }
 
+// cleanupTimeout bounds a definition's cleanup at quit.
+const cleanupTimeout = 15 * time.Second
+
 // ErrNotFound: no such session for that user.
 var ErrNotFound = errors.New("session not found")
 
@@ -229,6 +235,15 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	}
 	delete(l.sessions, id)
 	l.mu.Unlock()
+	if len(s.cleanup) > 0 {
+		// In the container, as the user: Atelier's account can't delete their files.
+		cctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+		code, err := l.be.Exec(cctx, s.ContainerID, s.cleanup)
+		cancel()
+		if err != nil || code != 0 {
+			l.log.Warn("session cleanup failed; its per-session folder stays in the home", "session", id, "owner", user, "exit", code, "err", err)
+		}
+	}
 	if err := l.be.Remove(ctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}

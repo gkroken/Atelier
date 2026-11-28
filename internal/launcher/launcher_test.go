@@ -29,6 +29,18 @@ type fakeBackend struct {
 	removed  []string
 	exitCode int // when non-zero, containers report as exited
 	n        int
+	// execs records Exec calls ("<container> <cmd...>") in order with removals
+	// ("remove <container>"); execCode and execErr are what Exec returns.
+	execs    []string
+	execCode int
+	execErr  error
+}
+
+func (f *fakeBackend) Exec(_ context.Context, id string, cmd []string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.execs = append(f.execs, id+" "+strings.Join(cmd, " "))
+	return f.execCode, f.execErr
 }
 
 func newFakeBackend() *fakeBackend { return &fakeBackend{specs: map[string]backend.Spec{}} }
@@ -56,6 +68,7 @@ func (f *fakeBackend) Remove(_ context.Context, id string) error {
 	}
 	delete(f.specs, id)
 	f.removed = append(f.removed, id)
+	f.execs = append(f.execs, "remove "+id)
 	return nil
 }
 func (f *fakeBackend) Inspect(_ context.Context, id string) (backend.State, error) {
@@ -377,5 +390,47 @@ func TestQuitAllQuitsEveryUsersSessions(t *testing.T) {
 	l.QuitAll(context.Background())
 	if n := len(l.List("alice")) + len(l.List("bob")); n != 0 || be.live() != 0 || len(be.removed) != 3 {
 		t.Errorf("after QuitAll: %d listed, %d live, %d removed", n, be.live(), len(be.removed))
+	}
+}
+
+// Quitting runs the definition's cleanup in the session's own container, before the
+// container goes; a failed cleanup is logged and the quit still happens.
+func TestQuitRunsTheCleanupFirst(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"/bin/sh", "-c", "rm -rf it"}
+	for _, tc := range []struct {
+		name string
+		code int
+		err  error
+	}{
+		{"ok", 0, nil},
+		{"cleanup exits non-zero", 1, nil},
+		{"cleanup fails to run", 0, errors.New("container not running")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			be := newFakeBackend()
+			be.execCode, be.execErr = tc.code, tc.err
+			l := newLauncher(be)
+			s, err := l.Start(context.Background(), alice, def)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Quit(context.Background(), "alice", s.ID); err != nil {
+				t.Fatalf("Quit: %v", err)
+			}
+			want := []string{s.ContainerID + " /bin/sh -c rm -rf it", "remove " + s.ContainerID}
+			if !slices.Equal(be.execs, want) {
+				t.Errorf("calls %q, want %q", be.execs, want)
+			}
+		})
+	}
+	// No cleanup in the definition: nothing is run.
+	def.Cleanup = nil
+	be := newFakeBackend()
+	l := newLauncher(be)
+	s, _ := l.Start(context.Background(), alice, def)
+	_ = l.Quit(context.Background(), "alice", s.ID)
+	if want := []string{"remove " + s.ContainerID}; !slices.Equal(be.execs, want) {
+		t.Errorf("calls %q, want %q", be.execs, want)
 	}
 }

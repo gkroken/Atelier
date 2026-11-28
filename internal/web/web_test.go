@@ -89,9 +89,10 @@ func (b *runningBackend) Create(context.Context, backend.Spec) (string, error) {
 	b.creates++
 	return "c" + strconv.Itoa(b.creates), nil
 }
-func (b *runningBackend) Start(context.Context, string) error               { return nil }
-func (b *runningBackend) Stop(context.Context, string, time.Duration) error { return nil }
-func (b *runningBackend) Remove(context.Context, string) error              { return nil }
+func (b *runningBackend) Start(context.Context, string) error                 { return nil }
+func (b *runningBackend) Stop(context.Context, string, time.Duration) error   { return nil }
+func (b *runningBackend) Remove(context.Context, string) error                { return nil }
+func (b *runningBackend) Exec(context.Context, string, []string) (int, error) { return 0, nil }
 func (b *runningBackend) Inspect(context.Context, string) (backend.State, error) {
 	return backend.State{Running: true, IP: "127.0.0.1"}, nil
 }

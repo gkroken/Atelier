@@ -20,8 +20,8 @@ package ide
 //     ~/.local/share/rstudio/sessions/active folder (open editors, environment,
 //     suspended workspace) and two rsessions would write it at once
 //     (atelier-10f7686-F1). Each session gets its own data folder, keyed by the session
-//     ID. User settings in ~/.config/rstudio stay shared, as on Workbench. Removing a
-//     session's folder when it is quit belongs to the session lifecycle (spine #4/#5).
+//     ID. User settings in ~/.config/rstudio stay shared, as on Workbench. Cleanup
+//     removes the folder when the session is quit (atelier-83f3ee9-N1).
 //     SessionEnv refuses an empty or path-unsafe ID, and the script also stops on an
 //     empty one rather than fall back to a shared folder (atelier-9a20127-F1).
 //   - --www-address=0.0.0.0: the proxy reaches the container by its bridge IP.
@@ -50,6 +50,9 @@ exec /usr/lib/rstudio-server/bin/rserver \
   --www-root-path="$ATELIER_PREFIX/"`},
 	StripPrefix: true,
 	Health:      Health{Path: "/", MaxStatus: 399},
+	Cleanup: []string{"/bin/sh", "-c", `set -eu
+: "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
+rm -rf -- "$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"`},
 }
 
 func init() { register(RStudio) }

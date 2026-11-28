@@ -41,6 +41,12 @@ type Definition struct {
 	StripPrefix bool
 	// Health is how the launcher tells the IDE is up after start.
 	Health Health
+	// Cleanup, if set, runs in the session's container, as its account and with the
+	// same variables as Cmd, when the session is quit and before the container goes:
+	// it removes what the definition keeps per session in the home (a per-session data
+	// folder keyed on $ATELIER_SESSION_ID). A fixed command, like Cmd. A failure is
+	// logged and doesn't stop the quit.
+	Cleanup []string
 }
 
 // Health is an HTTP check against the IDE's port. Path is relative to the session's root,

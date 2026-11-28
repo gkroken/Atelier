@@ -277,3 +277,38 @@ func TestLiveInitStopsPromptlyAndReaps(t *testing.T) {
 		t.Errorf("Stop took %s: the stop signal didn't reach the process", d)
 	}
 }
+
+// Exec runs as the session's account, with its environment, and reports the exit code;
+// what it does in the home lands there owned by the account.
+func TestLiveExec(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	home := t.TempDir()
+	id, err := b.Create(context.Background(), backend.Spec{
+		Image: image, UID: os.Getuid(), GID: os.Getgid(),
+		Home:       backend.Mount{Source: home, Target: "/home/tester"},
+		Env:        []string{"ATELIER_SESSION_ID=abc"},
+		Entrypoint: []string{"/bin/sh", "-c"},
+		Cmd:        []string{"exec sleep 600"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+	if err := b.Start(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	code, err := b.Exec(ctx, id, []string{"/bin/sh", "-c", `echo "$(id -u) $ATELIER_SESSION_ID" > /home/tester/out; exit 3`})
+	if err != nil || code != 3 {
+		t.Fatalf("Exec = %d, %v", code, err)
+	}
+	out, err := os.ReadFile(filepath.Join(home, "out"))
+	if want := fmt.Sprintf("%d abc\n", os.Getuid()); err != nil || string(out) != want {
+		t.Errorf("out = %q, %v; want %q", out, err, want)
+	}
+	if fi, err := os.Stat(filepath.Join(home, "out")); err == nil && fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+		t.Errorf("out owned by %d", fi.Sys().(*syscall.Stat_t).Uid)
+	}
+}

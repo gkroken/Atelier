@@ -91,6 +91,11 @@ type Backend interface {
 	// folder are untouched.
 	Remove(ctx context.Context, id string) error
 	Inspect(ctx context.Context, id string) (State, error)
+	// Exec runs cmd in a running container, as the container's own user and with its
+	// environment, and waits for it to end. It returns cmd's exit code. Used for an IDE
+	// definition's cleanup, which must run as the session's account: Atelier's own
+	// account can't delete the user's files.
+	Exec(ctx context.Context, id string, cmd []string) (int, error)
 }
 
 var (
