@@ -34,6 +34,8 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 		http.Redirect(w, r, "/admin/sessions", http.StatusSeeOther)
 	case r.URL.Path == "/admin/sessions" && get:
 		f.adminSessions(w, r, user)
+	case r.URL.Path == "/admin/access" && get:
+		f.adminAccess(w, r, user)
 	case r.URL.Path == "/admin/images" && get:
 		f.adminImages(w, r, user)
 	case r.URL.Path == "/admin/images/retry" && r.Method == http.MethodPost:
@@ -218,7 +220,7 @@ func (f *Front) adminImages(w http.ResponseWriter, r *http.Request, user string)
 	}
 	f.render(w, http.StatusOK, adminImagesPage, map[string]any{
 		"User": user, "Admin": true, "Tab": "images", "Rows": rows, "Retired": retired,
-		"BuiltIn": builtIn, "Refresh": pulling,
+		"BuiltIn": builtIn, "Refresh": pulling, "Source": f.configSource(),
 	})
 }
 

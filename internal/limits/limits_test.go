@@ -74,24 +74,24 @@ func names(g launcher.Grant) string {
 func TestGrant(t *testing.T) {
 	p := policy(t, cfg)
 	for _, tc := range []struct {
-		user, profiles string
-		cap            int
+		user, profiles, capGroup string
+		cap                      int
 	}{
 		// alice: everyone's, her primary group's, and research-hpc's; smallest first
 		// (8GiB/2, 8GiB/4, 64GiB); research-hpc's cap.
-		{"alice", "small,staff,large", 8},
+		{"alice", "small,staff,large", "research-hpc", 8},
 		// bob: only everyone's, and the default cap. The deny case for groups.
-		{"bob", "small", 4},
+		{"bob", "small", "", 4},
 		// carol: in two cap groups, gets the highest.
-		{"carol", "small,large", 8},
+		{"carol", "small,large", "research-hpc", 8},
 	} {
 		g, err := p.Grant(context.Background(), tc.user)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// ghost is granted to nobody, so everyone has More.
-		if !g.Limited || names(g) != tc.profiles || g.Cap != tc.cap || !g.More {
-			t.Errorf("%s: limited %v, profiles %s, cap %d; want %s, %d", tc.user, g.Limited, names(g), g.Cap, tc.profiles, tc.cap)
+		if !g.Limited || names(g) != tc.profiles || g.Cap != tc.cap || g.CapGroup != tc.capGroup || !g.More {
+			t.Errorf("%s: limited %v, profiles %s, cap %d from %q; want %s, %d from %q", tc.user, g.Limited, names(g), g.Cap, g.CapGroup, tc.profiles, tc.cap, tc.capGroup)
 		}
 	}
 	g, _ := p.Grant(context.Background(), "alice")

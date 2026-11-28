@@ -120,7 +120,7 @@ func (p *Policy) Grant(_ context.Context, name string) (launcher.Grant, error) {
 	g := launcher.Grant{Limited: len(p.profiles) > 0, Cap: p.cfg.Sessions}
 	for _, gs := range p.cfg.GroupSessions {
 		if gs.Sessions > g.Cap && in(gs.Group) {
-			g.Cap = gs.Sessions
+			g.Cap, g.CapGroup = gs.Sessions, gs.Group
 		}
 	}
 	for i, c := range p.cfg.Profiles {

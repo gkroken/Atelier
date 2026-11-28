@@ -46,6 +46,8 @@ func TestAdminDenied(t *testing.T) {
 	l.opts.Images = cat
 	calls := map[string]func(actor string) error{
 		"images":        func(a string) error { _, _, err := l.AdminImages(ctx, a); return err },
+		"check user":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, "bob"); return err },
+		"check self":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, a); return err },
 		"retry image":   func(a string) error { return l.RetryImage(ctx, a, "r") },
 		"list":          func(a string) error { _, err := l.AdminList(ctx, a); return err },
 		"get":           func(a string) error { _, err := l.AdminGet(ctx, a, bobID); return err },
@@ -126,6 +128,31 @@ func TestAdminActions(t *testing.T) {
 	}
 	if err := l.Terminate(ctx, "knut", "nosuchsession"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown session: %v", err)
+	}
+}
+
+// An admin's lookup of a user is the launcher's own Grant for them, whether they are
+// an admin, and their sessions now: running (resuming included) and suspended.
+func TestAdminCheckUser(t *testing.T) {
+	l, pol, _, _, _, _, bobID := adminLauncher(t)
+	ctx := context.Background()
+	want := Grant{Limited: true, Profiles: []Profile{{Name: "small", Title: "Small", CPUs: 1, Memory: 2 << 30}}, Cap: 6, CapGroup: "hpc", More: true}
+	pol.grants = map[string]Grant{"bob": want}
+	if err := l.AdminSuspend(ctx, "knut", bobID); err != nil {
+		t.Fatal(err)
+	}
+	c, err := l.AdminCheckUser(ctx, "knut", "bob")
+	enforced, _ := l.Grant(ctx, "bob")
+	if err != nil || c.Admin || c.Running != 0 || c.Suspended != 1 || c.Grant.Cap != enforced.Cap ||
+		c.Grant.CapGroup != "hpc" || len(c.Grant.Profiles) != 1 || c.Grant.Profiles[0] != enforced.Profiles[0] {
+		t.Errorf("bob: %+v, %v; enforced %+v", c, err, enforced)
+	}
+	if c, err := l.AdminCheckUser(ctx, "knut", "knut"); err != nil || !c.Admin || c.Running+c.Suspended != 0 {
+		t.Errorf("knut: %+v, %v", c, err)
+	}
+	pol.err = errors.New("sssd down")
+	if _, err := l.AdminCheckUser(ctx, "knut", "bob"); err == nil {
+		t.Error("a failing grant lookup gave an answer")
 	}
 }
 

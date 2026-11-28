@@ -218,9 +218,10 @@ Dependency-ordered. Each item lists what "done" means.
   (2026-11-28: admin.groups (D3), decided by the launcher at every request; the
   session overview with suspend and terminate. The image catalogue (D4) in
   atelier.yaml, pulled on publish at startup, sessions start only from ready images;
-  the image choice in New Session; /admin/images with Retry pull (D5). Left: image
-  details and the config source line; /admin/access; session details with the timeline and the terminate message; live
-  CPU and memory figures.)
+  the image choice in New Session; /admin/images with Retry pull (D5); /admin/access,
+  read-only, with Check a user from the launcher's own Grant; the config source line.
+  Left: image details; session details with the timeline and the terminate message;
+  live CPU and memory figures; the idle line on /admin/access (with #5).)
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 
 ## 6. Non-goals for v1

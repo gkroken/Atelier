@@ -24,6 +24,9 @@ type Grant struct {
 	// Cap is how many sessions the user may have running at once (starting and
 	// resuming count; suspended don't, D2). 0: no cap.
 	Cap int
+	// CapGroup is the group whose higher cap applies (D7, the highest wins); empty:
+	// the default cap. For the access page's lookup (ui-spec §6.4).
+	CapGroup string
 	// More: some configured profile isn't granted to the user, so the New Session
 	// page can say larger ones exist (without naming them).
 	More bool

@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -66,6 +67,10 @@ func run() error {
 	cfg, err := config.LoadFile(*cfgPath)
 	if err != nil {
 		return err
+	}
+	loaded, cfgSource := time.Now(), *cfgPath // for the admin pages' source line
+	if abs, err := filepath.Abs(cfgSource); err == nil {
+		cfgSource = abs
 	}
 	if err := listenRule(cfg); err != nil {
 		return err
@@ -162,6 +167,7 @@ func run() error {
 		Launcher: l, Logins: logins, Password: auth.password, Accounts: account.Host.Resolve,
 		OIDC: auth.oidc, OIDCName: auth.oidcName, AccountCheck: auth.accountCheck,
 		DevBanner: cfg.Auth.Dev != nil, Logger: log, Audit: events,
+		Settings: web.Settings{Source: cfgSource, Loaded: loaded, Limits: cfg.Limits, Admin: cfg.Admin, RetentionDays: cfg.Database.RetentionDays},
 	})
 
 	ln, err := net.Listen("tcp", cfg.Server.Listen)

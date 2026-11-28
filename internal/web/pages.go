@@ -108,6 +108,17 @@ background:color-mix(in srgb,var(--tint,var(--accent)) 13%,var(--raised));color:
 .badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600;
 background:var(--surface-2);color:var(--muted);border:1px solid var(--border)}
 .badge.config{background:var(--config-soft);color:var(--config);border-color:transparent}
+.source{margin:-12px 0 18px}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;margin:0 4px 4px 0;border-radius:6px;border:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.chip.on{background:var(--config-soft);color:var(--config);border-color:transparent;font-weight:600}
+.lookup{padding:20px 24px;margin-bottom:8px}.lookup h2{margin:0 0 12px}
+.lookup form{display:flex;gap:8px;align-items:flex-end;max-width:520px}.lookup form label{flex:1}
+.lookup form input{width:100%}
+.result{margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}
+dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 24px;margin:0}
+dl.kv dt{color:var(--muted)}dl.kv dd{margin:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-top:32px}
+.cols .panel{padding:20px 24px}.cols h2{margin:0 0 14px}
 .err{color:var(--problem)}
 
 /* Dashboard rows */
@@ -352,7 +363,7 @@ var suspendedPage = page("suspended", "Suspended · Atelier", devBanner+`<main c
 <div class="foot"><a class="button" href="/">Back to Atelier</a><button class="primary" autofocus>Resume</button></div></form></main>`)
 
 // adminTabs are the admin pages' own navigation.
-const adminTabs = `<nav class="tabs" aria-label="Administration"><a href="/admin/sessions"{{if eq .Tab "sessions"}} aria-current="page"{{end}}>Sessions</a><a href="/admin/images"{{if eq .Tab "images"}} aria-current="page"{{end}}>Images</a></nav>`
+const adminTabs = `<nav class="tabs" aria-label="Administration"><a href="/admin/sessions"{{if eq .Tab "sessions"}} aria-current="page"{{end}}>Sessions</a><a href="/admin/images"{{if eq .Tab "images"}} aria-current="page"{{end}}>Images</a><a href="/admin/access"{{if eq .Tab "access"}} aria-current="page"{{end}}>Access</a></nav>`
 
 // adminSessionsPage is the session overview (ui-spec §6.1), without live CPU and
 // memory figures yet: the limits each session got, and the memory they reserve.
@@ -375,6 +386,7 @@ var adminSessionsPage = page("admin-sessions", "Sessions · Administration · At
 var adminImagesPage = page("admin-images", "Images · Administration · Atelier", `{{if .Refresh}}<meta http-equiv="refresh" content="5">{{end}}`+bar+`<main class="wide">
 `+adminTabs+`
 <div class="head"><div class="title"><h1>Images</h1><span class="badge config" title="Managed in atelier.yaml">Config</span></div></div>
+{{with .Source}}<p class="meta source">{{.}}</p>{{end}}
 <p class="notice info">`+iconInfo+`<span>Images are managed in atelier.yaml. To add, change or retire one, edit the file, check it with <code>atelier -config-check</code>, and restart Atelier. New images are pulled automatically.{{if .BuiltIn}} The file lists no images, so Atelier uses its built-in image for each IDE.{{end}}</span></p>
 {{if not .Rows}}<div class="panel empty"><h2>No images</h2><p>No images are configured. Add one to atelier.yaml to let users start sessions.</p></div>{{else}}
 <div class="table"><table class="data"><thead><tr><th scope="col">Image</th><th scope="col">Reference</th><th scope="col">IDEs</th><th scope="col">Readiness</th><th scope="col">Pulled</th><th scope="col">In use</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -388,6 +400,43 @@ var adminImagesPage = page("admin-images", "Images · Administration · Atelier"
 {{with .Retired}}<div class="subhead"><h2>Retired, still in use</h2><span class="meta">removed from atelier.yaml; listed until no session uses it</span></div>
 <div class="table"><table class="data"><thead><tr><th scope="col">Reference</th><th scope="col">Readiness</th><th scope="col">In use</th></tr></thead><tbody>
 {{range .}}<tr><td><code class="ref" title="{{.Reference}}"><bdi>{{.Reference}}</bdi></code></td><td><span class="st suspended">⌀ Retired</span><div class="meta">Not offered for new sessions</div></td><td>{{.InUse}}</td></tr>{{end}}</tbody></table></div>{{end}}
+</main>`)
+
+// adminAccessPage is profiles and access (ui-spec §6.4): everything read-only from
+// atelier.yaml, and a lookup of what one user may use. No editing controls.
+var adminAccessPage = page("admin-access", "Access · Administration · Atelier", bar+`<main class="wide">
+`+adminTabs+`
+<div class="head"><div class="title"><h1>Profiles and access</h1><span class="badge config" title="Managed in atelier.yaml">Config</span></div></div>
+{{with .Source}}<p class="meta source">{{.}}</p>{{end}}
+<p class="notice info">`+iconInfo+`<span>These settings are managed in atelier.yaml. To change a profile, grant or limit, edit the file, check it with <code>atelier -config-check</code>, and restart Atelier. Running sessions keep the limits they started with.</span></p>
+<section class="panel lookup" aria-labelledby="check-h"><h2 id="check-h">Check a user</h2>
+<form method="get" action="/admin/access"><label>User name<input type="text" name="user" value="{{with .Check}}{{.Query}}{{end}}" autocomplete="off" spellcheck="false" required></label><button>Check</button></form>
+{{with .Check}}<div class="result" id="check">{{if .Problem}}<p class="notice warn">`+iconAlert+`<span>{{.Problem}}</span></p>{{else}}
+<dl class="kv"><dt>Account</dt><dd><span class="strong">{{.Name}}</span>{{if .Admin}} <span class="badge config">Administrator</span>{{end}}</dd>
+<dt>Groups</dt><dd>{{range .Groups}}<span class="chip{{if .Relevant}} on{{end}}"{{if .Relevant}} title="Named in atelier.yaml"{{end}}>{{.Name}}</span>{{end}}</dd>
+<dt>Profiles</dt><dd>{{if not .Limited}}Any size: no profiles are configured{{else if not .Profiles}}None: this user can't start sessions{{else}}{{range $i, $p := .Profiles}}{{if $i}}, {{end}}{{$p.Title}} <span class="muted">({{$p.Spec}})</span>{{end}}{{end}}</dd>
+<dt>Session cap</dt><dd>{{.Cap}} <span class="muted">from {{.CapFrom}}</span></dd>
+<dt>Now</dt><dd>{{.Running}} running · {{.Suspended}} suspended</dd></dl>{{end}}</div>{{end}}
+</section>
+<div class="subhead"><h2>Profiles</h2><span class="meta">offered smallest first</span></div>
+{{if not .Profiles}}<p class="notice warn">`+iconAlert+`<span>No profiles are configured, so sessions run without CPU or memory limits.</span></p>{{else}}
+<div class="table"><table class="data"><thead><tr><th scope="col">Profile</th><th scope="col">CPUs</th><th scope="col">Memory</th><th scope="col">Granted to</th><th scope="col">Running now</th></tr></thead><tbody>
+{{range .Profiles}}<tr id="profile-{{.Name}}"><td class="first"><span class="strong">{{.Title}}</span><div class="meta mono">{{.Name}}</div></td><td class="nw">{{.CPUs}}</td><td class="nw">{{.Memory}}</td>
+<td>{{if .Everyone}}<span class="chip">Everyone</span>{{end}}{{range .Groups}}<span class="chip">{{.}}</span>{{end}}</td><td class="nw">{{.Running}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+{{with .Groups}}<div class="subhead"><h2>Group grants</h2></div>
+<div class="table"><table class="data"><thead><tr><th scope="col">Group</th><th scope="col">Profiles</th><th scope="col">Session cap</th></tr></thead><tbody>
+{{range .}}<tr><td class="first">{{if .Everyone}}<span class="strong">Everyone</span><div class="meta">every user who can sign in</div>{{else}}<span class="strong mono">{{.Group}}</span>{{end}}</td>
+<td>{{range $i, $p := .Profiles}}{{if $i}}, {{end}}{{$p}}{{else}}<span class="muted">—</span>{{end}}</td><td class="nw">{{.Cap}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+<div class="cols"><section class="panel" aria-labelledby="limits-h"><h2 id="limits-h">Session limits</h2><dl class="kv">
+<dt>Default cap</dt><dd id="default-cap">{{.DefaultCap}} per person</dd>
+{{with .GroupCaps}}<dt>Group caps</dt><dd>{{range .}}<div><span class="mono">{{.Group}}</span>: {{.Sessions}}</div>{{end}}<div class="meta">Someone in several groups gets the highest.</div></dd>{{end}}
+<dt>Suspended sessions</dt><dd>Don't count toward the cap</dd>
+<dt>History</dt><dd id="retention">Keep ended sessions and events for {{.Retention}}</dd></dl></section>
+<section class="panel" aria-labelledby="admins-h"><h2 id="admins-h">Administrators</h2>
+<p class="muted" style="margin:0 0 10px">Members of these groups can use these pages.</p>
+{{range .Admins}}<span class="chip on mono">{{.}}</span>{{end}}</section></div>
 </main>`)
 
 // adminConfirmPage asks before an admin suspend or terminate (ui-spec §6.2). It names

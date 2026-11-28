@@ -95,6 +95,14 @@ with sync_playwright() as p:
     pg.wait_for_url(main + "/admin/images")
     check("Retry pull goes back to the images page", pg.locator("#img-broken").count() == 1 and pg.locator("#img-broken button").count() <= 1)
     check("no CSP violation on the images page", not csp_errors(), str(csp_errors()))
+    pg.click("nav.tabs a:has-text('Access')")
+    check("the access page shows the profiles", pg.locator("#profile-small").count() == 1 and pg.locator("#profile-medium").count() == 1)
+    pg.fill("input[name=user]", user)
+    pg.click(".lookup button:has-text('Check')")
+    res = pg.inner_text("#check") if pg.locator("#check").count() else pg.content()[-2000:]
+    check("Check a user shows their real grant and sessions", user in res and "Small" in res and "Medium" in res
+          and "2 running sessions" in res and "1 running" in res and "Administrator" in res, res)
+    check("no CSP violation on the access page", not csp_errors(), str(csp_errors()))
     pg.goto(main + "/")
     check("the row shows its folder", os.environ["ATELIER_CHECK_FOLDER"] in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
     with ctx.expect_page() as opened:

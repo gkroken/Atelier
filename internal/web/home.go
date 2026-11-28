@@ -125,15 +125,23 @@ type profileView struct {
 
 // sizeText is a profile's limits in words: "4 CPUs · 16 GB".
 func sizeText(p launcher.Profile) string {
-	cpus := strconv.Itoa(p.CPUs) + " CPUs"
-	if p.CPUs == 1 {
-		cpus = "1 CPU"
+	return cpuText(p.CPUs) + " · " + memText(p.Memory)
+}
+
+// cpuText is a CPU count in words: "1 CPU", "4 CPUs".
+func cpuText(n int) string {
+	if n == 1 {
+		return "1 CPU"
 	}
-	mem := strconv.FormatInt(p.Memory>>20, 10) + " MB"
-	if p.Memory%(1<<30) == 0 {
-		mem = strconv.FormatInt(p.Memory>>30, 10) + " GB"
+	return strconv.Itoa(n) + " CPUs"
+}
+
+// memText is a memory size in words: whole GB, else MB.
+func memText(b int64) string {
+	if b%(1<<30) == 0 {
+		return strconv.FormatInt(b>>30, 10) + " GB"
 	}
-	return cpus + " · " + mem
+	return strconv.FormatInt(b>>20, 10) + " MB"
 }
 
 // newSession renders the New Session page (ui-spec §5.3): the IDE, and the sizes the

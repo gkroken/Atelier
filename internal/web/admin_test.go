@@ -24,7 +24,7 @@ func adminEnv(t *testing.T) (e *env, admin, bob *browser, bobID string) {
 // check is 503, never a page.
 func TestAdminPagesDenied(t *testing.T) {
 	e, _, bob, bobID := adminEnv(t)
-	gets := []string{"/admin", "/admin/", "/admin/sessions", "/admin/images", "/admin/suspend?id=" + bobID, "/admin/terminate?id=" + bobID, "/admin/nosuchpage"}
+	gets := []string{"/admin", "/admin/", "/admin/sessions", "/admin/images", "/admin/access", "/admin/access?user=alice", "/admin/suspend?id=" + bobID, "/admin/terminate?id=" + bobID, "/admin/nosuchpage"}
 	posts := []string{"/admin/suspend", "/admin/terminate", "/admin/images/retry"}
 	check := func(who string, want int) {
 		t.Helper()

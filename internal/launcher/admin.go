@@ -101,6 +101,39 @@ func (l *Launcher) AdminImages(ctx context.Context, actor string) (images []Imag
 	return l.opts.Images.List(), l.opts.Images.BuiltIn(), nil
 }
 
+// UserCheck is what the access page's lookup shows for one user (ui-spec §6.4): what
+// the launcher enforces for them, from the same Grant it checks at every start.
+type UserCheck struct {
+	Grant              Grant
+	Admin              bool
+	Running, Suspended int
+}
+
+// AdminCheckUser is what user may start and has now, for an administrator. user is a
+// canonical account name (resolved by the caller, as at sign-in).
+func (l *Launcher) AdminCheckUser(ctx context.Context, actor, user string) (UserCheck, error) {
+	if err := l.authorize(ctx, actor); err != nil {
+		return UserCheck{}, err
+	}
+	g, err := l.Grant(ctx, user)
+	if err != nil {
+		return UserCheck{}, err
+	}
+	admin, err := l.IsAdmin(ctx, user)
+	if err != nil {
+		return UserCheck{}, err
+	}
+	c := UserCheck{Grant: g, Admin: admin}
+	for _, s := range l.List(user) {
+		if s.State == StateSuspended && s.Doing != DoingResume {
+			c.Suspended++
+		} else {
+			c.Running++
+		}
+	}
+	return c, nil
+}
+
 // RetryImage pulls a failed or missing image again, for an administrator (D5). It
 // changes no configuration; the event names the admin.
 func (l *Launcher) RetryImage(ctx context.Context, actor, name string) error {

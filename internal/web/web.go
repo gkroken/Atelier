@@ -84,6 +84,8 @@ type Options struct {
 	Logins                 *login.Store
 	Password               Checker // nil: no password sign-in
 	Accounts               func(name string) (account.Account, error)
+	// Settings is the loaded configuration the read-only admin pages show.
+	Settings Settings
 	// OIDC, if set, offers sign-in with that provider, called OIDCName on the page
 	// (default DefaultOIDCName). AccountCheck then decides whether an account the
 	// provider signed in may sign in now: pam.Checker.Account, returning pam's errors.
