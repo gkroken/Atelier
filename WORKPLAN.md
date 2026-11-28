@@ -7,9 +7,12 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-28):** spines #0, #1, #1b and #3 done; #2 done except trying
-OIDC against a real provider; #5 started (Init, quit cleanup). **NEXT = spine #5**
-(suspend/resume, idle detection), then #4. The re-measure on the work server is owed.
+**Current status (2026-11-28):** spines #0, #1, #1b, #3 and #6 done; #2 done except trying
+OIDC against a real provider; #5 in progress (suspend/resume done; idle waits on the
+user's answer in docs/design/idle.md); #4 in progress (dashboard, New Session and
+confirmations; names, folders and images wait on decisions). **NEXT = spine #7**
+(admin dashboard, image management), and the rest of #4/#5 as decisions arrive. The
+re-measure on the work server is owed.
 
 ---
 
@@ -200,11 +203,13 @@ Dependency-ordered. Each item lists what "done" means.
   (RStudio's `~/.local/share/rstudio/atelier/<id>`, code-server's
   `~/.local/share/code-server/atelier/<id>`), through a cleanup step in the definition,
   with a test (atelier-83f3ee9-N1).
-- [~] **#6 Limits.** Profiles per group, session cap per user, enforced in the launcher.
-  (2026-11-28: limits section in atelier.yaml; CPU and memory limits on containers, no
-  swap; the launcher enforces granted profiles and the cap on start and resume, with
-  the policy resolving groups from the OS each time. Left: profile choice, the "3 of 4
-  running" counter and the cap notice on the pages.)
+- [x] **#6 Limits.** Profiles per group, session cap per user, enforced in the launcher.
+  (Done 2026-11-28: limits section in atelier.yaml; CPU and memory limits on containers,
+  no swap; the launcher enforces granted profiles and the cap on start and resume, the
+  policy resolving groups from the OS each time; the New Session page offers the
+  granted sizes, and both pages show "N of M running" and the notice at the cap. Owed
+  on a real SSSD host: with sssd stopped, a group-granted profile must fail with "try
+  again", not "isn't available" (atelier-fc0aa0b-N1). The admin view of limits is #7.)
 - [ ] **#7 Admin dashboard and image management**, including pull-on-publish.
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 

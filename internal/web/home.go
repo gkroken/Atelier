@@ -74,9 +74,71 @@ func (f *Front) when(t time.Time) string {
 	return t.Format("2 Jan, 15:04")
 }
 
+// limitsView is what the pages say about the user's cap: "2 of 4 running", and the
+// notice at the cap (ui-spec §5.2, §5.3).
+type limitsView struct {
+	Running, Cap int
+	AtCap        bool
+	Grant        launcher.Grant
+	LoadErr      bool // the grant couldn't be decided: say so, offer nothing
+}
+
+func (f *Front) limits(r *http.Request, user string, sessions []launcher.Session) limitsView {
+	v := limitsView{}
+	for _, s := range sessions {
+		if s.State == launcher.StateRunning || s.Doing == launcher.DoingResume {
+			v.Running++
+		}
+	}
+	g, err := f.o.Launcher.Grant(r.Context(), user)
+	if err != nil {
+		f.o.Logger.Error("load what the user may start", "user", user, "err", err)
+		v.LoadErr = true
+		return v
+	}
+	v.Grant, v.Cap = g, g.Cap
+	v.AtCap = g.Cap > 0 && v.Running >= g.Cap
+	return v
+}
+
+// profileView is one size on the New Session page.
+type profileView struct {
+	Name, Title, Spec string
+}
+
+// sizeText is a profile's limits in words: "4 CPUs · 16 GB".
+func sizeText(p launcher.Profile) string {
+	cpus := strconv.Itoa(p.CPUs) + " CPUs"
+	if p.CPUs == 1 {
+		cpus = "1 CPU"
+	}
+	mem := strconv.FormatInt(p.Memory>>20, 10) + " MB"
+	if p.Memory%(1<<30) == 0 {
+		mem = strconv.FormatInt(p.Memory>>30, 10) + " GB"
+	}
+	return cpus + " · " + mem
+}
+
+// newSession renders the New Session page (ui-spec §5.3): the IDE, and the sizes the
+// user may choose, smallest first and the smallest chosen. At the cap, with nothing
+// granted, or when the grant can't be loaded, the page says so and Start is off. The
+// launcher decides again on submit; this page only explains.
+func (f *Front) newSession(w http.ResponseWriter, r *http.Request, user string) {
+	lv := f.limits(r, user, f.o.Launcher.List(user))
+	var profiles []profileView
+	for _, p := range lv.Grant.Profiles {
+		profiles = append(profiles, profileView{Name: p.Name, Title: p.Title, Spec: sizeText(p)})
+	}
+	none := lv.Grant.Limited && len(profiles) == 0
+	f.render(w, http.StatusOK, newPage, map[string]any{
+		"User": user, "IDEs": f.ideChoices(), "Limits": lv, "Profiles": profiles,
+		"NoneGranted": none, "Off": lv.AtCap || lv.LoadErr || none,
+	})
+}
+
 // home renders the dashboard: running (and busy) sessions, then suspended, each
 // newest first (ui-spec §5.2).
-func (f *Front) home(w http.ResponseWriter, user string) {
+func (f *Front) home(w http.ResponseWriter, r *http.Request, user string) {
 	sessions := f.o.Launcher.List(user)
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].Started.After(sessions[j].Started) })
 	var running, suspended []row
@@ -94,7 +156,7 @@ func (f *Front) home(w http.ResponseWriter, user string) {
 	}
 	f.render(w, http.StatusOK, homePage, map[string]any{
 		"User": user, "Rows": len(sessions) > 0, "Running": running, "Suspended": suspended,
-		"RunningCount": len(running), "IDEList": listWords(titles),
+		"Limits": f.limits(r, user, sessions), "IDEList": listWords(titles),
 	})
 }
 

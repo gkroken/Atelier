@@ -92,6 +92,8 @@ func (p *Policy) Grant(_ context.Context, name string) (launcher.Grant, error) {
 	for i, c := range p.cfg.Profiles {
 		if c.Everyone || slices.ContainsFunc(c.Groups, in) {
 			g.Profiles = append(g.Profiles, p.profiles[i])
+		} else {
+			g.More = true
 		}
 	}
 	if lookupErr != nil {

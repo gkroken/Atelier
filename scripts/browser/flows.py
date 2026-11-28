@@ -51,7 +51,9 @@ with sync_playwright() as p:
 
     # Start from the New Session page: the browser must end up in the IDE.
     pg.click("a:has-text('New session')")
+    check("the smallest size is chosen", pg.is_checked("input[name=profile][value=small]"))
     pg.check("input[name=ide][value=rstudio]")
+    pg.check("input[name=profile][value=medium]")
     pg.click("button:has-text('Start session')")
     try:
         pg.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=120000)
@@ -65,6 +67,7 @@ with sync_playwright() as p:
 
     # Open from the dashboard: a named tab, with no handle on the dashboard.
     pg.goto(main + "/")
+    check("the dashboard counts it against the cap", "1 of 2 running" in pg.content())
     with ctx.expect_page() as opened:
         pg.click(f"#s-{sid} a:has-text('Open')")
     tab = opened.value

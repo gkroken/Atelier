@@ -83,7 +83,8 @@ func TestGrant(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !g.Limited || names(g) != tc.profiles || g.Cap != tc.cap {
+		// ghost is granted to nobody, so everyone has More.
+		if !g.Limited || names(g) != tc.profiles || g.Cap != tc.cap || !g.More {
 			t.Errorf("%s: limited %v, profiles %s, cap %d; want %s, %d", tc.user, g.Limited, names(g), g.Cap, tc.profiles, tc.cap)
 		}
 	}
@@ -138,5 +139,13 @@ func TestGroupLookupFailureFailsTheGrant(t *testing.T) {
 		if g, err := policy(t, c).Grant(context.Background(), "alice"); err == nil {
 			t.Errorf("granted %+v despite a failed group lookup", g)
 		}
+	}
+}
+
+// More is false when everything configured is granted.
+func TestNoMoreWhenAllGranted(t *testing.T) {
+	c := config.Limits{Sessions: 4, Profiles: []config.Profile{{Name: "s", Title: "S", CPUs: 1, Memory: "1GiB", Everyone: true}}}
+	if g, _ := policy(t, c).Grant(context.Background(), "bob"); g.More {
+		t.Error("More with everything granted")
 	}
 }

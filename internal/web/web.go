@@ -217,9 +217,9 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 	acct := l.Account.Account
 	switch {
 	case r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		f.home(w, acct.Name)
+		f.home(w, r, acct.Name)
 	case r.URL.Path == "/new" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		f.render(w, http.StatusOK, newPage, map[string]any{"User": acct.Name, "IDEs": f.ideChoices()})
+		f.newSession(w, r, acct.Name)
 	case (r.URL.Path == "/suspend" || r.URL.Path == "/quit") && r.Method == http.MethodGet:
 		f.confirm(w, r, acct.Name, strings.TrimPrefix(r.URL.Path, "/"))
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:

@@ -24,6 +24,9 @@ type Grant struct {
 	// Cap is how many sessions the user may have running at once (starting and
 	// resuming count; suspended don't, D2). 0: no cap.
 	Cap int
+	// More: some configured profile isn't granted to the user, so the New Session
+	// page can say larger ones exist (without naming them).
+	More bool
 }
 
 // Policy decides a user's Grant: internal/limits, from atelier.yaml. It resolves the

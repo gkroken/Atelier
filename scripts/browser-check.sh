@@ -63,6 +63,11 @@ auth:
   dev: {}
 database:
   url: postgres://atelier@127.0.0.1:$dbport/atelier?sslmode=disable
+limits:
+  sessions: 2
+  profiles:
+    - {name: small, title: Small, cpus: 1, memory: 2GiB, everyone: true}
+    - {name: medium, title: Medium, cpus: 2, memory: 4GiB, everyone: true}
 YAML
 "$work/atelier" -config "$work/atelier.yaml" >"$work/atelier.log" 2>&1 &
 pid=$!

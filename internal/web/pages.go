@@ -77,8 +77,9 @@ var signinPage = page("signin", "Sign in · Atelier", devBanner+`<main class="na
 // availability table (§5): running, Open (primary), Suspend, Quit; suspended, Resume
 // (primary), Quit; suspending or resuming, nothing but the busy label.
 var homePage = page("home", "Your sessions · Atelier", bar+`<main>
-<div class="head"><h1>Your sessions</h1>{{if .Rows}}<span class="muted">{{.RunningCount}} running</span>{{end}}
+<div class="head"><h1>Your sessions</h1>{{template "count" .Limits}}
 <a class="button primary" href="/new">+ New session</a></div>
+{{template "capnotice" .Limits}}
 {{if not .Rows}}<div class="notice"><h2>No sessions yet</h2>
 <p>Start {{.IDEList}}. Your files in your home folder are available in every session.</p>
 <p><a class="button primary" href="/new">New session</a></p></div>{{end}}
@@ -92,19 +93,30 @@ var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 {{else if .Running}}<a class="button primary" href="/open/{{.ID}}" target="atelier-{{.ID}}" rel="noopener">Open</a>
 <a class="button quiet" href="/suspend?id={{.ID}}">Suspend</a><a class="button quiet" href="/quit?id={{.ID}}">Quit</a>
 {{else if .Suspended}}<form method="post" action="/resume" target="atelier-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><button class="primary">Resume</button></form>
-<a class="button quiet" href="/quit?id={{.ID}}">Quit</a>{{end}}</div></li>{{end}}`)
+<a class="button quiet" href="/quit?id={{.ID}}">Quit</a>{{end}}</div></li>{{end}}`+limitsParts)
+
+// limitsParts are the cap counter and notice, on the dashboard and the New Session
+// page.
+const limitsParts = `{{define "count"}}{{if .Cap}}<span class="muted">{{.Running}} of {{.Cap}} running</span>{{else if .Running}}<span class="muted">{{.Running}} running</span>{{end}}{{end}}
+{{define "capnotice"}}{{if .AtCap}}<p class="notice" role="status">You're at your limit of {{.Cap}} running sessions. Suspend or quit one to start another.</p>{{end}}{{end}}`
 
 // newPage is the New Session dialog as a page (ui-spec §5.3). Only the IDE is chosen
 // until images, profiles, names and folders exist (spine #4, #6).
 var newPage = page("new", "New session · Atelier", bar+`<main class="narrow">
 <h1>New session</h1>
+{{template "capnotice" .Limits}}
+{{if .Limits.LoadErr}}<p class="notice err" role="alert">We couldn't load your options. Try again in a moment.</p>{{end}}
+{{if .NoneGranted}}<p class="notice" role="status">No session size is available to you yet. Ask your administrator for access.</p>{{end}}
 <form method="post" action="/start">
 <fieldset><legend>IDE</legend><div class="cards">{{range $i, $d := .IDEs}}
 <label><input type="radio" name="ide" value="{{$d.Name}}"{{if eq $i 0}} checked{{end}} required><span class="mark" aria-hidden="true">{{$d.Mark}}</span>{{$d.Title}}</label>{{end}}
 </div></fieldset>
+{{with .Profiles}}<fieldset><legend>Resources</legend>{{if eq (len .) 1}}{{with index . 0}}<input type="hidden" name="profile" value="{{.Name}}"><p>{{.Title}} · {{.Spec}}</p>{{end}}
+{{else}}<div class="cards">{{range $i, $p := .}}<label><input type="radio" name="profile" value="{{$p.Name}}"{{if eq $i 0}} checked{{end}}>{{$p.Title}} <span class="meta">{{$p.Spec}}</span></label>{{end}}</div>{{end}}
+{{if $.Limits.Grant.More}}<p class="meta">Need more? Ask your administrator about access to larger sizes.</p>{{end}}</fieldset>{{end}}
 <p class="muted">Your home folder is available in the session.</p>
-<div class="foot"><a class="button" href="/">Cancel</a><button class="primary">Start session</button></div>
-</form></main>`)
+<div class="foot">{{template "count" .Limits}}<a class="button" href="/">Cancel</a><button class="primary"{{if .Off}} disabled{{end}}>Start session</button></div>
+</form></main>`+limitsParts)
 
 // confirmPage asks before a suspend or quit (ui-spec §5.4), naming what happens to the
 // user's work. The safe choice comes first and has focus for a quit.

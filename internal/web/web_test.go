@@ -127,12 +127,13 @@ type env struct {
 type policy struct {
 	mu     sync.Mutex
 	grants map[string]launcher.Grant
+	err    error
 }
 
 func (p *policy) Grant(_ context.Context, user string) (launcher.Grant, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.grants[user], nil
+	return p.grants[user], p.err
 }
 
 // recorder keeps audit events.
