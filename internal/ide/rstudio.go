@@ -39,8 +39,20 @@ var RStudio = Definition{
 : "${ATELIER_SESSION_ID:?}" "${ATELIER_USER:?}" "${ATELIER_HOME:?}" "${ATELIER_PREFIX:?}" "${ATELIER_PORT:?}" "${ATELIER_FOLDER:?}"
 ` + FolderCheck + `mkdir -p /tmp/rstudio/db /tmp/rstudio/run /tmp/rstudio/conf
 printf 'provider=sqlite\ndirectory=/tmp/rstudio/db\n' > /tmp/rstudio/database.conf
-# R starts in the session's folder; RStudio reads rsession.conf from here.
-printf 'session-default-working-dir=%s\n' "$ATELIER_FOLDER" > /tmp/rstudio/conf/rsession.conf
+# R starts in the session's folder. RSTUDIO_CONFIG_DIR replaces /etc/rstudio as a
+# whole, so the image's configuration is copied in first and kept as it is; only
+# rsession.conf changes, with the image's own lines plus the folder
+# (atelier-849dd77-F1). Files the user can't read are skipped: rserver runs as the
+# user and could never read them either (rocker's database.conf is root-only, and
+# Atelier passes its own with --database-config-file).
+if [ -d /etc/rstudio ]; then cp -R /etc/rstudio/. /tmp/rstudio/conf/ 2>/dev/null || true; fi
+{
+  if [ -f /etc/rstudio/rsession.conf ]; then
+    grep -v '^[[:space:]]*session-default-working-dir[[:space:]]*=' /etc/rstudio/rsession.conf || true
+  fi
+  printf 'session-default-working-dir=%s\n' "$ATELIER_FOLDER"
+} > /tmp/rstudio/conf/rsession.conf.new
+mv /tmp/rstudio/conf/rsession.conf.new /tmp/rstudio/conf/rsession.conf
 export RSTUDIO_CONFIG_DIR=/tmp/rstudio/conf
 export RSTUDIO_DATA_HOME="$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"
 exec /usr/lib/rstudio-server/bin/rserver \
