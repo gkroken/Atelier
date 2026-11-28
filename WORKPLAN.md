@@ -180,7 +180,8 @@ Dependency-ordered. Each item lists what "done" means.
   the suspend, leaving the session running (atelier-0740cf8-N1). Web: Suspend and
   Resume on the home page; opening a suspended session, from /open or its own URL,
   offers Resume rather than resuming on a GET. Left: the code-server/Jupyter steps,
-  idle detection (proposal in docs/design/idle.md, answering atelier-acb6372-N1). Started early while #3 waited
+  idle detection (proposal in docs/design/idle.md, answering atelier-acb6372-N1; waits on
+  the user's answer to whether an open tab keeps a session awake, atelier-048bd16-N1). Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

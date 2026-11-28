@@ -5,6 +5,13 @@ built. It refines decision D1 in `product-design.md` (traffic **and** CPU, 4 h d
 which the user approved; where D1 says "5 % of its limit", this note's absolute CPU
 threshold replaces it (see "CPU"). Nothing here is implemented yet.
 
+**Open for the user (atelier-048bd16-N1):** D1 says a session with a browser open on it
+(any traffic) is not idle. This note proposes that background polling and heartbeats
+don't count, so a forgotten tab no longer keeps a session awake. That reverses part of
+what the user approved, so it waits for their yes. If they keep D1, `Background` and
+`KeepaliveBytes` are dropped and any proxied traffic counts. Either way, D1 in
+product-design.md is then edited to match.
+
 ## Why this needs care
 
 Idle suspension stops running code (ADR-0010). The two ways it can go wrong are not
@@ -131,7 +138,7 @@ each run long enough to cover several windows with a short test timeout:
 
 ## Decisions taken in this proposal (for the product)
 
-- Background polling and heartbeats don't count as activity. The alternative, counting
+- (Awaiting the user, see the top.) Background polling and heartbeats don't count as activity. The alternative, counting
   all traffic, would make idle suspension useless for anyone who leaves tabs open.
 - A failed save step means busy, for idle as for the button.
 - CPU is an absolute amount, busy at 0.05 cores, over 5-minute windows: not a share of
