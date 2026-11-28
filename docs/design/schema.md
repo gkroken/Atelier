@@ -127,12 +127,28 @@ a database dump can't be replayed as sign-ins.
 
 ## Reconciling after a crash (the #3 done-criterion)
 
-At startup, before serving: list containers labelled `atelier.session`; for each, the
-session row decides: a live row → adopt (re-register its route); no row, or an ended
-row → remove the container (`end_reason = 'orphan'` logged as an event). Rows in
-`starting`/`stopping` with no container → `ended`, `failed`. A container is created
-only after its row exists (`starting`), so a crash between the two leaves a row, never
-an unknown container.
+Implemented in `launcher.Reconcile` (on the `launcher.Store` interface, which
+`db.Sessions` implements). At startup, before serving, it lists containers labelled
+`atelier.session` and the rows not yet ended:
+
+| Found | Done | Row ends as |
+|---|---|---|
+| running container; row `running` naming that container ID and its owner label | adopted: listed and routed again | (stays `running`) |
+| container; row `stopping` naming it | the quit is finished (definition's cleanup, then remove) | `quit` |
+| container whose row is `running` but that isn't resumable (not running per Inspect, unknown IDE, forged owner label) | removed | `orphan` |
+| container with no live row, a row naming another container, or a `starting` row | removed | `failed` for a `starting` row |
+| live row with no container | — | `failed` (`quit` if it was `stopping`) |
+
+A row is written (`starting`) before its container is created, and ended only after
+the container is gone, so every crash point leaves something this table settles. A
+container that can't be removed is logged and its row left live; the next start
+retries. Shutdown no longer quits sessions: they keep running through a restart or
+upgrade and are adopted. It assumes one Atelier per database and Docker host (a second
+would remove the first's starting containers); HA is not v1.
+
+Migration 0002 makes `image_digest` null until the container exists (required from
+`running` on) and `profile`, `cpus`, `memory_bytes` null, all or none, until spine #6
+gives sessions profiles.
 
 ## Retention
 

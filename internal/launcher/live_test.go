@@ -80,7 +80,7 @@ func TestLiveRStudioThroughTheProxy(t *testing.T) {
 	const netName = "atelier-live-launcher-net"
 	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
-	l := New(be, headerIdentify, Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	l := New(be, headerIdentify, Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Store: NewMemStore()})
 	front := httptest.NewServer(proxy.New(l, proxy.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}))
 	defer front.Close()
 

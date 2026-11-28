@@ -131,7 +131,7 @@ func newEnv(t *testing.T) *env {
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := login.New()
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore()})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet,

@@ -52,17 +52,23 @@ type Options struct {
 	// HealthTimeout bounds how long Start waits for the IDE's health check.
 	HealthTimeout time.Duration
 	Logger        *slog.Logger
+	// Store keeps sessions across restarts (spine #3). Required.
+	Store Store
 }
 
 // Launcher manages sessions on one backend.
 type Launcher struct {
 	be       backend.Backend
+	store    Store
 	identify Identify
 	opts     Options
 	health   *http.Client
 	log      *slog.Logger
 	// cleanupTimeout is defaultCleanupTimeout; tests shorten it.
 	cleanupTimeout time.Duration
+	// lookup finds a stored session's IDE definition by name: ide.Lookup; tests
+	// replace it.
+	lookup func(name string) (ide.Definition, error)
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -81,8 +87,11 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 	if log == nil {
 		log = slog.Default()
 	}
+	if opts.Store == nil {
+		panic("launcher: Options.Store is required")
+	}
 	l := &Launcher{
-		be: be, identify: identify, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
+		be: be, store: opts.Store, identify: identify, lookup: ide.Lookup, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
 		health: &http.Client{
 			Timeout:       2 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -130,18 +139,40 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 			{Path: "/etc/group", Mode: 0o644, Content: fmt.Appendf(nil, "%s:x:%d:%s\n", group, acct.GID, acct.Name)},
 		},
 		Labels: map[string]string{
-			"atelier.session": id,
-			"atelier.owner":   acct.Name,
-			"atelier.ide":     def.Name,
+			SessionLabel:  id,
+			OwnerLabel:    acct.Name,
+			"atelier.ide": def.Name,
 		},
+	}
+	// The row first: a crash after Create then leaves a row naming the session, and
+	// Reconcile removes its container; never a container nothing knows about.
+	now := time.Now()
+	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	err = l.store.Begin(sctx, Record{ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now})
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("start %s session for %s: record it: %w", def.Name, acct.Name, err)
+	}
+	ended := func() {
+		ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+		defer cancel()
+		if err := l.store.End(ectx, id, EndFailed); err != nil {
+			l.log.Warn("record failed session start; the next startup ends it", "session", id, "err", err)
+		}
 	}
 	cid, err := l.be.Create(ctx, spec)
 	if err != nil {
+		ended()
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
 	}
 	fail := func(err error) (*Session, error) {
-		if rerr := l.be.Remove(context.WithoutCancel(ctx), cid); rerr != nil {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removeTimeout)
+		defer cancel()
+		if rerr := l.be.Remove(rctx, cid); rerr != nil {
+			// The row stays "starting": the next startup removes the container.
 			l.log.Warn("remove failed session container", "session", id, "err", rerr)
+		} else {
+			ended()
 		}
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
 	}
@@ -152,10 +183,20 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 	if err != nil {
 		return fail(err)
 	}
+	st, err := l.be.Inspect(ctx, cid)
+	if err != nil {
+		return fail(err)
+	}
+	sctx, cancel = context.WithTimeout(ctx, storeTimeout)
+	err = l.store.Started(sctx, id, cid, st.Image)
+	cancel()
+	if err != nil {
+		return fail(fmt.Errorf("record it: %w", err))
+	}
 	s := &Session{
 		ID: id, Owner: acct.Name, IDE: def.Name, ContainerID: cid,
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
-		Started: time.Now(),
+		Started: now,
 		cleanup: def.Cleanup,
 	}
 	l.mu.Lock()
@@ -231,6 +272,8 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 const (
 	defaultCleanupTimeout = 15 * time.Second
 	removeTimeout         = 30 * time.Second
+	// storeTimeout bounds each write to the Store.
+	storeTimeout = 10 * time.Second
 )
 
 // ErrNotFound: no such session for that user.
@@ -260,6 +303,9 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	// disconnects or a request deadline must not leave the container running with no
 	// session pointing at it (atelier-e0eb765-F1). Each step has its own bound.
 	ctx = context.WithoutCancel(ctx)
+	// Not fatal: if it can't be recorded, the row stays "running" and the next
+	// startup, finding no container, ends it.
+	l.storeOp(ctx, "record quit begun", id, func(c context.Context) error { return l.store.Stopping(c, id) })
 	if len(s.cleanup) > 0 {
 		// In the container, as the user: Atelier's account can't delete their files.
 		cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
@@ -272,14 +318,26 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	rctx, cancel := context.WithTimeout(ctx, removeTimeout)
 	defer cancel()
 	if err := l.be.Remove(rctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
-		// Still there: list it again, so its owner (or shutdown) can quit it again.
+		// Still there: list it again, so its owner can quit it again.
+		l.storeOp(ctx, "record quit undone", id, func(c context.Context) error { return l.store.Running(c, id) })
 		l.mu.Lock()
 		l.sessions[id] = s
 		l.mu.Unlock()
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}
+	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, EndQuit) })
 	l.log.Info("session quit", "session", id, "owner", user)
 	return nil
+}
+
+// storeOp runs one Store write with its own bound, logging a failure: for writes a
+// later startup's Reconcile can settle, so they needn't fail what the user asked for.
+func (l *Launcher) storeOp(ctx context.Context, what, id string, op func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	if err := op(ctx); err != nil {
+		l.log.Warn(what+" failed; the next startup settles it", "session", id, "err", err)
+	}
 }
 
 // List returns user's sessions, oldest first. Never anyone else's.
@@ -296,34 +354,24 @@ func (l *Launcher) List(user string) []Session {
 	return out
 }
 
-// QuitAll quits every session, of every user: Atelier is shutting down, and until
-// spine #3 reconciles containers on startup, sessions it no longer knows about would
-// be unreachable. Errors are logged and the rest still quit. It returns only when no
-// quit is in progress, including ones begun before it was called.
-func (l *Launcher) QuitAll(ctx context.Context) {
-	l.mu.Lock()
-	all := make([]*Session, 0, len(l.sessions))
-	for _, s := range l.sessions {
-		all = append(all, s)
+// Drain waits until no quit is in progress, or ctx ends. Shutdown calls it: sessions
+// themselves keep running through a restart (Reconcile adopts them), but a quit the
+// user asked for should finish. One cut short leaves its row "stopping", and the next
+// startup's Reconcile finishes it.
+func (l *Launcher) Drain(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		l.mu.Lock()
+		for l.quitting > 0 {
+			l.idle.Wait()
+		}
+		l.mu.Unlock()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	l.mu.Unlock()
-	// All at once: one by one, slow cleanups would hold up every later removal.
-	var wg sync.WaitGroup
-	for _, s := range all {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := l.Quit(ctx, s.Owner, s.ID); err != nil && !errors.Is(err, ErrNotFound) {
-				l.log.Warn("quit session on shutdown", "session", s.ID, "err", err)
-			}
-		}()
-	}
-	wg.Wait()
-	// And quits that were already under way when shutdown began: their sessions were
-	// off the list, but their containers aren't gone yet (atelier-4aa2689-F1).
-	l.mu.Lock()
-	for l.quitting > 0 {
-		l.idle.Wait()
-	}
-	l.mu.Unlock()
 }

@@ -33,7 +33,7 @@ func liveSession(t *testing.T, def ide.Definition, netName string) (front string
 	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	l := New(be, headerIdentify, Options{Logger: quiet})
+	l := New(be, headerIdentify, Options{Logger: quiet, Store: NewMemStore()})
 	srv := httptest.NewServer(proxy.New(l, proxy.Options{Logger: quiet}))
 	t.Cleanup(srv.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

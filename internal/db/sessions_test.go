@@ -1,0 +1,126 @@
+package db
+
+import (
+	"testing"
+	"time"
+
+	"github.com/gkroken/Atelier/internal/launcher"
+)
+
+func sessionsStore(t *testing.T) *Sessions {
+	t.Helper()
+	pool, _ := freshDB(t)
+	if _, err := Migrate(ctx(t), pool); err != nil {
+		t.Fatal(err)
+	}
+	return NewSessions(pool)
+}
+
+const sid = "abcdefghijklmnopqrstuvwxyz"
+
+func rec(id string) launcher.Record {
+	return launcher.Record{ID: id, Owner: "alice", UID: 3000000000, IDE: "rstudio", Image: "rocker/rstudio:4.5",
+		Created: time.Now().Truncate(time.Microsecond)}
+}
+
+func TestSessionsLifecycle(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	want := rec(sid)
+	if err := s.Begin(c, want); err != nil {
+		t.Fatal(err)
+	}
+	live, err := s.Live(c)
+	if err != nil || len(live) != 1 {
+		t.Fatalf("Live = %+v, %v", live, err)
+	}
+	want.State = launcher.StateStarting
+	if got := live[0]; got.ID != want.ID || got.Owner != want.Owner || got.UID != want.UID || got.IDE != want.IDE ||
+		got.Image != want.Image || got.State != want.State || !got.Created.Equal(want.Created) || got.ContainerID != "" || got.ImageID != "" {
+		t.Errorf("Live = %+v\nwant %+v", got, want)
+	}
+	steps := []struct {
+		name string
+		do   func() error
+		ok   bool
+	}{
+		{"stopping before running", func() error { return s.Stopping(c, sid) }, false},
+		{"started", func() error { return s.Started(c, sid, "c1", "sha256:img") }, true},
+		{"started twice", func() error { return s.Started(c, sid, "c2", "sha256:img") }, false},
+		{"running while running", func() error { return s.Running(c, sid) }, false},
+		{"stopping", func() error { return s.Stopping(c, sid) }, true},
+		{"back to running", func() error { return s.Running(c, sid) }, true},
+		{"stopping again", func() error { return s.Stopping(c, sid) }, true},
+		{"end", func() error { return s.End(c, sid, launcher.EndQuit) }, true},
+		{"end twice", func() error { return s.End(c, sid, launcher.EndQuit) }, false},
+		{"started after end", func() error { return s.Started(c, sid, "c1", "x") }, false},
+		{"unknown session", func() error { return s.End(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", launcher.EndQuit) }, false},
+	}
+	for _, st := range steps {
+		if err := st.do(); (err == nil) != st.ok {
+			t.Errorf("%s: err = %v, want ok=%v", st.name, err, st.ok)
+		}
+	}
+	if live, _ := s.Live(c); len(live) != 0 {
+		t.Errorf("ended session still live: %+v", live)
+	}
+	var state, reason, container, image string
+	if err := s.pool.QueryRow(c, `SELECT state, end_reason, container_id, image_digest FROM sessions WHERE id = $1`, sid).
+		Scan(&state, &reason, &container, &image); err != nil {
+		t.Fatal(err)
+	}
+	if state != "ended" || reason != "quit" || container != "c1" || image != "sha256:img" {
+		t.Errorf("history row: %s %s %s %s", state, reason, container, image)
+	}
+}
+
+func TestSessionsRecordTheAccount(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	if err := s.Begin(c, rec(sid)); err != nil {
+		t.Fatal(err)
+	}
+	// The same name with another ID (an SSSD remap): the account follows, the first
+	// session keeps the ID it started with.
+	r := rec("bbcdefghijklmnopqrstuvwxyz")
+	r.UID = 5000
+	if err := s.Begin(c, r); err != nil {
+		t.Fatal(err)
+	}
+	var uid int64
+	s.pool.QueryRow(c, `SELECT uid FROM accounts WHERE name = 'alice'`).Scan(&uid)
+	if uid != 5000 {
+		t.Errorf("account uid %d", uid)
+	}
+	live, _ := s.Live(c)
+	if len(live) != 2 || live[0].UID != 3000000000 || live[1].UID != 5000 {
+		t.Errorf("live %+v", live)
+	}
+	// A duplicate ID is refused, and leaves nothing behind.
+	if err := s.Begin(c, rec(sid)); err == nil {
+		t.Error("duplicate session ID recorded")
+	}
+}
+
+// What the database refuses for itself (migration 0002): a running row without its
+// container, or half a profile.
+func TestSessionsSchemaGuards(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	if err := s.Begin(c, rec(sid)); err != nil {
+		t.Fatal(err)
+	}
+	for name, q := range map[string]string{
+		"running without a container": `UPDATE sessions SET state = 'running' WHERE id = '` + sid + `'`,
+		"running without an image":    `UPDATE sessions SET state = 'running', container_id = 'c' WHERE id = '` + sid + `'`,
+		"profile without limits":      `UPDATE sessions SET profile = 'small' WHERE id = '` + sid + `'`,
+		"limits without a profile":    `UPDATE sessions SET cpus = 1, memory_bytes = 1 WHERE id = '` + sid + `'`,
+	} {
+		if _, err := s.pool.Exec(c, q); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := s.pool.Exec(c, `UPDATE sessions SET profile = 'small', cpus = 2, memory_bytes = 1073741824 WHERE id = '`+sid+`'`); err != nil {
+		t.Errorf("a whole profile: %v", err)
+	}
+}

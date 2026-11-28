@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the PostgreSQL tests (internal/db and anything else that reads
+# Runs the PostgreSQL tests (internal/db by default; anything that reads
 # ATELIER_TEST_DATABASE_URL) against a throwaway PostgreSQL 16 in Docker: on
 # 127.0.0.1 only, data in memory, removed afterwards. With ATELIER_TEST_DATABASE_URL
 # already set, uses that server instead. Prints one line, like scripts/test.sh.
@@ -7,7 +7,10 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 image=${ATELIER_TEST_POSTGRES_IMAGE:-postgres:16}
+# Arguments, if any, replace the default packages: go test flags and packages, e.g.
+#   ATELIER_DOCKER_LIVE=1 scripts/db-test.sh -run TestLiveRestart ./internal/launcher/
 pkgs=(./internal/db/...)
+(($#)) && pkgs=("$@")
 
 if [[ -z ${ATELIER_TEST_DATABASE_URL:-} ]]; then
   if ! docker image inspect "$image" >/dev/null 2>&1; then

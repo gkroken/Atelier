@@ -240,8 +240,8 @@ func TestSchemaChecks(t *testing.T) {
 	}
 	const id = "abcdefghijklmnopqrstuvwxyz"
 	session := func(sid string, uid int64, state string, ended any, reason any) error {
-		return exec(`INSERT INTO sessions (id, account, uid, ide, image, image_digest, profile, cpus, memory_bytes, state, ended_at, end_reason)
-			VALUES ($1, 'alice', $2, 'rstudio', 'img', 'sha256:x', 'small', 1, 1073741824, $3, $4, $5)`, sid, uid, state, ended, reason)
+		return exec(`INSERT INTO sessions (id, account, uid, ide, image, image_digest, container_id, profile, cpus, memory_bytes, state, ended_at, end_reason)
+			VALUES ($1, 'alice', $2, 'rstudio', 'img', 'sha256:x', 'c-' || $1, 'small', 1, 1073741824, $3, $4, $5)`, sid, uid, state, ended, reason)
 	}
 	good := []struct {
 		name string

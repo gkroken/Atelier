@@ -96,7 +96,15 @@ func run() error {
 
 	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network, cfg.Docker.Bridge)
 	logins := login.New()
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log})
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool)})
+	// Before serving: sessions from before a restart are listed again, and containers
+	// nothing knows about are removed (spine #3).
+	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	err = l.Reconcile(rctx)
+	cancel()
+	if err != nil {
+		return err
+	}
 	front := web.New(web.Options{
 		MainHost: cfg.Server.MainHost, SessionsHost: cfg.Server.SessionsHost, HTTPS: certs != nil,
 		Launcher: l, Logins: logins, Password: auth.password, Accounts: account.Host.Resolve,
@@ -138,7 +146,11 @@ func run() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
-	l.QuitAll(shutdown)
+	// Sessions keep running: the next start adopts them. Quits under way finish, or
+	// the next start's Reconcile finishes them.
+	if err := l.Drain(shutdown); err != nil {
+		log.Warn("shutdown: a quit didn't finish in time; the next start finishes it")
+	}
 	return nil
 }
 

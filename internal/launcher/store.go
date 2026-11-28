@@ -1,0 +1,155 @@
+package launcher
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Store is where sessions outlive the process (spine #3): every state change of a
+// session is written there, and on startup Reconcile compares it with the containers
+// the backend still has. internal/db implements it on PostgreSQL; the launcher never
+// sees SQL (as it never sees Docker, ADR-0003).
+//
+// Writes are ordered so a crash at any point leaves something Reconcile can settle:
+// the row exists before the container is created, and is ended only after the
+// container is gone.
+type Store interface {
+	// Begin records a session about to be created, state "starting", and records
+	// its owner's account (name and ID) as seen now.
+	Begin(ctx context.Context, r Record) error
+	// Started records that the session's container runs and its IDE answered: state
+	// "running", with the container and the image it was created from.
+	Started(ctx context.Context, id, containerID, imageID string) error
+	// Stopping records that a quit has begun; Running undoes it when the container
+	// couldn't be removed.
+	Stopping(ctx context.Context, id string) error
+	Running(ctx context.Context, id string) error
+	// End records that the session is over, and why (one of the End* reasons).
+	End(ctx context.Context, id, reason string) error
+	// Live returns every session not yet ended, oldest first.
+	Live(ctx context.Context) ([]Record, error)
+}
+
+// Why a session ended (sessions.end_reason).
+const (
+	EndQuit   = "quit"   // its owner quit it
+	EndFailed = "failed" // it didn't start, or its container was gone after a restart
+	EndOrphan = "orphan" // its container was found in a state Atelier can't resume
+)
+
+// Session states as stored (sessions.state).
+const (
+	StateStarting = "starting"
+	StateRunning  = "running"
+	StateStopping = "stopping"
+)
+
+// Record is a session as stored.
+type Record struct {
+	ID          string
+	Owner       string // account name
+	UID         int    // the account ID it runs as, fixed at start
+	IDE         string // ide.Definition name
+	Image       string // as configured
+	ImageID     string // what ran; empty until started
+	ContainerID string // empty until started
+	State       string
+	Created     time.Time
+}
+
+// MemStore is a Store that keeps nothing across restarts: for tests, and for code
+// that builds a Launcher without a database. It enforces the same state transitions
+// as the PostgreSQL store.
+type MemStore struct {
+	mu   sync.Mutex
+	recs map[string]*Record
+	// Ended records the reason each ended session ended, by ID.
+	ended map[string]string
+	// Fail, when set, is returned by every call, as from an unreachable database.
+	Fail error
+}
+
+// NewMemStore returns an empty MemStore.
+func NewMemStore() *MemStore {
+	return &MemStore{recs: map[string]*Record{}, ended: map[string]string{}}
+}
+
+func (m *MemStore) Begin(_ context.Context, r Record) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	if _, ok := m.recs[r.ID]; ok {
+		return fmt.Errorf("session %s: already recorded", r.ID)
+	}
+	r.State = StateStarting
+	m.recs[r.ID] = &r
+	return nil
+}
+
+// move changes a live session's state, if it is in from.
+func (m *MemStore) move(id, from, to string, set func(*Record)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	r, ok := m.recs[id]
+	if !ok || r.State != from {
+		return fmt.Errorf("session %s: not %s", id, from)
+	}
+	r.State = to
+	if set != nil {
+		set(r)
+	}
+	return nil
+}
+
+func (m *MemStore) Started(_ context.Context, id, containerID, imageID string) error {
+	return m.move(id, StateStarting, StateRunning, func(r *Record) { r.ContainerID, r.ImageID = containerID, imageID })
+}
+func (m *MemStore) Stopping(_ context.Context, id string) error {
+	return m.move(id, StateRunning, StateStopping, nil)
+}
+func (m *MemStore) Running(_ context.Context, id string) error {
+	return m.move(id, StateStopping, StateRunning, nil)
+}
+
+func (m *MemStore) End(_ context.Context, id, reason string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	if _, ok := m.recs[id]; !ok {
+		return fmt.Errorf("session %s: not live", id)
+	}
+	delete(m.recs, id)
+	m.ended[id] = reason
+	return nil
+}
+
+func (m *MemStore) Live(context.Context) ([]Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return nil, m.Fail
+	}
+	out := make([]Record, 0, len(m.recs))
+	for _, r := range m.recs {
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
+}
+
+// EndReason reports why a session ended, or "" if it hasn't.
+func (m *MemStore) EndReason(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.ended[id]
+}

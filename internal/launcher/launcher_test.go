@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,11 +25,18 @@ import (
 // fakeBackend keeps containers in memory. Every container "runs" on 127.0.0.1, where
 // the test's IDE server listens.
 type fakeBackend struct {
-	mu       sync.Mutex
-	specs    map[string]backend.Spec
-	removed  []string
-	exitCode int // when non-zero, containers report as exited
-	n        int
+	mu      sync.Mutex
+	specs   map[string]backend.Spec
+	removed []string
+	// removedSpecs are the specs of removed containers, in order.
+	removedSpecs []backend.Spec
+	exitCode     int // when non-zero, containers report as exited
+	// inspect, when set, is what Inspect reports for every container.
+	inspect *backend.State
+	// newestFirst makes List return the most recently created container first
+	// (otherwise oldest first).
+	newestFirst bool
+	n           int
 	// execs records Exec calls ("<container> <cmd...>") in order with removals
 	// ("remove <container>"); execCode and execErr are what Exec returns.
 	execs    []string
@@ -75,6 +83,14 @@ func (f *fakeBackend) List(_ context.Context, label string) ([]backend.Container
 			cs = append(cs, backend.Container{ID: id, Labels: s.Labels, Running: f.exitCode == 0})
 		}
 	}
+	// IDs are "c<n>", n counting up: order by n.
+	n := func(id string) int { v, _ := strconv.Atoi(id[1:]); return v }
+	sort.Slice(cs, func(i, j int) bool {
+		if f.newestFirst {
+			return n(cs[i].ID) > n(cs[j].ID)
+		}
+		return n(cs[i].ID) < n(cs[j].ID)
+	})
 	return cs, nil
 }
 
@@ -107,6 +123,7 @@ func (f *fakeBackend) Remove(ctx context.Context, id string) error {
 	if _, ok := f.specs[id]; !ok {
 		return backend.ErrNotFound
 	}
+	f.removedSpecs = append(f.removedSpecs, f.specs[id])
 	delete(f.specs, id)
 	f.removed = append(f.removed, id)
 	f.execs = append(f.execs, "remove "+id)
@@ -118,10 +135,19 @@ func (f *fakeBackend) Inspect(_ context.Context, id string) (backend.State, erro
 	if _, ok := f.specs[id]; !ok {
 		return backend.State{}, backend.ErrNotFound
 	}
+	if f.inspect != nil {
+		return *f.inspect, nil
+	}
 	if f.exitCode != 0 {
 		return backend.State{Running: false, ExitCode: f.exitCode}, nil
 	}
-	return backend.State{Running: true, IP: "127.0.0.1"}, nil
+	return backend.State{Running: true, IP: "127.0.0.1", Image: "sha256:" + f.specs[id].Image}, nil
+}
+
+func (f *fakeBackend) wasRemoved(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.removed, id)
 }
 
 func (f *fakeBackend) live() int {
@@ -156,9 +182,14 @@ func headerIdentify(r *http.Request) (string, bool) {
 }
 
 func newLauncher(be backend.Backend) *Launcher {
+	return newLauncherWith(be, NewMemStore())
+}
+
+func newLauncherWith(be backend.Backend, st Store) *Launcher {
 	return New(be, headerIdentify, Options{
 		HealthTimeout: 500 * time.Millisecond,
 		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store:         st,
 	})
 }
 
@@ -372,7 +403,7 @@ func TestThroughTheProxy(t *testing.T) {
 func TestCanceledStartSaysCanceled(t *testing.T) {
 	def, _ := ideServer(t, 503) // never healthy
 	be := newFakeBackend()
-	l := New(be, headerIdentify, Options{HealthTimeout: time.Minute, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	l := New(be, headerIdentify, Options{HealthTimeout: time.Minute, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Store: NewMemStore()})
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	_, err := l.Start(ctx, alice, def)
@@ -415,22 +446,6 @@ func TestHealthPathFollowsStripPrefix(t *testing.T) {
 		if len(paths) == 0 || paths[len(paths)-1] != want {
 			t.Errorf("strip=%v: health checks went to %v, want %s", strip, paths, want)
 		}
-	}
-}
-
-func TestQuitAllQuitsEveryUsersSessions(t *testing.T) {
-	be := newFakeBackend()
-	l := newLauncher(be)
-	def, _ := ideServer(t, 200)
-	bob := Account{Name: "bob", UID: 4400, GID: 4400, Home: "/home/bob"}
-	for _, a := range []Account{alice, alice, bob} {
-		if _, err := l.Start(context.Background(), a, def); err != nil {
-			t.Fatal(err)
-		}
-	}
-	l.QuitAll(context.Background())
-	if n := len(l.List("alice")) + len(l.List("bob")); n != 0 || be.live() != 0 || len(be.removed) != 3 {
-		t.Errorf("after QuitAll: %d listed, %d live, %d removed", n, be.live(), len(be.removed))
 	}
 }
 
@@ -526,31 +541,10 @@ func TestQuitThatCantRemoveIsListedAgain(t *testing.T) {
 	}
 }
 
-// Shutdown quits every session at once: slow cleanups don't hold up later removals.
-func TestQuitAllRunsCleanupsTogether(t *testing.T) {
-	def, _ := ideServer(t, 200)
-	def.Cleanup = []string{"slowish"}
-	be := newFakeBackend()
-	be.execTakes = 300 * time.Millisecond
-	l := newLauncher(be)
-	for range 4 {
-		if _, err := l.Start(context.Background(), alice, def); err != nil {
-			t.Fatal(err)
-		}
-	}
-	start := time.Now()
-	l.QuitAll(context.Background())
-	if d := time.Since(start); d > 900*time.Millisecond {
-		t.Errorf("QuitAll took %s for four 300 ms cleanups: one after another", d)
-	}
-	if be.live() != 0 {
-		t.Errorf("%d containers left", be.live())
-	}
-}
-
-// Shutdown waits for a quit that was already under way when it began: that session is
-// off the list, but its container isn't gone until the quit ends (atelier-4aa2689-F1).
-func TestQuitAllWaitsForQuitsAlreadyUnderWay(t *testing.T) {
+// Shutdown no longer quits sessions (they're adopted after the restart), but it waits
+// for a quit already under way: that session is off the list, but its container isn't
+// gone until the quit ends (atelier-4aa2689-F1). Other sessions keep running.
+func TestDrainWaitsForQuitsUnderWayAndLeavesSessionsRunning(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	def.Cleanup = []string{"held"}
 	be := newFakeBackend()
@@ -560,15 +554,19 @@ func TestQuitAllWaitsForQuitsAlreadyUnderWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, err := l.Start(context.Background(), alice, def)
+	if err != nil {
+		t.Fatal(err)
+	}
 	quit := make(chan error, 1)
 	go func() { quit <- l.Quit(context.Background(), "alice", s.ID) }()
-	<-be.execStarted // alice's quit is in its cleanup
+	<-be.execStarted // the quit is in its cleanup
 
-	all := make(chan struct{})
-	go func() { l.QuitAll(context.Background()); close(all) }()
+	drained := make(chan error, 1)
+	go func() { drained <- l.Drain(context.Background()) }()
 	select {
-	case <-all:
-		t.Fatalf("QuitAll returned while alice's quit was still running (%d containers left)", be.live())
+	case <-drained:
+		t.Fatalf("Drain returned while a quit was still running (%d containers left)", be.live())
 	case <-time.After(100 * time.Millisecond):
 	}
 	close(be.execRelease)
@@ -576,11 +574,35 @@ func TestQuitAllWaitsForQuitsAlreadyUnderWay(t *testing.T) {
 		t.Fatalf("Quit: %v", err)
 	}
 	select {
-	case <-all:
+	case err := <-drained:
+		if err != nil {
+			t.Fatal(err)
+		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("QuitAll didn't return after the quit ended")
+		t.Fatal("Drain didn't return after the quit ended")
 	}
-	if be.live() != 0 {
-		t.Errorf("%d containers left after QuitAll", be.live())
+	if be.live() != 1 || len(l.List("alice")) != 1 || l.List("alice")[0].ID != other.ID {
+		t.Errorf("after Drain: %d containers, listed %v; want only %s, still running", be.live(), l.List("alice"), other.ID)
+	}
+}
+
+// Drain gives up when its context ends: shutdown is bounded.
+func TestDrainIsBounded(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"held"}
+	be := newFakeBackend()
+	be.execStarted, be.execRelease = make(chan struct{}, 1), make(chan struct{})
+	defer close(be.execRelease)
+	l := newLauncher(be)
+	s, err := l.Start(context.Background(), alice, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go l.Quit(context.Background(), "alice", s.ID)
+	<-be.execStarted
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := l.Drain(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Drain = %v, want the deadline", err)
 	}
 }

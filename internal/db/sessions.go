@@ -1,0 +1,102 @@
+package db
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/gkroken/Atelier/internal/launcher"
+)
+
+// Sessions is the launcher's Store on PostgreSQL: the sessions table, and accounts as
+// sessions name them.
+type Sessions struct{ pool *pgxpool.Pool }
+
+// NewSessions returns the session store on a migrated pool.
+func NewSessions(pool *pgxpool.Pool) *Sessions { return &Sessions{pool: pool} }
+
+var _ launcher.Store = (*Sessions)(nil)
+
+// Begin implements launcher.Store: the account row (name and ID as seen now; an ID
+// that changed under a name is updated, the session keeps the one it starts with) and
+// the session row, "starting", in one transaction.
+func (s *Sessions) Begin(ctx context.Context, r launcher.Record) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO accounts (name, uid) VALUES ($1, $2)
+			ON CONFLICT (name) DO UPDATE SET uid = EXCLUDED.uid, last_seen = now()`, r.Owner, r.UID); err != nil {
+			return fmt.Errorf("record account %s: %w", r.Owner, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO sessions (id, account, uid, ide, image, state, state_since, created_at)
+			VALUES ($1, $2, $3, $4, $5, 'starting', $6, $6)`, r.ID, r.Owner, r.UID, r.IDE, r.Image, r.Created); err != nil {
+			return fmt.Errorf("record session %s: %w", r.ID, err)
+		}
+		return nil
+	})
+}
+
+// move changes a session's state if it is in from, and fails if it isn't: a write
+// that finds the row elsewhere is a bug or a second Atelier, not something to paper
+// over.
+func (s *Sessions) move(ctx context.Context, id, from, to, extra string, args ...any) error {
+	q := `UPDATE sessions SET state = '` + to + `', state_since = now()` + extra + ` WHERE id = $1 AND state = '` + from + `'`
+	tag, err := s.pool.Exec(ctx, q, append([]any{id}, args...)...)
+	if err != nil {
+		return fmt.Errorf("session %s: %s -> %s: %w", id, from, to, err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("session %s: not %s", id, from)
+	}
+	return nil
+}
+
+// Started implements launcher.Store.
+func (s *Sessions) Started(ctx context.Context, id, containerID, imageID string) error {
+	return s.move(ctx, id, launcher.StateStarting, launcher.StateRunning, `, container_id = $2, image_digest = $3`, containerID, imageID)
+}
+
+// Stopping implements launcher.Store.
+func (s *Sessions) Stopping(ctx context.Context, id string) error {
+	return s.move(ctx, id, launcher.StateRunning, launcher.StateStopping, "")
+}
+
+// Running implements launcher.Store.
+func (s *Sessions) Running(ctx context.Context, id string) error {
+	return s.move(ctx, id, launcher.StateStopping, launcher.StateRunning, "")
+}
+
+// End implements launcher.Store. The row stays, as history (pruned after the
+// retention period).
+func (s *Sessions) End(ctx context.Context, id, reason string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE sessions SET state = 'ended', state_since = now(), ended_at = now(), end_reason = $2
+		WHERE id = $1 AND state <> 'ended'`, id, reason)
+	if err != nil {
+		return fmt.Errorf("session %s: end: %w", id, err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("session %s: not live", id)
+	}
+	return nil
+}
+
+// Live implements launcher.Store.
+func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, account, uid, ide, image, coalesce(image_digest, ''),
+		coalesce(container_id, ''), state, created_at
+		FROM sessions WHERE state <> 'ended' ORDER BY created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("live sessions: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (launcher.Record, error) {
+		var r launcher.Record
+		var uid int64
+		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created)
+		r.UID = int(uid)
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("live sessions: %w", err)
+	}
+	return out, nil
+}
