@@ -65,6 +65,10 @@ type Record struct {
 	State       string
 	Created     time.Time
 	Since       time.Time // when it entered State (as Live reads it)
+	// The profile it was started with and its limits; empty and zero without limits.
+	Profile string
+	CPUs    int
+	Memory  int64
 }
 
 // MemStore is a Store that keeps nothing across restarts: for tests, and for code

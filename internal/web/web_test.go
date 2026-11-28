@@ -120,6 +120,19 @@ type env struct {
 	slept  []time.Duration
 	ideGot []string // Cookie headers the IDE received
 	audit  *recorder
+	policy *policy
+}
+
+// policy grants each user what grants says; no entry, no limits.
+type policy struct {
+	mu     sync.Mutex
+	grants map[string]launcher.Grant
+}
+
+func (p *policy) Grant(_ context.Context, user string) (launcher.Grant, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.grants[user], nil
 }
 
 // recorder keeps audit events.
@@ -142,7 +155,7 @@ func (r *recorder) all() []audit.Event {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}}
+	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}, policy: &policy{grants: map[string]launcher.Grant{}}}
 	var mu sync.Mutex
 	ideSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
@@ -168,7 +181,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return ide.Definition{}, errors.New("unknown")
 	}
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,

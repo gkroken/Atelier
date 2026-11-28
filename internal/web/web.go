@@ -27,6 +27,7 @@ import (
 	"context"
 	"crypto/cipher"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net"
@@ -227,10 +228,9 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			http.Error(w, "unknown IDE", http.StatusBadRequest)
 			return
 		}
-		s, err := f.o.Launcher.Start(r.Context(), acct, def)
+		s, err := f.o.Launcher.Start(r.Context(), acct, def, r.FormValue("profile"))
 		if err != nil {
-			f.o.Logger.Error("start session", "user", acct.Name, "ide", def.Name, "err", err)
-			http.Error(w, "The session could not start. Try again, or ask your administrator.", http.StatusInternalServerError)
+			f.actionFailed(w, r, "start", acct.Name, err)
 			return
 		}
 		http.Redirect(w, r, "/open/"+s.ID, http.StatusSeeOther)
@@ -284,11 +284,16 @@ func (f *Front) owned(user, id string) (launcher.Session, bool) {
 // they can act on. Someone else's session, or none, is "not found" either way.
 func (f *Front) actionFailed(w http.ResponseWriter, r *http.Request, action, user string, err error) {
 	status, msg := http.StatusInternalServerError, "The session could not "+action+". Try again, or ask your administrator."
+	var atCap launcher.AtCapError
 	switch {
 	case errors.Is(err, launcher.ErrNotFound):
 		status, msg = http.StatusNotFound, "There is no such session."
 	case errors.Is(err, launcher.ErrBusy):
 		status, msg = http.StatusConflict, "That session is busy with another action. Try again in a moment."
+	case errors.As(err, &atCap):
+		status, msg = http.StatusConflict, fmt.Sprintf("You're at your limit of %d running sessions. Suspend or quit one to start another.", atCap.Cap)
+	case errors.Is(err, launcher.ErrProfile):
+		status, msg = http.StatusBadRequest, "That session size isn't available to you. Go back and choose another."
 	case errors.Is(err, launcher.ErrNotSaved):
 		status, msg = http.StatusConflict, "The IDE could not save its state, so the session was left running and nothing was lost. Save your work in it, then try again."
 	default:

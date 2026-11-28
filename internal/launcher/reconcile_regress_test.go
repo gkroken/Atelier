@@ -27,7 +27,7 @@ func TestReviewerReconcilePreservesSessionOnInspectFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			be, st := newFakeBackend(), NewMemStore()
 			def, _ := ideServer(t, 200)
-			s, err := newLauncherWith(be, st).Start(context.Background(), alice, def)
+			s, err := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 			if err != nil {
 				t.Fatal(err)
 			}

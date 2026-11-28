@@ -24,8 +24,9 @@ var ErrBusy = errors.New("session busy: try again in a moment")
 // than stopped with its unsaved state lost.
 var ErrNotSaved = errors.New("the IDE could not save its state, so the session was left running; save your work and try again")
 
-// claim marks user's session id as doing one operation, if it is in state want.
-func (l *Launcher) claim(user, id, want, doing string) (*Session, error) {
+// claim marks user's session id as doing one operation, if it is in state want. A
+// resume must also fit under cap (0: none), checked under the same lock as the claim.
+func (l *Launcher) claim(user, id, want, doing string, cap int) (*Session, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, ok := l.sessions[id]
@@ -37,6 +38,9 @@ func (l *Launcher) claim(user, id, want, doing string) (*Session, error) {
 	}
 	if s.State != want {
 		return nil, fmt.Errorf("session %s is %s, not %s", id, s.State, want)
+	}
+	if doing == DoingResume && cap > 0 && l.activeLocked(user) >= cap {
+		return nil, AtCapError{cap}
 	}
 	s.Doing = doing
 	return s, nil
@@ -59,7 +63,7 @@ func (l *Launcher) release(s *Session, state string) {
 // suspend the user asked for never throws away what is in memory
 // (atelier-0740cf8-N1).
 func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
-	s, err := l.claim(user, id, StateRunning, DoingSuspend)
+	s, err := l.claim(user, id, StateRunning, DoingSuspend, 0)
 	if err != nil {
 		return err
 	}
@@ -94,7 +98,13 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 // start does. On failure the container is stopped again and the session stays
 // suspended, its files untouched.
 func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error) {
-	s, err := l.claim(user, id, StateSuspended, DoingResume)
+	// A resume counts against the cap like a start (D2). The profile isn't checked
+	// again: a session may resume with a profile its owner has since lost (D8).
+	g, err := l.Grant(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("resume session %s: %w", id, err)
+	}
+	s, err := l.claim(user, id, StateSuspended, DoingResume, g.Cap)
 	if err != nil {
 		return nil, err
 	}

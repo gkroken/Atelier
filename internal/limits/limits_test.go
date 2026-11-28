@@ -1,0 +1,125 @@
+package limits
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/gkroken/Atelier/internal/account"
+	"github.com/gkroken/Atelier/internal/config"
+	"github.com/gkroken/Atelier/internal/launcher"
+)
+
+// Groups on the test "host": research-hpc 500, staff 100 (alice's primary), gpu 600.
+var groupIDs = map[string]int{"research-hpc": 500, "staff": 100, "gpu": 600}
+
+var accounts = map[string]account.Account{
+	"alice": {Account: launcher.Account{Name: "alice", GID: 100}, Groups: []int{500}},
+	"bob":   {Account: launcher.Account{Name: "bob", GID: 200}},
+	"carol": {Account: launcher.Account{Name: "carol", GID: 200}, Groups: []int{500, 600}},
+}
+
+func policy(t *testing.T, cfg config.Limits) *Policy {
+	t.Helper()
+	p, err := New(cfg, func(name string) (account.Account, error) {
+		if a, ok := accounts[name]; ok {
+			return a, nil
+		}
+		return account.Account{}, account.ErrNoAccount
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.group = func(name string) (int, error) {
+		if id, ok := groupIDs[name]; ok {
+			return id, nil
+		}
+		return 0, errors.New("unknown group")
+	}
+	return p
+}
+
+var cfg = config.Limits{
+	Sessions:      4,
+	GroupSessions: []config.GroupSessions{{Group: "research-hpc", Sessions: 8}, {Group: "gpu", Sessions: 6}},
+	Profiles: []config.Profile{
+		{Name: "large", Title: "Large", CPUs: 8, Memory: "64GiB", Groups: []string{"research-hpc"}},
+		{Name: "small", Title: "Small", CPUs: 2, Memory: "8GiB", Everyone: true},
+		{Name: "staff", Title: "Staff", CPUs: 4, Memory: "8GiB", Groups: []string{"staff"}},
+		{Name: "ghost", Title: "Ghost", CPUs: 1, Memory: "1GiB", Groups: []string{"no-such-group"}},
+	},
+}
+
+func names(g launcher.Grant) string {
+	var n []string
+	for _, p := range g.Profiles {
+		n = append(n, p.Name)
+	}
+	return strings.Join(n, ",")
+}
+
+func TestGrant(t *testing.T) {
+	p := policy(t, cfg)
+	for _, tc := range []struct {
+		user, profiles string
+		cap            int
+	}{
+		// alice: everyone's, her primary group's, and research-hpc's; smallest first
+		// (8GiB/2, 8GiB/4, 64GiB); research-hpc's cap.
+		{"alice", "small,staff,large", 8},
+		// bob: only everyone's, and the default cap. The deny case for groups.
+		{"bob", "small", 4},
+		// carol: in two cap groups, gets the highest.
+		{"carol", "small,large", 8},
+	} {
+		g, err := p.Grant(context.Background(), tc.user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !g.Limited || names(g) != tc.profiles || g.Cap != tc.cap {
+			t.Errorf("%s: limited %v, profiles %s, cap %d; want %s, %d", tc.user, g.Limited, names(g), g.Cap, tc.profiles, tc.cap)
+		}
+	}
+	g, _ := p.Grant(context.Background(), "alice")
+	if l := g.Profiles[2]; l.CPUs != 8 || l.Memory != 64<<30 || l.Title != "Large" {
+		t.Errorf("large converted as %+v", l)
+	}
+}
+
+// A profile granted only to a group the OS doesn't know is granted to nobody.
+func TestUnknownGroupGrantsNothing(t *testing.T) {
+	p := policy(t, cfg)
+	for user := range accounts {
+		g, _ := p.Grant(context.Background(), user)
+		if strings.Contains(names(g), "ghost") {
+			t.Errorf("%s granted ghost", user)
+		}
+	}
+}
+
+// No profiles configured: not limited, no profiles, the cap still applies.
+func TestNoProfiles(t *testing.T) {
+	g, err := policy(t, config.Limits{Sessions: 3}).Grant(context.Background(), "bob")
+	if err != nil || g.Limited || len(g.Profiles) != 0 || g.Cap != 3 {
+		t.Errorf("%+v %v", g, err)
+	}
+}
+
+// Limited, but nothing granted to this user: the launcher must refuse every start.
+func TestLimitedWithNothingGranted(t *testing.T) {
+	c := config.Limits{Sessions: 4, Profiles: []config.Profile{{Name: "hpc", Title: "HPC", CPUs: 8, Memory: "64GiB", Groups: []string{"research-hpc"}}}}
+	g, err := policy(t, c).Grant(context.Background(), "bob")
+	if err != nil || !g.Limited || len(g.Profiles) != 0 {
+		t.Errorf("%+v %v", g, err)
+	}
+}
+
+// An account the OS can't resolve gets an error, never a default grant.
+func TestUnresolvableAccount(t *testing.T) {
+	if _, err := policy(t, cfg).Grant(context.Background(), "mallory"); !errors.Is(err, account.ErrNoAccount) {
+		t.Errorf("err %v", err)
+	}
+}

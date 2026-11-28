@@ -59,6 +59,8 @@ type fakeBackend struct {
 	// holds Exec until it is closed.
 	execStarted chan struct{}
 	execRelease chan struct{}
+	// startHold, if set, holds every Start until it is closed.
+	startHold chan struct{}
 }
 
 func (f *fakeBackend) Exec(ctx context.Context, id string, cmd []string) (int, error) {
@@ -117,6 +119,12 @@ func (f *fakeBackend) Create(_ context.Context, s backend.Spec) (string, error) 
 	return id, nil
 }
 func (f *fakeBackend) Start(_ context.Context, id string) error {
+	f.mu.Lock()
+	hold := f.startHold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lifecycle = append(f.lifecycle, "start "+id)
@@ -226,7 +234,7 @@ func TestStartBuildsTheSpecFromAccountAndDefinition(t *testing.T) {
 	be := newFakeBackend()
 	def, _ := ideServer(t, 302)
 	l := newLauncher(be)
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -273,7 +281,7 @@ func TestStartCleansUpWhenTheIDENeverComesUp(t *testing.T) {
 		be := newFakeBackend()
 		def, _ := ideServer(t, 503)
 		l := newLauncher(be)
-		if _, err := l.Start(context.Background(), alice, def); err == nil {
+		if _, err := l.Start(context.Background(), alice, def, ""); err == nil {
 			t.Fatal("Start succeeded with an unhealthy IDE")
 		}
 		if be.live() != 0 || len(be.removed) != 1 || len(l.List("alice")) != 0 {
@@ -286,7 +294,7 @@ func TestStartCleansUpWhenTheIDENeverComesUp(t *testing.T) {
 		def, _ := ideServer(t, 200)
 		l := newLauncher(be)
 		start := time.Now()
-		_, err := l.Start(context.Background(), alice, def)
+		_, err := l.Start(context.Background(), alice, def, "")
 		if err == nil || !strings.Contains(err.Error(), "exited with code 1") {
 			t.Fatalf("err = %v", err)
 		}
@@ -316,7 +324,7 @@ func TestStartRefusesBadAccounts(t *testing.T) {
 			be := newFakeBackend()
 			acct := alice
 			mod(&acct)
-			if _, err := newLauncher(be).Start(context.Background(), acct, def); err == nil {
+			if _, err := newLauncher(be).Start(context.Background(), acct, def, ""); err == nil {
 				t.Fatal("Start succeeded")
 			}
 			if be.n != 0 {
@@ -339,7 +347,7 @@ func req(user string) *http.Request {
 func TestResolveDeniesEveryoneButTheOwner(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	l := newLauncher(newFakeBackend())
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,9 +372,9 @@ func TestQuitAndListAreOwnerOnly(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	be := newFakeBackend()
 	l := newLauncher(be)
-	a, _ := l.Start(context.Background(), alice, def)
+	a, _ := l.Start(context.Background(), alice, def, "")
 	bob := Account{Name: "bob", UID: 5000, GID: 5000, Home: "/home/bob"}
-	b, _ := l.Start(context.Background(), bob, def)
+	b, _ := l.Start(context.Background(), bob, def, "")
 
 	if got := l.List("alice"); len(got) != 1 || got[0].ID != a.ID {
 		t.Errorf("alice lists %v", got)
@@ -396,7 +404,7 @@ func TestQuitAndListAreOwnerOnly(t *testing.T) {
 func TestThroughTheProxy(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	l := newLauncher(newFakeBackend())
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +443,7 @@ func TestCanceledStartSaysCanceled(t *testing.T) {
 	l := New(be, headerIdentify, Options{HealthTimeout: time.Minute, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Store: NewMemStore()})
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, err := l.Start(ctx, alice, def)
+	_, err := l.Start(ctx, alice, def, "")
 	if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "not healthy") {
 		t.Errorf("err = %v, want the caller's context error", err)
 	}
@@ -463,7 +471,7 @@ func TestHealthPathFollowsStripPrefix(t *testing.T) {
 		p, _ := strconv.Atoi(port)
 		def := ide.Definition{Name: "fake", Title: "Fake", Image: "fake:1", Port: p, Cmd: []string{"x"},
 			StripPrefix: strip, Health: ide.Health{Path: "/api", MaxStatus: 299}}
-		s, err := newLauncher(newFakeBackend()).Start(context.Background(), alice, def)
+		s, err := newLauncher(newFakeBackend()).Start(context.Background(), alice, def, "")
 		srv.Close()
 		if err != nil {
 			t.Fatalf("strip=%v: %v", strip, err)
@@ -496,7 +504,7 @@ func TestQuitRunsTheCleanupFirst(t *testing.T) {
 			be := newFakeBackend()
 			be.execCode, be.execErr = tc.code, tc.err
 			l := newLauncher(be)
-			s, err := l.Start(context.Background(), alice, def)
+			s, err := l.Start(context.Background(), alice, def, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -513,7 +521,7 @@ func TestQuitRunsTheCleanupFirst(t *testing.T) {
 	def.Cleanup = nil
 	be := newFakeBackend()
 	l := newLauncher(be)
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	_ = l.Quit(context.Background(), "alice", s.ID)
 	if want := []string{"remove " + s.ContainerID}; !slices.Equal(be.execs, want) {
 		t.Errorf("calls %q, want %q", be.execs, want)
@@ -530,7 +538,7 @@ func TestQuitOutlivesItsCaller(t *testing.T) {
 	be.execTakes = time.Hour // the cleanup only ends when its own bound does
 	l := newLauncher(be)
 	l.cleanupTimeout = 200 * time.Millisecond
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +564,7 @@ func TestQuitThatCantRemoveIsListedAgain(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	be := newFakeBackend()
 	l := newLauncher(be)
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	be.removeErr = errors.New("docker is down")
 	if err := l.Quit(context.Background(), "alice", s.ID); err == nil {
 		t.Fatal("Quit succeeded without removing the container")
@@ -579,11 +587,11 @@ func TestDrainWaitsForQuitsUnderWayAndLeavesSessionsRunning(t *testing.T) {
 	be := newFakeBackend()
 	be.execStarted, be.execRelease = make(chan struct{}, 1), make(chan struct{})
 	l := newLauncher(be)
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := l.Start(context.Background(), alice, def)
+	other, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +631,7 @@ func TestDrainIsBounded(t *testing.T) {
 	be.execStarted, be.execRelease = make(chan struct{}, 1), make(chan struct{})
 	defer close(be.execRelease)
 	l := newLauncher(be)
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}

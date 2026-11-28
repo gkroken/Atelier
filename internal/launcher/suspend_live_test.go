@@ -112,7 +112,7 @@ func TestLiveRStudioSuspendKeepsTheWorkspace(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	s, err := l.Start(ctx, acct, ide.RStudio)
+	s, err := l.Start(ctx, acct, ide.RStudio, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

@@ -93,7 +93,7 @@ func TestLiveRestartAdoptsSessionsAndRemovesOrphans(t *testing.T) {
 	if err := first.Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := first.Start(ctx, acct, def)
+	s, err := first.Start(ctx, acct, def, "")
 	if errors.Is(err, backend.ErrImageNotPresent) {
 		t.Skipf("%s isn't on this host", def.Image)
 	}

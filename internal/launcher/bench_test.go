@@ -49,7 +49,7 @@ func TestLiveStartupBench(t *testing.T) {
 	for i := 0; i < n; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		start := time.Now()
-		s, err := l.Start(ctx, acct, ide.RStudio)
+		s, err := l.Start(ctx, acct, ide.RStudio, "")
 		if err != nil {
 			cancel()
 			t.Fatalf("start %d: %v", i+1, err)
@@ -159,13 +159,13 @@ func TestLiveFileFromSecondSessionSeenInFirst(t *testing.T) {
 			Health:      ide.Health{Path: "/", MaxStatus: 399},
 		}
 	}
-	first, err := l.Start(ctx, acct, def("watcher", watcherScript))
+	first, err := l.Start(ctx, acct, def("watcher", watcherScript), "")
 	if err != nil {
 		t.Fatalf("first session: %v", err)
 	}
 	t.Cleanup(func() { _ = l.Quit(context.Background(), acct.Name, first.ID) })
 	wrote := time.Now()
-	second, err := l.Start(ctx, acct, def("writer", writerScript))
+	second, err := l.Start(ctx, acct, def("writer", writerScript), "")
 	if err != nil {
 		t.Fatalf("second session: %v", err)
 	}

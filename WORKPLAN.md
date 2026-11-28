@@ -200,7 +200,11 @@ Dependency-ordered. Each item lists what "done" means.
   (RStudio's `~/.local/share/rstudio/atelier/<id>`, code-server's
   `~/.local/share/code-server/atelier/<id>`), through a cleanup step in the definition,
   with a test (atelier-83f3ee9-N1).
-- [ ] **#6 Limits.** Profiles per group, session cap per user, enforced in the launcher.
+- [~] **#6 Limits.** Profiles per group, session cap per user, enforced in the launcher.
+  (2026-11-28: limits section in atelier.yaml; CPU and memory limits on containers, no
+  swap; the launcher enforces granted profiles and the cap on start and resume, with
+  the policy resolving groups from the OS each time. Left: profile choice, the "3 of 4
+  running" counter and the cap notice on the pages.)
 - [ ] **#7 Admin dashboard and image management**, including pull-on-publish.
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 

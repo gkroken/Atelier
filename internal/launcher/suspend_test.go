@@ -30,7 +30,7 @@ func TestSuspendAndResume(t *testing.T) {
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
 	rec := &recorder{}
 	l.opts.Audit = rec
-	s, err := l.Start(context.Background(), alice, def)
+	s, err := l.Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestSuspendResumeRefusals(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	if _, ok := l.Get("bob", s.ID); ok {
 		t.Error("Get gives bob alice's session")
 	}
@@ -109,7 +109,7 @@ func TestSuspendThatCantStopStaysRunning(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	be.stopErr = errors.New("daemon busy")
 	if err := l.Suspend(context.Background(), "alice", s.ID); err == nil {
 		t.Fatal("suspended")
@@ -140,7 +140,7 @@ func TestSuspendRefusedWhenTheSaveStepFails(t *testing.T) {
 			def.Suspend = []string{"save"}
 			l := newLauncherWith(be, st)
 			l.lookup = func(string) (ide.Definition, error) { return def, nil }
-			s, _ := l.Start(context.Background(), alice, def)
+			s, _ := l.Start(context.Background(), alice, def, "")
 			be.execCode, be.execErr = tc.code, tc.err
 			err := l.Suspend(context.Background(), "alice", s.ID)
 			state, _ := be.Inspect(context.Background(), s.ContainerID)
@@ -167,7 +167,7 @@ func TestResumeAfterAnUnrecordedSuspend(t *testing.T) {
 			def, _ := ideServer(t, 200)
 			l := newLauncherWith(be, st)
 			l.lookup = func(string) (ide.Definition, error) { return def, nil }
-			s, _ := l.Start(context.Background(), alice, def)
+			s, _ := l.Start(context.Background(), alice, def, "")
 			if fail {
 				st.Fail = errors.New("database restarting")
 			}
@@ -192,7 +192,7 @@ func TestResolveDuringSuspendAndResume(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -224,7 +224,7 @@ func TestFailedResumeStaysSuspended(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	l.Suspend(context.Background(), "alice", s.ID)
 	be.exitCode = 1 // exits at once on start
 	if _, err := l.Resume(context.Background(), "alice", s.ID); err == nil {
@@ -250,7 +250,7 @@ func TestQuitASuspendedSession(t *testing.T) {
 	def.Cleanup = []string{"rm", "it"}
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	l.Suspend(context.Background(), "alice", s.ID)
 	if err := l.Quit(context.Background(), "alice", s.ID); err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestFailedQuitOfASuspendedSessionStaysSuspended(t *testing.T) {
 	def.Cleanup = []string{"rm"}
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	l.Suspend(context.Background(), "alice", s.ID)
 	be.removeErr = errors.New("daemon busy")
 	if err := l.Quit(context.Background(), "alice", s.ID); err == nil {
@@ -300,7 +300,7 @@ func TestSuspendIsExclusive(t *testing.T) {
 	be.execStarted, be.execRelease = make(chan struct{}, 1), make(chan struct{})
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	done := make(chan error, 1)
 	go func() { done <- l.Suspend(context.Background(), "alice", s.ID) }()
 	<-be.execStarted
@@ -326,7 +326,7 @@ func TestSuspendedSessionAcrossARestart(t *testing.T) {
 	def, srv := ideServer(t, 200)
 	first := newLauncherWith(be, st)
 	first.lookup = func(string) (ide.Definition, error) { return def, nil }
-	s, _ := first.Start(context.Background(), alice, def)
+	s, _ := first.Start(context.Background(), alice, def, "")
 	first.Suspend(context.Background(), "alice", s.ID)
 	changed := def
 	changed.Port++ // an upgrade changed the definition

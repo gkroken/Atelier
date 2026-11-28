@@ -77,7 +77,7 @@ func liveRecord(t *testing.T, st *MemStore, id string) (Record, bool) {
 func TestStartRecordsTheSession(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, err := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, err := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestStartRecordsTheSession(t *testing.T) {
 func TestStartCreatesNothingWhenItCantRecord(t *testing.T) {
 	be := newFakeBackend()
 	def, _ := ideServer(t, 200)
-	_, err := newLauncherWith(be, failOn{NewMemStore(), "Begin"}).Start(context.Background(), alice, def)
+	_, err := newLauncherWith(be, failOn{NewMemStore(), "Begin"}).Start(context.Background(), alice, def, "")
 	if !errors.Is(err, errStoreDown) || be.n != 0 {
 		t.Errorf("Start = %v with %d containers created; want the store error and none", err, be.n)
 	}
@@ -102,7 +102,7 @@ func TestStartCreatesNothingWhenItCantRecord(t *testing.T) {
 func TestStartThatCantRecordRunningRemovesTheContainer(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	_, err := newLauncherWith(be, failOn{st, "Started"}).Start(context.Background(), alice, def)
+	_, err := newLauncherWith(be, failOn{st, "Started"}).Start(context.Background(), alice, def, "")
 	if !errors.Is(err, errStoreDown) || be.live() != 0 {
 		t.Errorf("Start = %v, %d containers left", err, be.live())
 	}
@@ -115,7 +115,7 @@ func TestFailedStartIsRecorded(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 503) // never healthy
 	l := newLauncherWith(be, st)
-	if _, err := l.Start(context.Background(), alice, def); err == nil {
+	if _, err := l.Start(context.Background(), alice, def, ""); err == nil {
 		t.Fatal("started")
 	}
 	if len(be.removed) != 1 {
@@ -134,7 +134,7 @@ func TestQuitIsRecorded(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	if err := l.Quit(context.Background(), "alice", s.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestQuitThatCantRemoveIsRecordedRunning(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	l := newLauncherWith(be, st)
-	s, _ := l.Start(context.Background(), alice, def)
+	s, _ := l.Start(context.Background(), alice, def, "")
 	be.removeErr = errors.New("daemon busy")
 	if err := l.Quit(context.Background(), "alice", s.ID); err == nil {
 		t.Fatal("quit")
@@ -164,7 +164,7 @@ func TestQuitThatCantRemoveIsRecordedRunning(t *testing.T) {
 func TestQuitWithTheStoreDownStillQuits(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	l := newLauncherWith(be, failOn{failOn{st, "Stopping"}, "End"})
 	l.sessions[s.ID] = &Session{ID: s.ID, Owner: "alice", ContainerID: s.ContainerID}
 	if err := l.Quit(context.Background(), "alice", s.ID); err != nil || be.live() != 0 {
@@ -184,7 +184,7 @@ func TestQuitWithTheStoreDownStillQuits(t *testing.T) {
 func TestReconcileAdoptsRunningSessions(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, srv := ideServer(t, 200)
-	s, err := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, err := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestReconcileRemovesWhatItCantAdopt(t *testing.T) {
 	def, _ := ideServer(t, 200)
 	first := newLauncherWith(be, st)
 	start := func() *Session {
-		s, err := first.Start(ctx, alice, def)
+		s, err := first.Start(ctx, alice, def, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -316,7 +316,7 @@ func TestReconcileAdoptsOnlyTheStoredContainer(t *testing.T) {
 		be, st := newFakeBackend(), NewMemStore()
 		be.newestFirst = newestFirst
 		def, _ := ideServer(t, 200)
-		s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+		s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 		impostor, err := be.Create(context.Background(), backend.Spec{Image: "fake:1", UID: 4321, GID: 4322,
 			Home:   backend.Mount{Source: "/home/alice", Target: "/home/alice"},
 			Labels: map[string]string{SessionLabel: s.ID, OwnerLabel: "alice"}})
@@ -341,7 +341,7 @@ func TestReconcileAdoptsOnlyTheStoredContainer(t *testing.T) {
 func TestReconcileDoesntRouteANonRunningContainerWithAnAddress(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	be.inspect = &backend.State{Running: false, IP: "127.0.0.1"}
 	l := restarted(be, st, def)
 	if err := l.Reconcile(context.Background()); err != nil {
@@ -356,7 +356,7 @@ func TestReconcileDoesntRouteANonRunningContainerWithAnAddress(t *testing.T) {
 func TestReconcileKeepsAStoppedContainerAsSuspended(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	be.exitCode = 137
 	l := restarted(be, st, def)
 	if err := l.Reconcile(context.Background()); err != nil {
@@ -389,7 +389,7 @@ func assertKeptSuspended(t *testing.T, l *Launcher, be *fakeBackend, st *MemStor
 func TestReconcileDoesntAdoptAnUnknownIDE(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	other := def
 	other.Name = "renamed"
 	l := restarted(be, st, other)
@@ -408,7 +408,7 @@ func TestReconcileFinishesAQuitWithItsCleanup(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	def.Cleanup = []string{"rm", "it"}
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	st.Stopping(context.Background(), s.ID)
 	be.inspectFails = 1
 	if err := restarted(be, st, def).Reconcile(context.Background()); err != nil {
@@ -424,7 +424,7 @@ func TestReconcileFinishesAQuitWithItsCleanup(t *testing.T) {
 func TestReconcileLeavesARowLiveWhenItCantRemove(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	be.removeErr = errors.New("daemon busy")
 	other := def
 	other.Name = "renamed" // not resumable: removed, which fails
@@ -458,7 +458,7 @@ func TestReconcileKeepsASessionItCantInspect(t *testing.T) {
 	fastRetries(t)
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	be.inspectFails = -1
 	l := restarted(be, st, def)
 	err := l.Reconcile(context.Background())
@@ -484,7 +484,7 @@ func TestReconcileRetriesInspect(t *testing.T) {
 	fastRetries(t)
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	newLauncherWith(be, st).Start(context.Background(), alice, def)
+	newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	be.inspectFails = len(inspectTries) - 1
 	l := restarted(be, st, def)
 	if err := l.Reconcile(context.Background()); err != nil || len(l.List("alice")) != 1 {
@@ -497,7 +497,7 @@ func TestReconcileRetriesInspect(t *testing.T) {
 func TestAdoptedRouteIsAsStarted(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, srv := ideServer(t, 200)
-	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def, "")
 	changed := def
 	changed.Port = def.Port + 1
 	changed.StripPrefix = !def.StripPrefix
@@ -543,8 +543,8 @@ func TestReconcileIsAudited(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	first := newLauncherWith(be, st)
-	kept, _ := first.Start(context.Background(), alice, def)
-	gone, _ := first.Start(context.Background(), alice, def)
+	kept, _ := first.Start(context.Background(), alice, def, "")
+	gone, _ := first.Start(context.Background(), alice, def, "")
 	be.mu.Lock()
 	delete(be.specs, gone.ContainerID)
 	be.mu.Unlock()
@@ -576,7 +576,7 @@ func TestFailedStartIsAudited(t *testing.T) {
 	l := newLauncherWith(be, NewMemStore())
 	rec := &recorder{}
 	l.opts.Audit = rec
-	l.Start(context.Background(), alice, def)
+	l.Start(context.Background(), alice, def, "")
 	sid := be.removedSpecs[0].Labels[SessionLabel]
 	if got := rec.kinds(sid); len(got) != 1 || got[0] != "session_start_failed:alice:" {
 		t.Errorf("events %v", got)

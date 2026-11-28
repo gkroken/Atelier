@@ -39,7 +39,7 @@ func liveSession(t *testing.T, def ide.Definition, netName string) (front string
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	start := time.Now()
-	s, err := l.Start(ctx, acct, def)
+	s, err := l.Start(ctx, acct, def, "")
 	if err != nil {
 		t.Fatalf("Start %s: %v", def.Name, err)
 	}

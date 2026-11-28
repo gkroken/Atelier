@@ -192,6 +192,7 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		Route:   proxy.Route{StripPrefix: strip},
 		Started: r.Created,
 		Since:   r.Since,
+		Profile: r.Profile,
 		State:   StateSuspended,
 		cleanup: def.Cleanup,
 		port:    port,

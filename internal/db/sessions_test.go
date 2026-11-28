@@ -148,3 +148,36 @@ func TestSessionsSchemaGuards(t *testing.T) {
 		t.Errorf("a whole profile: %v", err)
 	}
 }
+
+// A session's profile and the limits it got are stored with it and read back; one
+// started without limits has none of the three (sessions_profile_all_or_none).
+func TestSessionsKeepTheirProfile(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	limited := rec("profileaaaaaaaaaaaaaaaaaaa")
+	limited.Profile, limited.CPUs, limited.Memory = "large", 8, 64<<30
+	free := rec("profilebbbbbbbbbbbbbbbbbbb")
+	for _, r := range []launcher.Record{limited, free} {
+		if err := s.Begin(c, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live, err := s.Live(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]launcher.Record{}
+	for _, r := range live {
+		got[r.ID] = r
+	}
+	if r := got[limited.ID]; r.Profile != "large" || r.CPUs != 8 || r.Memory != 64<<30 {
+		t.Errorf("limited: %+v", r)
+	}
+	if r := got[free.ID]; r.Profile != "" || r.CPUs != 0 || r.Memory != 0 {
+		t.Errorf("free: %+v", r)
+	}
+	var nulls int
+	if err := s.pool.QueryRow(c, `SELECT count(*) FROM sessions WHERE id = $1 AND profile IS NULL AND cpus IS NULL AND memory_bytes IS NULL`, free.ID).Scan(&nulls); err != nil || nulls != 1 {
+		t.Errorf("no-limits row not all NULL: %d %v", nulls, err)
+	}
+}

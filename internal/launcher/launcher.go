@@ -45,6 +45,8 @@ type Session struct {
 	State string
 	// Since is when it entered State (for a session adopted at startup, as stored).
 	Since time.Time
+	// Profile is the name of the profile it was started with; empty without limits.
+	Profile string
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
@@ -75,6 +77,9 @@ type Options struct {
 	// Lookup finds an IDE definition by name, for a session's suspend, resume and
 	// cleanup steps. Default: ide.Lookup (tests elsewhere pass their own).
 	Lookup func(name string) (ide.Definition, error)
+	// Policy decides each user's profiles and session cap (ADR-0013). Nil: no limits
+	// and no cap (tests; cmd/atelier always sets one).
+	Policy Policy
 }
 
 // Launcher manages sessions on one backend.
@@ -96,6 +101,9 @@ type Launcher struct {
 	// containers may still be there. QuitAll waits for it to reach zero (on idle).
 	quitting int
 	idle     *sync.Cond
+	// starting counts each user's starts that have passed the cap check but aren't
+	// listed yet, so two starts at once can't both get under the cap.
+	starting map[string]int
 }
 
 // New returns a Launcher.
@@ -123,6 +131,7 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		sessions: map[string]*Session{},
+		starting: map[string]int{},
 	}
 	l.idle = sync.NewCond(&l.mu)
 	return l
@@ -130,9 +139,37 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 
 var _ proxy.Resolver = (*Launcher)(nil)
 
-// Start creates and starts a session for acct running def, waits until the IDE passes
-// its health check, and registers it. On any failure the container is removed.
-func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) (*Session, error) {
+// Start creates and starts a session for acct running def, with the named profile
+// (empty: the smallest granted), waits until the IDE passes its health check, and
+// registers it. The profile must be granted to acct, and acct must be under their
+// session cap (ErrProfile, ErrAtCap): both decided here, by the Policy. On any failure
+// the container is removed.
+func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, profile string) (*Session, error) {
+	g, err := l.Grant(ctx, acct.Name)
+	if err != nil {
+		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+	}
+	prof, err := pick(g, profile)
+	if err != nil {
+		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+	}
+	// A place under the cap is held from here until the session is listed or the
+	// start fails.
+	l.mu.Lock()
+	if g.Cap > 0 && l.activeLocked(acct.Name) >= g.Cap {
+		l.mu.Unlock()
+		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, AtCapError{g.Cap})
+	}
+	l.starting[acct.Name]++
+	l.mu.Unlock()
+	listed := false
+	defer func() {
+		if !listed {
+			l.mu.Lock()
+			l.unreserveLocked(acct.Name)
+			l.mu.Unlock()
+		}
+	}()
 	id := session.NewID()
 	params := ide.Params{SessionID: id, User: acct.Name, Home: acct.Home, Prefix: proxy.Prefix + id}
 	env, err := def.SessionEnv(params)
@@ -164,6 +201,8 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 			{Path: "/etc/passwd", Mode: 0o644, Content: fmt.Appendf(nil, "%s:x:%d:%d::%s:/bin/bash\n", acct.Name, acct.UID, acct.GID, acct.Home)},
 			{Path: "/etc/group", Mode: 0o644, Content: fmt.Appendf(nil, "%s:x:%d:%s\n", group, acct.GID, acct.Name)},
 		},
+		CPUs:   prof.CPUs,
+		Memory: prof.Memory,
 		Labels: map[string]string{
 			SessionLabel:     id,
 			OwnerLabel:       acct.Name,
@@ -176,7 +215,10 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 	// Reconcile removes its container; never a container nothing knows about.
 	now := time.Now()
 	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
-	err = l.store.Begin(sctx, Record{ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now})
+	err = l.store.Begin(sctx, Record{
+		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now,
+		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
+	})
 	cancel()
 	if err != nil {
 		return nil, fmt.Errorf("start %s session for %s: record it: %w", def.Name, acct.Name, err)
@@ -228,6 +270,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: now,
 		Since:   now,
+		Profile: prof.Name,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,
@@ -237,6 +280,8 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 	out := *s
 	l.mu.Lock()
 	l.sessions[id] = s
+	l.unreserveLocked(acct.Name)
+	listed = true
 	l.mu.Unlock()
 	l.log.Info("session started", "session", id, "owner", acct.Name, "ide", def.Name)
 	l.record(audit.SessionStart, acct.Name, id, "ide", def.Name, "image", def.Image, "image_id", st.Image, "container", cid)

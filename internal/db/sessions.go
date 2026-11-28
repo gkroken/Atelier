@@ -28,8 +28,15 @@ func (s *Sessions) Begin(ctx context.Context, r launcher.Record) error {
 			ON CONFLICT (name) DO UPDATE SET uid = EXCLUDED.uid, last_seen = now()`, r.Owner, r.UID); err != nil {
 			return fmt.Errorf("record account %s: %w", r.Owner, err)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO sessions (id, account, uid, ide, image, state, state_since, created_at)
-			VALUES ($1, $2, $3, $4, $5, 'starting', $6, $6)`, r.ID, r.Owner, r.UID, r.IDE, r.Image, r.Created); err != nil {
+		// The profile and the limits it gave, all three or none (no limits configured).
+		var profile *string
+		var cpus, memory *int64
+		if r.Profile != "" {
+			c, m := int64(r.CPUs), r.Memory
+			profile, cpus, memory = &r.Profile, &c, &m
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO sessions (id, account, uid, ide, image, state, state_since, created_at, profile, cpus, memory_bytes)
+			VALUES ($1, $2, $3, $4, $5, 'starting', $6, $6, $7, $8, $9)`, r.ID, r.Owner, r.UID, r.IDE, r.Image, r.Created, profile, cpus, memory); err != nil {
 			return fmt.Errorf("record session %s: %w", r.ID, err)
 		}
 		return nil
@@ -103,7 +110,8 @@ func (s *Sessions) End(ctx context.Context, id, reason string) error {
 // Live implements launcher.Store.
 func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, account, uid, ide, image, coalesce(image_digest, ''),
-		coalesce(container_id, ''), state, created_at, state_since
+		coalesce(container_id, ''), state, created_at, state_since,
+		coalesce(profile, ''), coalesce(cpus, 0)::int, coalesce(memory_bytes, 0)
 		FROM sessions WHERE state <> 'ended' ORDER BY created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("live sessions: %w", err)
@@ -111,7 +119,7 @@ func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (launcher.Record, error) {
 		var r launcher.Record
 		var uid int64
-		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created, &r.Since)
+		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created, &r.Since, &r.Profile, &r.CPUs, &r.Memory)
 		r.UID = int(uid)
 		return r, err
 	})

@@ -35,6 +35,7 @@ import (
 	"github.com/gkroken/Atelier/internal/config"
 	"github.com/gkroken/Atelier/internal/db"
 	"github.com/gkroken/Atelier/internal/launcher"
+	"github.com/gkroken/Atelier/internal/limits"
 	"github.com/gkroken/Atelier/internal/login"
 	"github.com/gkroken/Atelier/internal/tlscert"
 	"github.com/gkroken/Atelier/internal/web"
@@ -122,7 +123,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events})
+	policy, err := limits.New(cfg.Limits, account.Host.Resolve, log)
+	if err != nil {
+		log.Error("limits", "err", err)
+		os.Exit(1)
+	}
+	if len(cfg.Limits.Profiles) == 0 {
+		log.Warn("no session profiles in limits.profiles: sessions run without CPU or memory limits")
+	}
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
