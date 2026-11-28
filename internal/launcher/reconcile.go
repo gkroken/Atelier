@@ -79,7 +79,8 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			if err != nil && !errors.Is(err, errNotResumable) {
 				// Couldn't tell: leave everything as it is and fail startup, so it's
 				// retried, rather than remove a session that may be fine.
-				return fmt.Errorf("reconcile: session %s: %w", sid, err)
+				// The message says how to give up on it, should it never answer.
+				return fmt.Errorf("reconcile: session %s: Docker can't report on its container %s (%w); Atelier starts once it can, or once it's removed (docker rm -f %s), which ends that session", sid, short(c.ID), err, c.ID)
 			}
 			if err == nil {
 				l.mu.Lock()
@@ -94,7 +95,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		case mine && r.State == StateStopping:
 			// The quit was cut short: finish it, cleanup included.
 			if def, err := l.lookup(r.IDE); err == nil && len(def.Cleanup) > 0 {
-				if st, err := l.be.Inspect(ctx, c.ID); err == nil && st.Running {
+				if st, err := l.inspect(ctx, c.ID); err == nil && st.Running {
 					cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
 					if code, err := l.be.Exec(cctx, c.ID, def.Cleanup); err != nil || code != 0 {
 						l.log.Warn("session cleanup failed; its per-session folder stays in the home", "session", sid, "exit", code, "err", err)
@@ -206,4 +207,12 @@ func (l *Launcher) remove(ctx context.Context, sid, cid string) bool {
 	}
 	l.log.Info("leftover session container removed", "session", sid, "container", cid)
 	return true
+}
+
+// short is a container ID as docker ps shows it.
+func short(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
 }

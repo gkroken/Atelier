@@ -380,13 +380,16 @@ func TestReconcileDoesntAdoptAnUnknownIDE(t *testing.T) {
 	}
 }
 
-// A cut-short quit is finished with the definition's cleanup, as a normal quit.
+// A cut-short quit is finished with the definition's cleanup, as a normal quit, even
+// past a Docker blip (atelier-553d753-N1).
 func TestReconcileFinishesAQuitWithItsCleanup(t *testing.T) {
+	fastRetries(t)
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	def.Cleanup = []string{"rm", "it"}
 	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
 	st.Stopping(context.Background(), s.ID)
+	be.inspectFails = 1
 	if err := restarted(be, st, def).Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -438,8 +441,8 @@ func TestReconcileKeepsASessionItCantInspect(t *testing.T) {
 	be.inspectFails = -1
 	l := restarted(be, st, def)
 	err := l.Reconcile(context.Background())
-	if err == nil || !strings.Contains(err.Error(), s.ID) {
-		t.Errorf("Reconcile = %v, want an error naming the session", err)
+	if err == nil || !strings.Contains(err.Error(), s.ID) || !strings.Contains(err.Error(), "docker rm -f "+s.ContainerID) {
+		t.Errorf("Reconcile = %v, want an error naming the session and how to give up on it", err)
 	}
 	if be.live() != 1 || be.wasRemoved(s.ContainerID) {
 		t.Errorf("container removed (%d left)", be.live())
