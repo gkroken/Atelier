@@ -172,7 +172,7 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ---- main host ----
 
 func (f *Front) main(w http.ResponseWriter, r *http.Request) {
-	pageHeaders(w)
+	f.pageHeaders(w)
 	if r.Method == http.MethodPost && !f.sameOrigin(r) {
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
@@ -445,7 +445,7 @@ func (f *Front) sameOrigin(r *http.Request) bool {
 func (f *Front) sessions(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == enterPath && r.Method == http.MethodGet:
-		pageHeaders(w)
+		f.pageHeaders(w)
 		token, to, ok := f.o.Logins.Redeem(r.URL.Query().Get("ticket"))
 		if !ok {
 			f.render(w, http.StatusForbidden, errorPage, map[string]any{
@@ -517,9 +517,17 @@ func query(key, value string) string {
 	return "?" + url.Values{key: {value}}.Encode()
 }
 
-func pageHeaders(w http.ResponseWriter) {
+// pageHeaders are on every page Atelier itself serves.
+//
+// form-action names the sessions host too: browsers apply it to every redirect a form
+// submission follows, and Start and Resume end on the sessions host's ticket redirect
+// (atelier-25702dd-F1). Cross-Origin-Opener-Policy cuts the link between the dashboard
+// and the IDE tab it opens, so a page in the IDE can't navigate the dashboard
+// (atelier-25702dd-F2).
+func (f *Front) pageHeaders(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+f.sessionsOrigin+"; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")

@@ -89,7 +89,7 @@ var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 <div class="what"><div class="name">{{.IDE}}</div><div class="meta">{{.Started}}</div></div>
 <span class="state {{.Class}}">{{.Icon}} {{.StateText}}</span>
 <div class="acts">{{if .Busy}}<button disabled>{{.StateText}}</button>
-{{else if .Running}}<a class="button primary" href="/open/{{.ID}}" target="atelier-{{.ID}}">Open</a>
+{{else if .Running}}<a class="button primary" href="/open/{{.ID}}" target="atelier-{{.ID}}" rel="noopener">Open</a>
 <a class="button quiet" href="/suspend?id={{.ID}}">Suspend</a><a class="button quiet" href="/quit?id={{.ID}}">Quit</a>
 {{else if .Suspended}}<form method="post" action="/resume" target="atelier-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><button class="primary">Resume</button></form>
 <a class="button quiet" href="/quit?id={{.ID}}">Quit</a>{{end}}</div></li>{{end}}`)

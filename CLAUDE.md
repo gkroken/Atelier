@@ -32,6 +32,7 @@ All checks print one line on success and only failures otherwise; full logs go t
 scripts/check.sh                    # fmt + vet + build + test: the pre-commit gate
 scripts/test.sh [-run X] [./pkg/]   # tests, failures only
 scripts/run-quiet.sh <label> -- <cmd>   # any other noisy command
+scripts/browser-check.sh            # sign in, start, open, suspend, resume, quit in Chromium
 scripts/wait-review.sh [sha]        # in the background: verdict + finding headings only
 ```
 

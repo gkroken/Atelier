@@ -1,0 +1,100 @@
+"""The user's flows in headless Chromium. Prints "ok <check>" or "FAIL <check>: why";
+exit status 1 if anything failed. Never prints the dev password.
+
+Usage: flows.py <atelier log> <port> <user>
+"""
+import re
+import sys
+
+from playwright.sync_api import sync_playwright
+
+log, port, user = sys.argv[1], sys.argv[2], sys.argv[3]
+main = f"http://localhost:{port}"
+sessions = f"http://sessions.localhost:{port}"
+password = re.search(r"password (\S+) \(new each start\)", open(log).read()).group(1)
+failed = False
+console = []
+
+
+def check(name, ok, why=""):
+    global failed
+    print(("ok " if ok else "FAIL ") + name + ("" if ok else ": " + why), flush=True)
+    failed |= not ok
+
+
+def wait_for_ide(page, sid, ms=120000):
+    """Waits until page shows the session's IDE on the sessions host."""
+    try:
+        page.wait_for_url(f"{sessions}/s/{sid}/**", timeout=ms)
+        return True
+    except Exception:
+        return False
+
+
+def csp_errors():
+    return [m for m in console if "Content Security Policy" in m]
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    ctx = browser.new_context()
+    ctx.on("page", lambda pg: pg.on("console", lambda m: console.append(m.text)))
+    pg = ctx.new_page()
+    pg.on("console", lambda m: console.append(m.text))
+
+    pg.goto(main + "/signin")
+    pg.fill("input[name=user]", user)
+    pg.fill("input[name=password]", password)
+    pg.click("button:has-text('Sign in')")
+    pg.wait_for_url(main + "/")
+    check("sign in lands on the dashboard", "No sessions yet" in pg.content())
+
+    # Start from the New Session page: the browser must end up in the IDE.
+    pg.click("a:has-text('New session')")
+    pg.check("input[name=ide][value=rstudio]")
+    pg.click("button:has-text('Start session')")
+    try:
+        pg.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=120000)
+        sid = re.search(r"/s/([a-z0-9]+)/", pg.url).group(1)
+    except Exception:
+        sid = None
+    check("Start opens the IDE", sid is not None, f"stayed on {pg.url}; CSP: {csp_errors()}")
+    if sid is None:
+        sys.exit(1)
+    check("no CSP violation on Start", not csp_errors(), str(csp_errors()))
+
+    # Open from the dashboard: a named tab, with no handle on the dashboard.
+    pg.goto(main + "/")
+    with ctx.expect_page() as opened:
+        pg.click(f"#s-{sid} a:has-text('Open')")
+    tab = opened.value
+    check("Open shows the IDE in its own tab", wait_for_ide(tab, sid), tab.url)
+    check("the IDE tab has no window.opener", tab.evaluate("() => window.opener === null"))
+    tab.close()
+
+    # Suspend through its confirmation.
+    pg.goto(main + "/")
+    pg.click(f"#s-{sid} a:has-text('Suspend')")
+    check("the suspend confirmation names what stops", "Running code stops" in pg.content())
+    pg.click("button:has-text('Suspend session')")
+    pg.wait_for_url(main + "/", timeout=120000)
+    check("the row says Suspended", "Suspended" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
+
+    # Resume from the dashboard: the session's tab shows the IDE again.
+    before = len(console)
+    with ctx.expect_page() as opened:
+        pg.click(f"#s-{sid} button:has-text('Resume')")
+    tab = opened.value
+    check("Resume shows the IDE", wait_for_ide(tab, sid), f"{tab.url}; CSP: {csp_errors()}")
+    check("no CSP violation on Resume", not [m for m in console[before:] if "Content Security Policy" in m])
+    tab.close()
+
+    # Quit through its confirmation: the session is gone.
+    pg.goto(main + "/")
+    pg.click(f"#s-{sid} a:has-text('Quit')")
+    pg.click("button:has-text('Quit session')")
+    pg.wait_for_url(main + "/", timeout=120000)
+    check("Quit removes the session", "No sessions yet" in pg.content())
+    browser.close()
+
+sys.exit(1 if failed else 0)

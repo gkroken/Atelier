@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# The user's main flows in a real browser (headless Chromium via Python Playwright),
+# against the built binary, a throwaway PostgreSQL and the real RStudio image. Catches
+# what httptest can't: CSP, window.opener, named tabs (atelier-25702dd-F1, -F2).
+#
+#   scripts/browser-check.sh          # one line on success; the failure and log path otherwise
+#
+# Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
+# run while any Atelier session container exists: its Atelier starts on an empty
+# database and would remove them as leftovers. Cleans up after itself: Atelier, the
+# database, and any session container it started.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+mkdir -p .logs
+log=.logs/browser.log
+image=rocker/rstudio:4.5
+
+if ! python3 -c 'import playwright' 2>/dev/null || ! ls "$HOME"/.cache/ms-playwright/chromium-* >/dev/null 2>&1; then
+  echo "browser: skipped (no Python Playwright with Chromium)"; exit 0
+fi
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "browser: skipped ($image not on this host)"; exit 0
+fi
+if [ -n "$(docker ps -aq --filter label=atelier.session)" ]; then
+  echo "browser: refused: Atelier session containers exist (stop your dev Atelier's sessions first)" >&2; exit 1
+fi
+
+work=$(mktemp -d)
+pg=atelier-browser-pg-$$
+pid=
+cleanup() {
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
+  # A session the flows didn't quit: remove it, and its per-session RStudio data that
+  # quitting would have removed.
+  for c in $(docker ps -aq --filter label=atelier.session --filter "label=atelier.owner=$USER"); do
+    id=$(docker inspect -f '{{index .Config.Labels "atelier.session"}}' "$c" 2>/dev/null)
+    docker rm -f "$c" >/dev/null 2>&1
+    [[ $id =~ ^[a-z0-9]+$ ]] && rm -rf -- "$HOME/.local/share/rstudio/atelier/$id"
+  done
+  docker rm -f "$pg" >/dev/null 2>&1
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+dbport=$(port); webport=$(port)
+{
+  docker run -d --rm --name "$pg" -p 127.0.0.1:"$dbport":5432 --tmpfs /var/lib/postgresql/data \
+    -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=atelier postgres:16 -c fsync=off
+  for _ in $(seq 1 60); do docker exec "$pg" pg_isready -q -h 127.0.0.1 -U atelier && break; sleep 0.5; done
+  go build -o "$work/atelier" ./cmd/atelier
+} >"$log" 2>&1 || { echo "browser: FAILED setting up; see $log" >&2; exit 1; }
+cat >"$work/atelier.yaml" <<YAML
+server:
+  listen: 127.0.0.1:$webport
+  mainHost: localhost:$webport
+  sessionsHost: sessions.localhost:$webport
+auth:
+  dev: {}
+database:
+  url: postgres://atelier@127.0.0.1:$dbport/atelier?sslmode=disable
+YAML
+"$work/atelier" -config "$work/atelier.yaml" >"$work/atelier.log" 2>&1 &
+pid=$!
+for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "Host: localhost:$webport" && break; sleep 0.5; done
+
+python3 scripts/browser/flows.py "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
+status=$?
+cp "$work/atelier.log" .logs/browser-atelier.log
+if [ $status -eq 0 ]; then
+  echo "browser: ok — $(grep -c '^ok ' "$log") checks"
+else
+  echo "browser: FAILED" >&2
+  grep -E '^(FAIL|Traceback|  File|[A-Za-z]+Error)' "$log" | head -20 >&2
+  echo "full log: $log, Atelier's: .logs/browser-atelier.log" >&2
+fi
+exit $status

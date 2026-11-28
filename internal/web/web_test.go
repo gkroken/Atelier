@@ -617,6 +617,13 @@ func TestPagesHaveSecurityHeaders(t *testing.T) {
 	h := w.Header()
 	if !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "no-store" || h.Get("Referrer-Policy") != "no-referrer" {
 		t.Errorf("headers %v", h)
+	} // A form's redirects may end on the sessions host (Start, Resume), and nowhere
+	// else (atelier-25702dd-F1); the IDE tab gets no handle on the dashboard (-F2).
+	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' "+sessOrigin+";") {
+		t.Errorf("form-action: %s", csp)
+	}
+	if h.Get("Cross-Origin-Opener-Policy") != "same-origin" {
+		t.Errorf("COOP %q", h.Get("Cross-Origin-Opener-Policy"))
 	}
 }
 

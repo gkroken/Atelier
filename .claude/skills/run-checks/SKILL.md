@@ -15,6 +15,7 @@ the failures when it doesn't. The full output is always on disk in `.logs/`.
 | One package | `scripts/test.sh ./internal/launcher/` | one line |
 | One test | `scripts/test.sh -run 'TestResume$' ./internal/launcher/` | one line |
 | Any other command | `scripts/run-quiet.sh <label> -- <cmd>` | `<label>: ok (Ns)` |
+| The user's flows in a real browser (after any change to pages, headers or redirects) | `scripts/browser-check.sh` (2-3 min; needs Playwright's Chromium and rocker/rstudio:4.5, skips without) | `browser: ok — N checks` |
 
 Package paths are relative to the repo root (the scripts `cd` there first). A bare
 `go test`, `go vet` or `go build` is rewritten to these wrappers by
