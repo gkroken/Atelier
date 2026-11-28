@@ -38,13 +38,24 @@ type fakeBackend struct {
 	// cleanup; removeErr makes Remove fail. Remove, like Docker, fails on a done context.
 	execTakes time.Duration
 	removeErr error
+	// execStarted, if set, gets a value when an Exec begins; execRelease, if set,
+	// holds Exec until it is closed.
+	execStarted chan struct{}
+	execRelease chan struct{}
 }
 
 func (f *fakeBackend) Exec(ctx context.Context, id string, cmd []string) (int, error) {
 	f.mu.Lock()
 	f.execs = append(f.execs, id+" "+strings.Join(cmd, " "))
 	takes, code, err := f.execTakes, f.execCode, f.execErr
+	started, release := f.execStarted, f.execRelease
 	f.mu.Unlock()
+	if started != nil {
+		started <- struct{}{}
+	}
+	if release != nil {
+		<-release
+	}
 	if takes > 0 {
 		select {
 		case <-time.After(takes):
@@ -522,5 +533,42 @@ func TestQuitAllRunsCleanupsTogether(t *testing.T) {
 	}
 	if be.live() != 0 {
 		t.Errorf("%d containers left", be.live())
+	}
+}
+
+// Shutdown waits for a quit that was already under way when it began: that session is
+// off the list, but its container isn't gone until the quit ends (atelier-4aa2689-F1).
+func TestQuitAllWaitsForQuitsAlreadyUnderWay(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"held"}
+	be := newFakeBackend()
+	be.execStarted, be.execRelease = make(chan struct{}, 1), make(chan struct{})
+	l := newLauncher(be)
+	s, err := l.Start(context.Background(), alice, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quit := make(chan error, 1)
+	go func() { quit <- l.Quit(context.Background(), "alice", s.ID) }()
+	<-be.execStarted // alice's quit is in its cleanup
+
+	all := make(chan struct{})
+	go func() { l.QuitAll(context.Background()); close(all) }()
+	select {
+	case <-all:
+		t.Fatalf("QuitAll returned while alice's quit was still running (%d containers left)", be.live())
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(be.execRelease)
+	if err := <-quit; err != nil {
+		t.Fatalf("Quit: %v", err)
+	}
+	select {
+	case <-all:
+	case <-time.After(5 * time.Second):
+		t.Fatal("QuitAll didn't return after the quit ended")
+	}
+	if be.live() != 0 {
+		t.Errorf("%d containers left after QuitAll", be.live())
 	}
 }

@@ -66,6 +66,10 @@ type Launcher struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
+	// quitting counts quits in progress: their sessions are off the list but their
+	// containers may still be there. QuitAll waits for it to reach zero (on idle).
+	quitting int
+	idle     *sync.Cond
 }
 
 // New returns a Launcher.
@@ -77,7 +81,7 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Launcher{
+	l := &Launcher{
 		be: be, identify: identify, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
 		health: &http.Client{
 			Timeout:       2 * time.Second,
@@ -85,6 +89,8 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 		},
 		sessions: map[string]*Session{},
 	}
+	l.idle = sync.NewCond(&l.mu)
+	return l
 }
 
 var _ proxy.Resolver = (*Launcher)(nil)
@@ -240,7 +246,16 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 		return ErrNotFound
 	}
 	delete(l.sessions, id)
+	l.quitting++
 	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		l.quitting--
+		if l.quitting == 0 {
+			l.idle.Broadcast()
+		}
+		l.mu.Unlock()
+	}()
 	// Once begun, a quit finishes on its own time, not the caller's: a browser that
 	// disconnects or a request deadline must not leave the container running with no
 	// session pointing at it (atelier-e0eb765-F1). Each step has its own bound.
@@ -283,7 +298,8 @@ func (l *Launcher) List(user string) []Session {
 
 // QuitAll quits every session, of every user: Atelier is shutting down, and until
 // spine #3 reconciles containers on startup, sessions it no longer knows about would
-// be unreachable. Errors are logged and the rest still quit.
+// be unreachable. Errors are logged and the rest still quit. It returns only when no
+// quit is in progress, including ones begun before it was called.
 func (l *Launcher) QuitAll(ctx context.Context) {
 	l.mu.Lock()
 	all := make([]*Session, 0, len(l.sessions))
@@ -303,4 +319,11 @@ func (l *Launcher) QuitAll(ctx context.Context) {
 		}()
 	}
 	wg.Wait()
+	// And quits that were already under way when shutdown began: their sessions were
+	// off the list, but their containers aren't gone yet (atelier-4aa2689-F1).
+	l.mu.Lock()
+	for l.quitting > 0 {
+		l.idle.Wait()
+	}
+	l.mu.Unlock()
 }
