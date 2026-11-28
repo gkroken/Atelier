@@ -1,0 +1,83 @@
+package db
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/gkroken/Atelier/internal/audit"
+)
+
+// Events is the audit log's Sink on PostgreSQL: the events table.
+type Events struct{ pool *pgxpool.Pool }
+
+// NewEvents returns the audit sink on a migrated pool.
+func NewEvents(pool *pgxpool.Pool) *Events { return &Events{pool: pool} }
+
+var _ audit.Sink = (*Events)(nil)
+
+// Write implements audit.Sink: one batch, in one round trip.
+func (e *Events) Write(ctx context.Context, events []audit.Event) error {
+	b := &pgx.Batch{}
+	for _, ev := range events {
+		var addr *netip.Addr
+		if a, err := netip.ParseAddr(ev.Addr); err == nil {
+			a = a.Unmap()
+			addr = &a
+		}
+		detail := ev.Detail
+		if detail == nil {
+			detail = map[string]string{}
+		}
+		b.Queue(`INSERT INTO events (at, kind, account, actor, session, addr, detail) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			ev.At, ev.Kind, nullable(ev.Account), nullable(ev.Actor), nullable(ev.Session), addr, detail)
+	}
+	if err := e.pool.SendBatch(ctx, b).Close(); err != nil {
+		return fmt.Errorf("store events: %w", err)
+	}
+	return nil
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// pruneBatch bounds each delete, so pruning never holds long locks.
+const pruneBatch = 5000
+
+// Prune deletes ended sessions and events older than the retention period
+// (database.retentionDays, the user's Q3). Live and suspended sessions are never
+// touched, however old; neither are accounts or sign-ins (which expire on their own).
+func Prune(ctx context.Context, pool *pgxpool.Pool, retention time.Duration) (sessions, events int64, err error) {
+	cutoff := time.Now().Add(-retention)
+	if sessions, err = pruneLoop(ctx, pool, `DELETE FROM sessions WHERE id IN (
+		SELECT id FROM sessions WHERE state = 'ended' AND ended_at < $1 LIMIT $2)`, cutoff); err != nil {
+		return sessions, 0, fmt.Errorf("prune sessions: %w", err)
+	}
+	if events, err = pruneLoop(ctx, pool, `DELETE FROM events WHERE id IN (
+		SELECT id FROM events WHERE at < $1 LIMIT $2)`, cutoff); err != nil {
+		return sessions, events, fmt.Errorf("prune events: %w", err)
+	}
+	return sessions, events, nil
+}
+
+func pruneLoop(ctx context.Context, pool *pgxpool.Pool, q string, cutoff time.Time) (int64, error) {
+	var total int64
+	for {
+		tag, err := pool.Exec(ctx, q, cutoff, pruneBatch)
+		if err != nil {
+			return total, err
+		}
+		total += tag.RowsAffected()
+		if tag.RowsAffected() < pruneBatch {
+			return total, nil
+		}
+	}
+}

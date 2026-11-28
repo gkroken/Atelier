@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/gkroken/Atelier/internal/account"
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/auth/devauth"
 	"github.com/gkroken/Atelier/internal/auth/oidc"
 	"github.com/gkroken/Atelier/internal/auth/pam"
@@ -95,6 +96,9 @@ func run() error {
 	}
 
 	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network, cfg.Docker.Bridge)
+	// The audit log: written in the background, never holding up a request.
+	events := audit.NewAsync(db.NewEvents(pool), 10000, log)
+
 	// Sign-ins survive restarts (the user's Q4); each is checked against the OS again.
 	lctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	logins, err := login.NewPersistent(lctx, db.NewLogins(pool), account.Host.Resolve, log)
@@ -137,6 +141,9 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go logins.Run(ctx, time.Minute)
+	auditDone := make(chan struct{})
+	go func() { events.Run(ctx); close(auditDone) }()
+	go pruneHistory(ctx, pool, time.Duration(cfg.Database.RetentionDays)*24*time.Hour, log)
 	errc := make(chan error, 1)
 	go func() {
 		if certs != nil {
@@ -162,6 +169,10 @@ func run() error {
 	// last attempt at recording sign-outs (atelier-424d1cc-N1).
 	fctx, fcancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer fcancel()
+	select { // queued events are written before exit (bounded inside Run)
+	case <-auditDone:
+	case <-time.After(10 * time.Second):
+	}
 	if n := logins.Flush(fctx); n > 0 {
 		log.Error("shutdown: sign-outs not recorded in the database; those sign-ins will work again after the restart until they expire", "count", n)
 	}
@@ -185,6 +196,24 @@ func openDatabase(dbURL string, log *slog.Logger) (*pgxpool.Pool, error) {
 	}
 	log.Info("database ready", "database", db.Describe(dbURL), "migrations_applied", n)
 	return pool, nil
+}
+
+// pruneHistory deletes ended sessions and audit events older than the retention
+// period (database.retentionDays, the user's Q3): at startup, then daily.
+func pruneHistory(ctx context.Context, pool *pgxpool.Pool, retention time.Duration, log *slog.Logger) {
+	for {
+		s, e, err := db.Prune(ctx, pool, retention)
+		if err != nil && ctx.Err() == nil {
+			log.Warn("prune history; tried again tomorrow", "err", err)
+		} else if s+e > 0 {
+			log.Info("history pruned", "sessions", s, "events", e, "older_than_days", int(retention.Hours()/24))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
 }
 
 // listenRule: beyond loopback only with TLS, so a password never crosses the network
