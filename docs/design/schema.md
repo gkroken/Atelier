@@ -34,7 +34,8 @@ so history stays true after the file changes.
 ```sql
 CREATE TABLE accounts (
     name       text PRIMARY KEY,               -- canonical OS name (pw_name), ADR-0005
-    uid        integer NOT NULL CHECK (uid >= 1000),  -- account.MinUID
+    uid        bigint NOT NULL CHECK (uid BETWEEN 1000 AND 4294967293   -- account.MinUID; uid_t
+                                   AND uid NOT IN (65534, 65535)),      -- is 32-bit unsigned
     first_seen timestamptz NOT NULL DEFAULT now(),
     last_seen  timestamptz NOT NULL DEFAULT now()
 );
@@ -42,7 +43,8 @@ CREATE TABLE accounts (
 CREATE TABLE sessions (
     id           text PRIMARY KEY CHECK (id ~ '^[a-z2-7]{26}$'),   -- session.NewID
     account      text NOT NULL REFERENCES accounts (name),
-    uid          integer NOT NULL,             -- what the container runs as, fixed at start
+    uid          bigint NOT NULL CHECK (uid BETWEEN 1000 AND 4294967293
+                                    AND uid NOT IN (65534, 65535)),  -- what it runs as, fixed at start
     ide          text NOT NULL,                -- IDE definition name (ADR-0008)
     image        text NOT NULL,                -- reference as configured
     image_digest text NOT NULL,                -- what actually ran
@@ -95,6 +97,13 @@ CREATE TABLE events (
 CREATE INDEX events_by_account ON events (account, at);
 CREATE INDEX events_by_session ON events (session, at) WHERE session IS NOT NULL;
 ```
+
+Account IDs are `bigint`: `uid_t` is an unsigned 32-bit number, and SSSD's ID mapping
+hands out IDs above PostgreSQL's `integer` maximum (2 147 483 647), which
+`account.Resolve` accepts (atelier-1739943-F1). The check mirrors `account.Resolve`'s
+refusals: below `MinUID` (1000), nobody/nogroup (65534, 65535), and the overflow and
+"-1" values (4294967294, 4294967295). The eventual store tests include an account ID
+above 2³¹.
 
 Tokens are stored only as SHA-256 hashes, as `login.Store` keeps them in memory today:
 a database dump can't be replayed as sign-ins.
