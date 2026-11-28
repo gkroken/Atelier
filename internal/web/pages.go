@@ -50,6 +50,10 @@ padding:.6em 1em;border:1px solid var(--border);border-radius:8px;background:var
 .cards label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .foot{display:flex;gap:.6em;justify-content:flex-end;margin-top:1.5em}
 ul.points{padding-left:1.2em}
+.tabs{display:flex;gap:1.2em;margin-bottom:1em;border-bottom:1px solid var(--border)}
+.tabs a{text-decoration:none;padding:.4em 0;color:var(--muted)}.tabs a[aria-current]{color:var(--text);border-bottom:2px solid var(--accent)}
+.badge{font-size:12px;padding:.1em .6em;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+code.ref{font-size:13px;word-break:break-all}
 @media (max-width:600px){.rows li{flex-wrap:wrap}.what{flex-basis:calc(100% - 3em)}}
 @media (prefers-reduced-motion:no-preference){.busy{animation:pulse 1.6s ease-in-out infinite}}
 @keyframes pulse{50%{opacity:.55}}
@@ -115,8 +119,18 @@ var newPage = page("new", "New session · Atelier", bar+`<main class="narrow">
 {{if .NoneGranted}}<p class="notice" role="status">No session size is available to you yet. Ask your administrator for access.</p>{{end}}
 <form method="post" action="/start">
 <fieldset><legend>IDE</legend><div class="cards">{{range $i, $d := .IDEs}}
-<label><input type="radio" name="ide" value="{{$d.Name}}"{{if eq $i 0}} checked{{end}} required><span class="mark" aria-hidden="true">{{$d.Mark}}</span>{{$d.Title}}</label>{{end}}
+<label><input type="radio" name="ide" id="ide-{{$i}}" value="{{$d.Name}}"{{if eq $i 0}} checked{{end}} required><span class="mark" aria-hidden="true">{{$d.Mark}}</span>{{$d.Title}}</label>{{end}}
 </div></fieldset>
+{{if .Catalogue}}<style>
+.imgs{display:none}
+{{range $i, $d := .IDEs}}form:has(#ide-{{$i}}:checked) .img-{{$i}}{display:block}
+{{if not $d.Images}}form:has(#ide-{{$i}}:checked) button.primary{opacity:.5;pointer-events:none}
+{{end}}{{end}}</style>
+{{range $i, $d := .IDEs}}<fieldset class="imgs img-{{$i}}"><legend>Image <span class="meta">for {{$d.Title}}</span></legend>
+{{with $d.Images}}{{if eq (len .) 1}}{{with index . 0}}<input type="hidden" name="image-{{$d.Name}}" value="{{.Name}}"><p>{{.Title}}{{with .Description}} <span class="meta">· {{.}}</span>{{end}}</p>{{end}}
+{{else}}<div class="cards">{{range $j, $m := .}}<label><input type="radio" name="image-{{$d.Name}}" value="{{$m.Name}}"{{if eq $j 0}} checked{{end}}><span>{{$m.Title}}{{with $m.Description}}<br><span class="meta">{{.}}</span>{{end}}</span></label>{{end}}</div>{{end}}
+{{else}}<p class="notice" role="status">No image for {{$d.Title}} is available right now. Try another IDE, or ask your administrator.</p>{{end}}
+</fieldset>{{end}}{{end}}
 {{with .Profiles}}<fieldset><legend>Resources</legend>{{if eq (len .) 1}}{{with index . 0}}<input type="hidden" name="profile" value="{{.Name}}"><p>{{.Title}} · {{.Spec}}</p>{{end}}
 {{else}}<div class="cards">{{range $i, $p := .}}<label><input type="radio" name="profile" value="{{$p.Name}}"{{if eq $i 0}} checked{{end}}>{{$p.Title}} <span class="meta">{{$p.Spec}}</span></label>{{end}}</div>{{end}}
 {{if $.Limits.Grant.More}}<p class="meta">Need more? Ask your administrator about access to larger sizes.</p>{{end}}</fieldset>{{end}}
@@ -161,6 +175,7 @@ var suspendedPage = page("suspended", "Suspended · Atelier", devBanner+`<main c
 // adminSessionsPage is the session overview (ui-spec §6.1), without live CPU and
 // memory figures yet: the limits each session got, and the memory they reserve.
 var adminSessionsPage = page("admin-sessions", "Sessions · Administration · Atelier", bar+`<main>
+`+adminTabs+`
 <div class="head"><h1>Sessions</h1><span class="muted">{{.Summary}}</span></div>
 {{if not .Rows}}<p class="notice">No sessions are running or suspended.</p>{{else}}
 <table class="data"><thead><tr><th scope="col">Owner</th><th scope="col">Session</th><th scope="col">State</th><th scope="col">Profile</th><th scope="col">Limits</th><th scope="col">Age</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -168,6 +183,31 @@ var adminSessionsPage = page("admin-sessions", "Sessions · Administration · At
 <td class="{{.Class}}">{{.StateText}}</td><td>{{.Profile}}</td><td>{{.Limits}}</td><td>{{.Age}}</td>
 <td class="acts">{{if .Running}}<a class="button quiet" href="/admin/suspend?id={{.ID}}">Suspend</a>{{end}}{{if or .Running .Suspended}}<a class="button quiet danger" href="/admin/terminate?id={{.ID}}">Terminate</a>{{end}}</td></tr>
 {{end}}</tbody></table>{{end}}
+</main>`)
+
+// adminTabs are the admin pages' own navigation.
+const adminTabs = `<nav class="tabs" aria-label="Administration"><a href="/admin/sessions"{{if eq .Tab "sessions"}} aria-current="page"{{end}}>Sessions</a><a href="/admin/images"{{if eq .Tab "images"}} aria-current="page"{{end}}>Images</a></nav>`
+
+// adminImagesPage is the image catalogue (ui-spec §6.3): read-only, configuration
+// owned, with Retry pull on a failed or missing image (D5). While an image pulls, the
+// page reloads itself every 5 s (no JavaScript).
+var adminImagesPage = page("admin-images", "Images · Administration · Atelier", `{{if .Refresh}}<meta http-equiv="refresh" content="5">{{end}}`+bar+`<main>
+`+adminTabs+`
+<div class="head"><h1>Images</h1><span class="badge">Config</span></div>
+<p class="notice">Images are managed in atelier.yaml. To add, change or retire one, edit the file, check it with <code>atelier -config-check</code>, and restart Atelier. New images are pulled automatically.{{if .BuiltIn}} The file lists no images, so Atelier uses its built-in image for each IDE.{{end}}</p>
+{{if not .Rows}}<p class="notice">No images are configured. Add one to atelier.yaml to let users start sessions.</p>{{else}}
+<table class="data"><thead><tr><th scope="col">Image</th><th scope="col">Reference</th><th scope="col">IDEs</th><th scope="col">Readiness</th><th scope="col">Pulled</th><th scope="col">In use</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Rows}}<tr id="img-{{.Name}}"><td>{{.Title}}{{with .Description}}<div class="meta">{{.}}</div>{{end}}</td>
+<td><code class="ref" title="{{.Reference}}">{{.Reference}}</code></td>
+<td>{{range .IDEs}}<div><span class="mark" aria-hidden="true">{{.Mark}}</span> {{.Title}}</div>{{end}}</td>
+<td><span class="{{.Class}}">{{.State}}</span>{{with .Error}}<div><code class="ref">{{.}}</code></div>{{end}}{{with .Detail}}<div class="meta">{{.}}</div>{{end}}</td>
+<td>{{.Pulled}}</td><td>{{.InUse}}</td>
+<td class="acts">{{if .Retry}}<form method="post" action="/admin/images/retry"><input type="hidden" name="name" value="{{.Name}}"><button>Retry pull</button></form>{{end}}</td></tr>
+{{end}}</tbody></table>{{end}}
+{{with .Retired}}<h2>Retired, still in use</h2>
+<p class="muted">No longer in atelier.yaml, so not offered for new sessions. Sessions already using them keep running.</p>
+<table class="data"><thead><tr><th scope="col">Reference</th><th scope="col">In use</th></tr></thead><tbody>
+{{range .}}<tr><td><code class="ref">{{.Reference}}</code></td><td>{{.InUse}}</td></tr>{{end}}</tbody></table>{{end}}
 </main>`)
 
 // adminConfirmPage asks before an admin suspend or terminate (ui-spec §6.2). It names

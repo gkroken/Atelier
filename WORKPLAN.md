@@ -217,9 +217,9 @@ Dependency-ordered. Each item lists what "done" means.
 - [~] **#7 Admin dashboard and image management**, including pull-on-publish.
   (2026-11-28: admin.groups (D3), decided by the launcher at every request; the
   session overview with suspend and terminate. The image catalogue (D4) in
-  atelier.yaml, pulled on publish at startup, sessions start only from ready images.
-  Left: the image choice in New Session, /admin/images with Retry pull (D5);
-  /admin/access; session details with the timeline and the terminate message; live
+  atelier.yaml, pulled on publish at startup, sessions start only from ready images;
+  the image choice in New Session; /admin/images with Retry pull (D5). Left: image
+  details and the config source line; /admin/access; session details with the timeline and the terminate message; live
   CPU and memory figures.)
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 

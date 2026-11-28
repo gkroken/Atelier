@@ -232,6 +232,8 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 		}
 		s, err := f.o.Launcher.StartWith(r.Context(), acct, def, launcher.StartOptions{
 			Profile: r.FormValue("profile"), Name: r.FormValue("name"), Folder: r.FormValue("folder"),
+			// One image field per IDE, so an image chosen for another IDE never comes along.
+			Image: r.FormValue("image-" + def.Name),
 		})
 		if err != nil {
 			f.actionFailed(w, r, "start", acct.Name, err)

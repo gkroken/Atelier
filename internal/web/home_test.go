@@ -144,7 +144,7 @@ func TestEmptyDashboardAndNewSession(t *testing.T) {
 		t.Errorf("empty dashboard: %s", page)
 	}
 	w := b.do("GET", mainOrigin+"/new", nil, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="ide" value="fake" checked`) || !strings.Contains(w.Body.String(), `action="/start"`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="ide" id="ide-0" value="fake" checked`) || !strings.Contains(w.Body.String(), `action="/start"`) {
 		t.Errorf("new session page: %d %s", w.Code, w.Body)
 	}
 	if w := b.do("GET", mainOrigin+"/new", nil, nil); w.Header().Get("Content-Security-Policy") == "" {

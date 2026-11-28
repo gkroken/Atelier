@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/gkroken/Atelier/internal/ide"
 	"github.com/gkroken/Atelier/internal/launcher"
 )
 
@@ -32,6 +34,10 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 		http.Redirect(w, r, "/admin/sessions", http.StatusSeeOther)
 	case r.URL.Path == "/admin/sessions" && get:
 		f.adminSessions(w, r, user)
+	case r.URL.Path == "/admin/images" && get:
+		f.adminImages(w, r, user)
+	case r.URL.Path == "/admin/images/retry" && r.Method == http.MethodPost:
+		f.imageDone(w, r, user, f.o.Launcher.RetryImage(r.Context(), user, r.FormValue("name")))
 	case (r.URL.Path == "/admin/suspend" || r.URL.Path == "/admin/terminate") && get:
 		f.adminConfirm(w, r, user, strings.TrimPrefix(r.URL.Path, "/admin/"))
 	case r.URL.Path == "/admin/suspend" && r.Method == http.MethodPost:
@@ -101,7 +107,7 @@ func (f *Front) adminSessions(w http.ResponseWriter, r *http.Request, user strin
 		summary += fmt.Sprintf(" · %s memory reserved by running sessions", gb(reserved))
 	}
 	f.render(w, http.StatusOK, adminSessionsPage, map[string]any{
-		"User": user, "Admin": true, "Rows": rows, "Summary": summary,
+		"User": user, "Admin": true, "Tab": "sessions", "Rows": rows, "Summary": summary,
 	})
 }
 
@@ -141,6 +147,132 @@ func (f *Front) adminDone(w http.ResponseWriter, r *http.Request, user, action s
 		f.fail(w, http.StatusConflict, "The IDE could not save its state, so the session was left running and nothing was lost.")
 	default:
 		f.o.Logger.Error("admin "+action, "admin", user, "session", r.FormValue("id"), "err", err)
+		f.fail(w, http.StatusInternalServerError, "That didn't work. Try again, or check Atelier's log.")
+	}
+}
+
+// imageRow is one image in the catalogue page (ui-spec §6.3).
+type imageRow struct {
+	Name, Title, Description, Reference string
+	IDEs                                []ide.Definition
+	State, Class, Detail, Error         string
+	Pulled, InUse                       string
+	Retry                               bool
+}
+
+// retiredRow is an image no longer in the catalogue that sessions still use.
+type retiredRow struct{ Reference, InUse string }
+
+// adminImages shows whether each configured image is ready for users (ui-spec §6.3).
+// Read-only but for Retry pull on a failed or missing image (D5).
+func (f *Front) adminImages(w http.ResponseWriter, r *http.Request, user string) {
+	images, builtIn, err := f.o.Launcher.AdminImages(r.Context(), user)
+	if err != nil {
+		f.imageDone(w, r, user, err)
+		return
+	}
+	sessions, err := f.o.Launcher.AdminList(r.Context(), user)
+	if err != nil {
+		f.imageDone(w, r, user, err)
+		return
+	}
+	inUse, retired := imageUse(images, sessions)
+	now := f.now()
+	var rows []imageRow
+	pulling := false
+	for _, im := range images {
+		row := imageRow{Name: im.Name, Title: im.Title, Description: im.Description, Reference: im.Reference,
+			InUse: inUse(im.Reference), Retry: im.Retryable(), Pulled: "—"}
+		for _, n := range im.IDEs {
+			row.IDEs = append(row.IDEs, f.definition(n))
+		}
+		switch im.State {
+		case launcher.ImageReady:
+			row.State, row.Class = "✓ Ready", "running"
+		case launcher.ImagePulling:
+			pulling = true
+			row.Class = "busy"
+			row.State = "⟳ Waiting to pull"
+			if !im.Since.IsZero() {
+				row.State = "⟳ Pulling (started " + span(now.Sub(im.Since)) + " ago)"
+			}
+			row.Detail = "Users will see this image when it's ready."
+		case launcher.ImageFailed:
+			row.State, row.Class, row.Error = "⚠ Pull failed", "problem", im.Error
+			row.Detail = "Check the reference in atelier.yaml, or retry if the registry was unavailable."
+		case launcher.ImageMissing:
+			row.State, row.Class = "⚠ Missing from host", "problem"
+			row.Detail = "This image was ready but is no longer on the server. Suspended sessions using it can't resume. Retry the pull to restore it."
+		}
+		switch {
+		case !im.Pulled.IsZero():
+			row.Pulled = f.when(im.Pulled)
+		case im.State == launcher.ImageReady:
+			row.Pulled = "Already on the server"
+		}
+		if d := strings.TrimPrefix(im.Digest, "sha256:"); d != "" && im.State == launcher.ImageReady {
+			row.Pulled += " · " + d[:min(12, len(d))]
+		}
+		rows = append(rows, row)
+	}
+	f.render(w, http.StatusOK, adminImagesPage, map[string]any{
+		"User": user, "Admin": true, "Tab": "images", "Rows": rows, "Retired": retired,
+		"BuiltIn": builtIn, "Refresh": pulling,
+	})
+}
+
+// imageUse says how many sessions use each image reference ("2 running · 1
+// suspended", or "—"), and lists the references sessions use that the catalogue no
+// longer has: retired, still in use (ui-spec §6.3).
+func imageUse(images []launcher.Image, sessions []launcher.Session) (func(ref string) string, []retiredRow) {
+	type count struct{ running, suspended int }
+	use := map[string]*count{}
+	for _, s := range sessions {
+		c := use[s.Image]
+		if c == nil {
+			c = &count{}
+			use[s.Image] = c
+		}
+		if s.State == launcher.StateSuspended {
+			c.suspended++
+		} else {
+			c.running++
+		}
+	}
+	inUse := func(ref string) string {
+		c := use[ref]
+		if c == nil {
+			return "—"
+		}
+		return fmt.Sprintf("%d running · %d suspended", c.running, c.suspended)
+	}
+	configured := map[string]bool{}
+	for _, im := range images {
+		configured[im.Reference] = true
+	}
+	var retired []retiredRow
+	for ref := range use {
+		if ref != "" && !configured[ref] {
+			retired = append(retired, retiredRow{Reference: ref, InUse: inUse(ref)})
+		}
+	}
+	sort.Slice(retired, func(i, j int) bool { return retired[i].Reference < retired[j].Reference })
+	return inUse, retired
+}
+
+// imageDone finishes a retry: back to the images, or why not.
+func (f *Front) imageDone(w http.ResponseWriter, r *http.Request, user string, err error) {
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/admin/images", http.StatusSeeOther)
+	case errors.Is(err, launcher.ErrForbidden):
+		f.fail(w, http.StatusForbidden, "This page is for Atelier's administrators.")
+	case errors.Is(err, launcher.ErrNotFound):
+		f.fail(w, http.StatusNotFound, "There is no such image in the configuration.")
+	case errors.Is(err, launcher.ErrNotRetryable):
+		f.fail(w, http.StatusConflict, "That image's pull didn't fail and it isn't missing, so there is nothing to retry.")
+	default:
+		f.o.Logger.Error("admin images", "admin", user, "image", r.FormValue("name"), "err", err)
 		f.fail(w, http.StatusInternalServerError, "That didn't work. Try again, or check Atelier's log.")
 	}
 }

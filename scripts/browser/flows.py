@@ -53,7 +53,15 @@ with sync_playwright() as p:
     # Start from the New Session page: the browser must end up in the IDE.
     pg.click("a:has-text('New session')")
     check("the smallest size is chosen", pg.is_checked("input[name=profile][value=small]"))
+    # The image fields follow the IDE (CSS :has, no JavaScript): only the chosen IDE's
+    # images show; an IDE without a ready image says so and Start can't be clicked.
+    pg.check("input[name=ide][value=jupyterlab]")
+    check("an IDE without a ready image says so", pg.is_visible("text=No image for JupyterLab is available right now"))
+    check("Start can't be clicked for it", pg.eval_on_selector("button.primary", "b => getComputedStyle(b).pointerEvents") == "none")
+    pg.check("input[name=ide][value=code-server]")
+    check("VS Code shows its image only", pg.is_visible("text=VS Code") and not pg.is_visible("text=No image for JupyterLab") and not pg.is_visible("text=rocker/rstudio"))
     pg.check("input[name=ide][value=rstudio]")
+    check("RStudio shows its image", pg.is_visible("text=R 4.5") and pg.eval_on_selector("button.primary", "b => getComputedStyle(b).pointerEvents") != "none")
     pg.check("input[name=profile][value=medium]")
     pg.fill("input[name=name]", "Thesis")
     pg.fill("input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
@@ -75,6 +83,18 @@ with sync_playwright() as p:
     pg.click("a:has-text('Administration')")
     check("the admin overview lists the session", pg.locator(f"#a-{sid}").count() == 1 and "1 running" in pg.content(), pg.url)
     check("no CSP violation on the admin pages", not csp_errors(), str(csp_errors()))
+    pg.click("nav.tabs a:has-text('Images')")
+    for _ in range(60):
+        if "Pull failed" in pg.content():
+            break
+        pg.wait_for_timeout(500)
+        pg.reload()
+    check("the images page shows ready and failed images", pg.locator("#img-rstudio:has-text('Ready')").count() == 1
+          and pg.locator("#img-broken:has-text('Pull failed')").count() == 1 and "1 running" in pg.inner_text("#img-rstudio"), pg.content()[-3000:])
+    pg.click("#img-broken button:has-text('Retry pull')")
+    pg.wait_for_url(main + "/admin/images")
+    check("Retry pull goes back to the images page", pg.locator("#img-broken").count() == 1 and pg.locator("#img-broken button").count() <= 1)
+    check("no CSP violation on the images page", not csp_errors(), str(csp_errors()))
     pg.goto(main + "/")
     check("the row shows its folder", os.environ["ATELIER_CHECK_FOLDER"] in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
     with ctx.expect_page() as opened:

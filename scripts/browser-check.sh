@@ -71,6 +71,12 @@ limits:
   profiles:
     - {name: small, title: Small, cpus: 1, memory: 2GiB, everyone: true}
     - {name: medium, title: Medium, cpus: 2, memory: 4GiB, everyone: true}
+# Two images on the host, and one whose tag doesn't exist: its pull fails, so JupyterLab
+# has no ready image and /admin/images offers Retry pull.
+images:
+  - {name: rstudio, title: R 4.5, description: rocker/rstudio, reference: "rocker/rstudio:4.5", ides: [rstudio]}
+  - {name: vscode, title: VS Code, reference: "codercom/code-server:4.145.2", ides: [code-server]}
+  - {name: broken, title: Broken, reference: "rocker/rstudio:atelier-no-such-tag", ides: [jupyterlab]}
 YAML
 "$work/atelier" -config "$work/atelier.yaml" >"$work/atelier.log" 2>&1 &
 pid=$!

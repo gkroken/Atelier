@@ -146,10 +146,36 @@ func (f *Front) newSession(w http.ResponseWriter, r *http.Request, user string) 
 		profiles = append(profiles, profileView{Name: p.Name, Title: p.Title, Spec: sizeText(p)})
 	}
 	none := lv.Grant.Limited && len(profiles) == 0
+	choices, anyImage := f.ideImages()
 	f.render(w, http.StatusOK, newPage, map[string]any{
-		"User": user, "IDEs": f.ideChoices(), "Limits": lv, "Profiles": profiles, "MaxName": launcher.MaxNameLen,
-		"NoneGranted": none, "Off": lv.AtCap || lv.LoadErr || none,
+		"User": user, "IDEs": choices, "Catalogue": f.o.Launcher.HasCatalogue(), "Limits": lv, "Profiles": profiles, "MaxName": launcher.MaxNameLen,
+		"NoneGranted": none, "Off": lv.AtCap || lv.LoadErr || none || !anyImage,
 	})
+}
+
+// ideChoice is an IDE in the New Session dialog with the ready images that provide it
+// (D4), in configuration order.
+type ideChoice struct {
+	ide.Definition
+	Images []imageChoice
+}
+
+type imageChoice struct{ Name, Title, Description string }
+
+// ideImages is the IDEs a user may start with their ready images, and whether any
+// IDE can be started at all. Without a catalogue every IDE can, with its own image.
+func (f *Front) ideImages() ([]ideChoice, bool) {
+	var out []ideChoice
+	anyImage := !f.o.Launcher.HasCatalogue()
+	for _, d := range f.ideChoices() {
+		c := ideChoice{Definition: d}
+		for _, im := range f.o.Launcher.ImagesFor(d.Name) {
+			c.Images = append(c.Images, imageChoice{Name: im.Name, Title: im.Title, Description: im.Description})
+		}
+		anyImage = anyImage || len(c.Images) > 0
+		out = append(out, c)
+	}
+	return out, anyImage
 }
 
 // home renders the dashboard: running (and busy) sessions, then suspended, each
