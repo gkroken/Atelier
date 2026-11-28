@@ -307,6 +307,14 @@ func (s *Store) Create(acct account.Account, method string) (string, *Login) {
 	if s.persist != nil {
 		sv := Saved{Main: h, Account: acct.Name, UID: acct.UID, Method: method, Created: now, Seen: now}
 		s.do("save sign-in", func(ctx context.Context) error { return s.persist.Save(ctx, sv) })
+		// Ended while it was being saved (the cap, by a concurrent sign-in): its delete
+		// may have run before the row existed, so delete it again now that it does
+		// (atelier-e3c5028-F2).
+		s.mu.Lock()
+		if s.main[h] != l {
+			s.deletes[h] = true
+		}
+		s.mu.Unlock()
 		s.flushDeletes()
 	}
 	return tok, l

@@ -98,6 +98,22 @@ func run() error {
 	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network, cfg.Docker.Bridge)
 	// The audit log: written in the background, never holding up a request.
 	events := audit.NewAsync(db.NewEvents(pool), 10000, log)
+	// The writer runs before anything records (startup's Reconcile does) and has its
+	// own context, ended only after everything that records has stopped
+	// (atelier-0e58af7-F1). Every return from here on, a failed startup included,
+	// writes what was recorded first, bounded (atelier-6bc6f16-F1); on a normal
+	// shutdown, shutdown.run has already done it and this returns at once.
+	auditCtx, auditStop := context.WithCancel(context.Background())
+	auditDone := make(chan struct{})
+	go func() { events.Run(auditCtx); close(auditDone) }()
+	defer func() {
+		auditStop()
+		select {
+		case <-auditDone:
+		case <-time.After(10 * time.Second):
+			log.Warn("audit events still queued were not written")
+		}
+	}()
 
 	// Sign-ins survive restarts (the user's Q4); each is checked against the OS again.
 	lctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -141,12 +157,6 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go logins.Run(ctx, time.Minute)
-	// The audit writer has its own context, ended only after everything that records
-	// events has stopped (atelier-0e58af7-F1).
-	auditCtx, auditStop := context.WithCancel(context.Background())
-	defer auditStop()
-	auditDone := make(chan struct{})
-	go func() { events.Run(auditCtx); close(auditDone) }()
 	go pruneHistory(ctx, pool, time.Duration(cfg.Database.RetentionDays)*24*time.Hour, log)
 	errc := make(chan error, 1)
 	go func() {

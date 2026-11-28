@@ -115,9 +115,15 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			}
 			continue
 		}
+		// Its own container, as far as the row can say: the stored ID, or for a crash
+		// between Create and Started (no ID stored yet) the session's label and owner.
+		own := ok && (r.ContainerID == c.ID ||
+			(r.State == StateStarting && r.ContainerID == "" && c.Labels[OwnerLabel] == r.Owner))
 		if !l.remove(ctx, sid, c.ID) {
-			if ok && r.ContainerID == c.ID {
-				settled[sid] = true // its own container is still there: leave the row live
+			if own {
+				// Still there: leave the row live, so the next startup tries again
+				// (atelier-ff3a68a-F2).
+				settled[sid] = true
 			}
 			continue
 		}

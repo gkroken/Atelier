@@ -9,6 +9,7 @@ package audit
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -154,7 +155,11 @@ func bounded(e Event) Event {
 	return e
 }
 
+// clip makes s storable and short: invalid UTF-8 and NUL (which PostgreSQL text and
+// jsonb refuse, failing the whole batch with it: atelier-0e58af7-F2) become U+FFFD,
+// then it is cut to maxField bytes on a character boundary.
 func clip(s string) string {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 	if len(s) <= maxField {
 		return s
 	}
