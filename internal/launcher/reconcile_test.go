@@ -419,3 +419,73 @@ func TestReconcileFailsWhenTheStoreIsDown(t *testing.T) {
 		t.Errorf("Reconcile = %v", err)
 	}
 }
+
+// fastRetries shortens Reconcile's Inspect retries for the test.
+func fastRetries(t *testing.T) {
+	old := inspectTries
+	inspectTries = []time.Duration{0, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { inspectTries = old })
+}
+
+// Not knowing isn't "not resumable": when Docker can't say how a session's container
+// is, startup fails and leaves the container and the row alone, to be retried
+// (atelier-ff3a68a-F1).
+func TestReconcileKeepsASessionItCantInspect(t *testing.T) {
+	fastRetries(t)
+	be, st := newFakeBackend(), NewMemStore()
+	def, _ := ideServer(t, 200)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	be.inspectFails = -1
+	l := restarted(be, st, def)
+	err := l.Reconcile(context.Background())
+	if err == nil || !strings.Contains(err.Error(), s.ID) {
+		t.Errorf("Reconcile = %v, want an error naming the session", err)
+	}
+	if be.live() != 1 || be.wasRemoved(s.ContainerID) {
+		t.Errorf("container removed (%d left)", be.live())
+	}
+	if r, ok := liveRecord(t, st, s.ID); !ok || r.State != StateRunning {
+		t.Errorf("row %+v, %v; want running", r, ok)
+	}
+	// Once Docker answers, the next start adopts it.
+	be.inspectFails = 0
+	l = restarted(be, st, def)
+	if err := l.Reconcile(context.Background()); err != nil || len(l.List("alice")) != 1 {
+		t.Errorf("after Docker recovers: %v, listed %d", err, len(l.List("alice")))
+	}
+}
+
+// A blip is retried within the same start.
+func TestReconcileRetriesInspect(t *testing.T) {
+	fastRetries(t)
+	be, st := newFakeBackend(), NewMemStore()
+	def, _ := ideServer(t, 200)
+	newLauncherWith(be, st).Start(context.Background(), alice, def)
+	be.inspectFails = len(inspectTries) - 1
+	l := restarted(be, st, def)
+	if err := l.Reconcile(context.Background()); err != nil || len(l.List("alice")) != 1 {
+		t.Errorf("Reconcile = %v, listed %d; want adopted after retries", err, len(l.List("alice")))
+	}
+}
+
+// A session is routed as it was started, even if an upgrade changed the IDE's port
+// or prefix handling since (atelier-ff3a68a-N1).
+func TestAdoptedRouteIsAsStarted(t *testing.T) {
+	be, st := newFakeBackend(), NewMemStore()
+	def, srv := ideServer(t, 200)
+	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
+	changed := def
+	changed.Port = def.Port + 1
+	changed.StripPrefix = !def.StripPrefix
+	l := restarted(be, st, changed)
+	if err := l.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := l.List("alice")
+	if len(got) != 1 || got[0].Route.Target.String() != srv.URL || got[0].Route.StripPrefix != def.StripPrefix {
+		t.Errorf("adopted route %+v; want %s, strip %v as started", got, srv.URL, def.StripPrefix)
+	}
+	if got[0].ID != s.ID {
+		t.Errorf("adopted %s", got[0].ID)
+	}
+}

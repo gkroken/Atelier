@@ -33,6 +33,9 @@ type fakeBackend struct {
 	exitCode     int // when non-zero, containers report as exited
 	// inspect, when set, is what Inspect reports for every container.
 	inspect *backend.State
+	// inspectFails makes that many Inspect calls fail (negative: all of them) with an
+	// error other than not-found, as from a busy daemon.
+	inspectFails int
 	// newestFirst makes List return the most recently created container first
 	// (otherwise oldest first).
 	newestFirst bool
@@ -134,6 +137,10 @@ func (f *fakeBackend) Inspect(_ context.Context, id string) (backend.State, erro
 	defer f.mu.Unlock()
 	if _, ok := f.specs[id]; !ok {
 		return backend.State{}, backend.ErrNotFound
+	}
+	if f.inspectFails != 0 {
+		f.inspectFails--
+		return backend.State{}, errors.New("docker: 500: daemon busy")
 	}
 	if f.inspect != nil {
 		return *f.inspect, nil

@@ -139,6 +139,12 @@ Implemented in `launcher.Reconcile` (on the `launcher.Store` interface, which
 | container with no live row, a row naming another container, or a `starting` row | removed | `failed` for a `starting` row |
 | live row with no container | — | `failed` (`quit` if it was `stopping`) |
 
+If Docker can't say how a session's own container is (an error other than "no such
+container", after a few retries), startup fails and leaves it and its row alone, to be
+retried: not knowing never costs a user their session. Containers carry the IDE port
+and prefix handling they were started with, so a changed definition doesn't misroute
+a session adopted after an upgrade.
+
 A row is written (`starting`) before its container is created, and ended only after
 the container is gone, so every crash point leaves something this table settles. A
 container that can't be removed is logged and its row left live; the next start

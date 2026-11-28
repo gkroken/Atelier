@@ -7,16 +7,30 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/proxy"
 )
 
-// Labels on a session container: the session ID and the owner's account name.
+// Labels on a session container: the session ID, the owner's account name, and how
+// its IDE was reached when it started (port, and whether the proxy strips the session
+// prefix), so an upgrade that changes the definition doesn't misroute sessions already
+// running (atelier-ff3a68a-N1).
 const (
-	SessionLabel = "atelier.session"
-	OwnerLabel   = "atelier.owner"
+	SessionLabel     = "atelier.session"
+	OwnerLabel       = "atelier.owner"
+	PortLabel        = "atelier.port"
+	StripPrefixLabel = "atelier.strip-prefix"
 )
+
+// errNotResumable: the container can't carry the session on (gone, not running, no
+// address, unknown IDE). Anything else from adopt is a failure to find out, which
+// must not cost the user their session (atelier-ff3a68a-F1).
+var errNotResumable = errors.New("not resumable")
+
+// inspectTries bounds Inspect retries at startup, when the daemon is often busy.
+var inspectTries = []time.Duration{0, 500 * time.Millisecond, 2 * time.Second}
 
 // Reconcile settles the stored sessions against the containers the backend has, at
 // startup and before anything is served (spine #3):
@@ -61,7 +75,12 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		mine := ok && r.ContainerID == c.ID && c.Labels[OwnerLabel] == r.Owner && !settled[sid]
 		switch {
 		case mine && r.State == StateRunning:
-			s, err := l.adopt(ctx, r)
+			s, err := l.adopt(ctx, r, c.Labels)
+			if err != nil && !errors.Is(err, errNotResumable) {
+				// Couldn't tell: leave everything as it is and fail startup, so it's
+				// retried, rather than remove a session that may be fine.
+				return fmt.Errorf("reconcile: session %s: %w", sid, err)
+			}
 			if err == nil {
 				l.mu.Lock()
 				l.sessions[s.ID] = s
@@ -124,26 +143,57 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 	return nil
 }
 
-// adopt rebuilds a running session from its row and its container.
-func (l *Launcher) adopt(ctx context.Context, r Record) (*Session, error) {
+// adopt rebuilds a running session from its row and its container. Its error wraps
+// errNotResumable when the container can't carry the session on; any other error
+// means Atelier couldn't find out.
+func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string) (*Session, error) {
 	def, err := l.lookup(r.IDE)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errNotResumable, err)
 	}
-	st, err := l.be.Inspect(ctx, r.ContainerID)
+	st, err := l.inspect(ctx, r.ContainerID)
+	if errors.Is(err, backend.ErrNotFound) {
+		return nil, fmt.Errorf("%w: %v", errNotResumable, err)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if !st.Running || st.IP == "" {
-		return nil, fmt.Errorf("container %s isn't running", r.ContainerID)
+		return nil, fmt.Errorf("%w: container %s isn't running", errNotResumable, r.ContainerID)
 	}
-	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(st.IP, strconv.Itoa(def.Port))}
+	// As it was started; containers from before these labels use the definition.
+	port, strip := def.Port, def.StripPrefix
+	if p, err := strconv.Atoi(labels[PortLabel]); err == nil && p > 0 && p < 65536 {
+		port = p
+	}
+	if v, err := strconv.ParseBool(labels[StripPrefixLabel]); err == nil {
+		strip = v
+	}
+	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(st.IP, strconv.Itoa(port))}
 	return &Session{
 		ID: r.ID, Owner: r.Owner, IDE: r.IDE, ContainerID: r.ContainerID,
-		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
+		Route:   proxy.Route{Target: target, StripPrefix: strip},
 		Started: r.Created,
 		cleanup: def.Cleanup,
 	}, nil
+}
+
+// inspect is Inspect with a few retries for errors other than not-found.
+func (l *Launcher) inspect(ctx context.Context, id string) (backend.State, error) {
+	var err error
+	for _, wait := range inspectTries {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return backend.State{}, ctx.Err()
+		}
+		var st backend.State
+		st, err = l.be.Inspect(ctx, id)
+		if err == nil || errors.Is(err, backend.ErrNotFound) {
+			return st, err
+		}
+	}
+	return backend.State{}, err
 }
 
 // remove removes a container found at startup, and reports whether it's gone.

@@ -139,9 +139,11 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 			{Path: "/etc/group", Mode: 0o644, Content: fmt.Appendf(nil, "%s:x:%d:%s\n", group, acct.GID, acct.Name)},
 		},
 		Labels: map[string]string{
-			SessionLabel:  id,
-			OwnerLabel:    acct.Name,
-			"atelier.ide": def.Name,
+			SessionLabel:     id,
+			OwnerLabel:       acct.Name,
+			"atelier.ide":    def.Name,
+			PortLabel:        strconv.Itoa(def.Port),
+			StripPrefixLabel: strconv.FormatBool(def.StripPrefix),
 		},
 	}
 	// The row first: a crash after Create then leaves a row naming the session, and
