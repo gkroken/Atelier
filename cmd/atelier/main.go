@@ -123,7 +123,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	policy, err := limits.New(cfg.Limits, account.Host.Resolve, log)
+	policy, err := limits.New(cfg.Limits, cfg.Admin, account.Host.Resolve, log)
 	if err != nil {
 		log.Error("limits", "err", err)
 		os.Exit(1)

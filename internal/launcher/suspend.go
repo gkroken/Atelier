@@ -66,12 +66,12 @@ func (l *Launcher) release(s *Session, state string) {
 // suspend the user asked for never throws away what is in memory
 // (atelier-0740cf8-N1).
 func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
-	return l.suspend(ctx, user, id, SuspendedByUser)
+	return l.suspend(ctx, user, id, SuspendedByUser, "")
 }
 
-// suspend is Suspend, recording who asked (SuspendedBy*). The idle timer and the admin
-// pages will call it with their own.
-func (l *Launcher) suspend(ctx context.Context, user, id, by string) error {
+// suspend is Suspend of user's session, recording why (SuspendedBy*) and, for an
+// admin's, who (actor). The idle timer will call it too.
+func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string) error {
 	s, err := l.claim(user, id, StateRunning, DoingSuspend, 0)
 	if err != nil {
 		return err
@@ -101,8 +101,8 @@ func (l *Launcher) suspend(ctx context.Context, user, id, by string) error {
 	s.SuspendedBy = by
 	l.mu.Unlock()
 	l.release(s, StateSuspended)
-	l.log.Info("session suspended", "session", id, "owner", user)
-	l.record(audit.SessionSuspend, user, id)
+	l.log.Info("session suspended", "session", id, "owner", user, "by", by, "actor", actor)
+	l.recordAs(audit.SessionSuspend, user, actor, id, "by", by)
 	return nil
 }
 

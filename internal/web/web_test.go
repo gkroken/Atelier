@@ -131,9 +131,17 @@ type env struct {
 
 // policy grants each user what grants says; no entry, no limits.
 type policy struct {
-	mu     sync.Mutex
-	grants map[string]launcher.Grant
-	err    error
+	mu       sync.Mutex
+	grants   map[string]launcher.Grant
+	err      error
+	admins   map[string]bool
+	adminErr error
+}
+
+func (p *policy) Admin(_ context.Context, user string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.admins[user], p.adminErr
 }
 
 func (p *policy) Grant(_ context.Context, user string) (launcher.Grant, error) {

@@ -43,6 +43,28 @@ type Config struct {
 	Database Database `json:"database,omitempty"`
 	// Limits are session sizes, who may use them, and the session cap (ADR-0013).
 	Limits Limits `json:"limits,omitempty"`
+	// Admin says who may use the admin pages (D3).
+	Admin Admin `json:"admin,omitempty"`
+}
+
+// Admin says who is an administrator: members of any of Groups, resolved from the OS
+// at every request, so removing someone from the group takes effect at once. With no
+// groups, nobody is (the admin pages answer 403 to everyone).
+type Admin struct {
+	Groups []string `json:"groups,omitempty"`
+}
+
+func (a *Admin) validate(bad func(key, format string, args ...any)) {
+	seen := map[string]bool{}
+	for i, g := range a.Groups {
+		key := fmt.Sprintf("admin.groups[%d]", i)
+		if !groupName(g) {
+			bad(key, "want a group name on one line, got %q", g)
+		} else if seen[g] {
+			bad(key, "%q is listed twice", g)
+		}
+		seen[g] = true
+	}
 }
 
 // Server is where Atelier listens and the two hostnames it serves (ADR-0016).
@@ -534,5 +556,6 @@ func (c *Config) validate() error {
 		bad("database.retentionDays", "want 1-%d days, got %d", maxRetentionDays, d)
 	}
 	c.Limits.validate(bad)
+	c.Admin.validate(bad)
 	return errors.Join(errs...)
 }

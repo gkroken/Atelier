@@ -43,6 +43,7 @@ type Store interface {
 // Why a session ended (sessions.end_reason).
 const (
 	EndQuit   = "quit"   // its owner quit it
+	EndAdmin  = "admin"  // an administrator terminated it
 	EndFailed = "failed" // it didn't start, or its container was gone after a restart
 	EndOrphan = "orphan" // its container was found in a state Atelier can't resume
 )

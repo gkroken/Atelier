@@ -214,7 +214,11 @@ Dependency-ordered. Each item lists what "done" means.
   granted sizes, and both pages show "N of M running" and the notice at the cap. Owed
   on a real SSSD host: with sssd stopped, a group-granted profile must fail with "try
   again", not "isn't available" (atelier-fc0aa0b-N1). The admin view of limits is #7.)
-- [ ] **#7 Admin dashboard and image management**, including pull-on-publish.
+- [~] **#7 Admin dashboard and image management**, including pull-on-publish.
+  (2026-11-28: admin.groups (D3), decided by the launcher at every request; the
+  session overview with suspend and terminate. Left: the image catalogue with
+  pull-on-publish and Retry pull (D4, D5); /admin/access; session details with the
+  timeline and the terminate message; live CPU and memory figures.)
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 
 ## 6. Non-goals for v1

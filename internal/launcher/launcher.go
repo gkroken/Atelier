@@ -45,8 +45,11 @@ type Session struct {
 	State string
 	// Since is when it entered State (for a session adopted at startup, as stored).
 	Since time.Time
-	// Profile is the name of the profile it was started with; empty without limits.
+	// Profile is the name of the profile it was started with, and CPUs and Memory
+	// (bytes) the limits it got; empty and zero without limits.
 	Profile string
+	CPUs    int
+	Memory  int64
 	// Name is what the user called it (CleanName); empty: none, show the IDE's title.
 	Name string
 	// Folder is where it opens, relative to the owner's home; empty: the home.
@@ -298,7 +301,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: now,
 		Since:   now,
-		Profile: prof.Name,
+		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
 		Name:    name,
 		Folder:  folder,
 		State:   StateRunning,
@@ -403,6 +406,12 @@ var ErrNoFolder = errors.New("the session's folder doesn't exist or can't be ope
 // Quit stops and removes a session's container. Files in the home folder stay. Only the
 // owner may quit their session (admins come with spine #7).
 func (l *Launcher) Quit(ctx context.Context, user, id string) error {
+	return l.quit(ctx, user, id, EndQuit, "")
+}
+
+// quit is Quit of user's session, recorded with reason (End*) and, for an admin's
+// Terminate, who did it (actor).
+func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) error {
 	l.mu.Lock()
 	s, ok := l.sessions[id]
 	if !ok || s.Owner != user {
@@ -468,7 +477,12 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 		l.mu.Unlock()
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}
-	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, EndQuit) })
+	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, reason) })
+	if actor != "" {
+		l.log.Info("session terminated", "session", id, "owner", user, "actor", actor)
+		l.recordAs(audit.SessionTerminate, user, actor, id)
+		return nil
+	}
 	l.log.Info("session quit", "session", id, "owner", user)
 	l.record(audit.SessionQuit, user, id)
 	return nil
@@ -476,6 +490,12 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 
 // record writes an audit event about a session: details are key, value pairs.
 func (l *Launcher) record(kind, owner, id string, kv ...string) {
+	l.recordAs(kind, owner, "", id, kv...)
+}
+
+// recordAs records an event about owner's session done by actor ("" when the owner
+// or Atelier did it).
+func (l *Launcher) recordAs(kind, owner, actor, id string, kv ...string) {
 	var d map[string]string
 	if len(kv) > 0 {
 		d = make(map[string]string, len(kv)/2)
@@ -483,7 +503,7 @@ func (l *Launcher) record(kind, owner, id string, kv ...string) {
 			d[kv[i]] = kv[i+1]
 		}
 	}
-	l.opts.Audit.Record(audit.Event{Kind: kind, Account: owner, Session: id, Detail: d})
+	l.opts.Audit.Record(audit.Event{Kind: kind, Account: owner, Actor: actor, Session: id, Detail: d})
 }
 
 // storeOp runs one Store write with its own bound, logging a failure: for writes a

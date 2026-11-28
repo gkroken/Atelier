@@ -218,6 +218,8 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 	switch {
 	case r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		f.home(w, r, acct.Name)
+	case r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/"):
+		f.admin(w, r, acct.Name)
 	case r.URL.Path == "/new" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		f.newSession(w, r, acct.Name)
 	case (r.URL.Path == "/suspend" || r.URL.Path == "/quit" || r.URL.Path == "/rename") && r.Method == http.MethodGet:

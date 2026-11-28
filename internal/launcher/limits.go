@@ -32,6 +32,9 @@ type Grant struct {
 // Policy decides a user's Grant: internal/limits, from atelier.yaml. It resolves the
 // account's groups from the OS each time, so a change in AD applies at the next start.
 type Policy interface {
+	// Admin says whether user is an administrator now (D3). An error means it can't
+	// be told, and is never taken as a yes.
+	Admin(ctx context.Context, user string) (bool, error)
 	Grant(ctx context.Context, user string) (Grant, error)
 }
 

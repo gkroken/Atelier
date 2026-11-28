@@ -115,6 +115,14 @@
           }
         }
       }
+    },
+    "admin": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who may use the admin pages (D3). Without it, nobody can.",
+      "properties": {
+        "groups": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256, "description": "An OS group name (an AD group through SSSD), as getent group shows it."}, "description": "Members of these OS groups are administrators, checked at every request."}
+      }
     }
   }
 }

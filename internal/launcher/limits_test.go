@@ -12,9 +12,17 @@ import (
 
 // fakePolicy grants each user what grants says.
 type fakePolicy struct {
-	mu     sync.Mutex
-	grants map[string]Grant
-	err    error
+	mu       sync.Mutex
+	grants   map[string]Grant
+	err      error
+	admins   map[string]bool
+	adminErr error
+}
+
+func (p *fakePolicy) Admin(_ context.Context, user string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.admins[user], p.adminErr
 }
 
 func (p *fakePolicy) Grant(_ context.Context, user string) (Grant, error) {

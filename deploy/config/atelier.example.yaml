@@ -80,3 +80,9 @@ limits:
       cpus: 8
       memory: 64GiB
       groups: [research-hpc]
+
+admin:
+  # Members of these OS groups (AD groups through SSSD) may use the admin pages. They
+  # can see every session and suspend or terminate one; never open a user's session.
+  # Without this, nobody can.
+  groups: [atelier-admins]

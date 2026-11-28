@@ -72,6 +72,10 @@ with sync_playwright() as p:
     pg.goto(main + "/")
     check("the dashboard counts it against the cap", "1 of 2 running" in pg.content())
     check("the row shows its name", "Thesis" in pg.inner_text(f"#s-{sid} .name"), pg.inner_text(f"#s-{sid}"))
+    pg.click("a:has-text('Administration')")
+    check("the admin overview lists the session", pg.locator(f"#a-{sid}").count() == 1 and "1 running" in pg.content(), pg.url)
+    check("no CSP violation on the admin pages", not csp_errors(), str(csp_errors()))
+    pg.goto(main + "/")
     check("the row shows its folder", os.environ["ATELIER_CHECK_FOLDER"] in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
     with ctx.expect_page() as opened:
         pg.click(f"#s-{sid} a:has-text('Open')")

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os/user"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,7 +26,12 @@ var accounts = map[string]account.Account{
 
 func policy(t *testing.T, cfg config.Limits) *Policy {
 	t.Helper()
-	p, err := New(cfg, func(name string) (account.Account, error) {
+	return policyWith(t, cfg, config.Admin{})
+}
+
+func policyWith(t *testing.T, cfg config.Limits, admin config.Admin) *Policy {
+	t.Helper()
+	p, err := New(cfg, admin, func(name string) (account.Account, error) {
 		if a, ok := accounts[name]; ok {
 			return a, nil
 		}
@@ -147,5 +153,41 @@ func TestNoMoreWhenAllGranted(t *testing.T) {
 	c := config.Limits{Sessions: 4, Profiles: []config.Profile{{Name: "s", Title: "S", CPUs: 1, Memory: "1GiB", Everyone: true}}}
 	if g, _ := policy(t, c).Grant(context.Background(), "bob"); g.More {
 		t.Error("More with everything granted")
+	}
+}
+
+// Admins are the members of an admin group, primary group included; nobody else, and
+// nobody at all without admin groups. An unknown group makes nobody an admin; a lookup
+// that fails, or an account that can't be resolved, is an error, never a yes, even
+// when another group would have said yes (D3).
+func TestAdmin(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		groups []string
+		yes    []string
+	}{
+		{nil, nil},
+		{[]string{"gpu"}, []string{"carol"}},
+		{[]string{"staff"}, []string{"alice"}}, // alice's primary group
+		{[]string{"nosuchgroup", "research-hpc"}, []string{"alice", "carol"}},
+		{[]string{"nosuchgroup"}, nil},
+	} {
+		p := policyWith(t, config.Limits{Sessions: 4}, config.Admin{Groups: tc.groups})
+		for _, u := range []string{"alice", "bob", "carol"} {
+			got, err := p.Admin(ctx, u)
+			if want := slices.Contains(tc.yes, u); err != nil || got != want {
+				t.Errorf("groups %v: Admin(%s) = %v, %v; want %v", tc.groups, u, got, err, want)
+			}
+		}
+	}
+	for _, groups := range [][]string{{"flaky", "gpu"}, {"gpu", "flaky"}} {
+		p := policyWith(t, config.Limits{Sessions: 4}, config.Admin{Groups: groups})
+		if yes, err := p.Admin(ctx, "carol"); err == nil || yes {
+			t.Errorf("groups %v: Admin(carol) = %v, %v despite a failed lookup", groups, yes, err)
+		}
+	}
+	p := policyWith(t, config.Limits{Sessions: 4}, config.Admin{Groups: []string{"gpu"}})
+	if yes, err := p.Admin(ctx, "mallory"); err == nil || yes {
+		t.Errorf("unresolvable: %v, %v", yes, err)
 	}
 }

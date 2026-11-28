@@ -36,6 +36,12 @@ background:var(--raised);color:var(--text);cursor:pointer;text-decoration:none;d
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 a{color:var(--accent)}
 .notice{padding:.6em 1em;border-radius:8px;border:1px solid var(--border);background:var(--raised)}
+table.data{width:100%;border-collapse:collapse;background:var(--raised);border:1px solid var(--border);border-radius:8px}
+.data th,.data td{text-align:left;padding:.5em .8em;border-top:1px solid var(--border);vertical-align:middle}
+.data th{font-size:13px;color:var(--muted);font-weight:600;border-top:0}
+.data .mark{display:inline-grid;width:1.8em;height:1.8em;vertical-align:middle}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bar a{text-decoration:none}.bar .brand{color:var(--text)}
 .err{color:var(--problem)}.dev{background:#fe9;color:#1F2328;padding:.5em 1.5em;margin:0}
 label{display:block;margin:.6em 0}input[type=text],input[type=password]{width:100%;padding:.4em;font:inherit;border:1px solid var(--border);border-radius:6px}
 fieldset{border:0;padding:0;margin:0 0 1em}legend{font-weight:600;margin-bottom:.4em}
@@ -54,7 +60,7 @@ const devBanner = `{{if .Dev}}<p class="dev">Development sign-in is on: the pass
 // head starts every page; bar is the signed-in top bar.
 const head = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
 
-const bar = devBanner + `<header class="bar"><span class="brand">Atelier</span><span class="muted">{{.User}}</span>
+const bar = devBanner + `<header class="bar"><a class="brand" href="/">Atelier</a>{{if .Admin}}<a href="/admin/sessions">Administration</a>{{end}}<span class="muted">{{.User}}</span>
 <form method="post" action="/signout"><button class="quiet">Sign out</button></form></header>`
 
 func page(name, title, body string) *template.Template {
@@ -151,6 +157,30 @@ var suspendedPage = page("suspended", "Suspended · Atelier", devBanner+`<main c
 <p>Its files are safe. Resuming takes about as long as starting a session.</p>
 <form method="post" action="/resume"><input type="hidden" name="id" value="{{.ID}}"><button class="primary" autofocus>Resume</button></form>
 <p><a href="/">Back to Atelier</a></p></main>`)
+
+// adminSessionsPage is the session overview (ui-spec §6.1), without live CPU and
+// memory figures yet: the limits each session got, and the memory they reserve.
+var adminSessionsPage = page("admin-sessions", "Sessions · Administration · Atelier", bar+`<main>
+<div class="head"><h1>Sessions</h1><span class="muted">{{.Summary}}</span></div>
+{{if not .Rows}}<p class="notice">No sessions are running or suspended.</p>{{else}}
+<table class="data"><thead><tr><th scope="col">Owner</th><th scope="col">Session</th><th scope="col">State</th><th scope="col">Profile</th><th scope="col">Limits</th><th scope="col">Age</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Rows}}<tr id="a-{{.ID}}"><td>{{.Owner}}</td><td><span class="mark" aria-hidden="true">{{.Mark}}</span> {{.Name}}{{if or (ne .Name .IDE) .Folder}}<div class="meta">{{if ne .Name .IDE}}{{.IDE}}{{end}}{{if and (ne .Name .IDE) .Folder}} · {{end}}{{.Folder}}</div>{{end}}</td>
+<td class="{{.Class}}">{{.StateText}}</td><td>{{.Profile}}</td><td>{{.Limits}}</td><td>{{.Age}}</td>
+<td class="acts">{{if .Running}}<a class="button quiet" href="/admin/suspend?id={{.ID}}">Suspend</a>{{end}}{{if or .Running .Suspended}}<a class="button quiet danger" href="/admin/terminate?id={{.ID}}">Terminate</a>{{end}}</td></tr>
+{{end}}</tbody></table>{{end}}
+</main>`)
+
+// adminConfirmPage asks before an admin suspend or terminate (ui-spec §6.2). It names
+// the owner, and offers no way into the session.
+var adminConfirmPage = page("admin-confirm", "Administration · Atelier", bar+`<main class="narrow">
+{{if eq .Action "suspend"}}<h1>Suspend “{{.Name}}” ({{.Owner}})?</h1>
+<p>Running code in it stops. {{.Owner}} can resume it, and will see it was suspended by an administrator.</p>
+{{else}}<h1>Terminate “{{.Name}}” ({{.Owner}})?</h1>
+<p>The session ends and can't be resumed. Files in {{.Owner}}'s home folder are kept; unsaved changes, variables in memory and running code are lost.</p>{{end}}
+<form method="post" action="/admin/{{.Action}}"><input type="hidden" name="id" value="{{.ID}}">
+<div class="foot"><a class="button" href="/admin/sessions" autofocus>Cancel</a>
+<button class="primary{{if eq .Action "terminate"}} danger{{end}}">{{if eq .Action "suspend"}}Suspend session{{else}}Terminate session{{end}}</button></div></form>
+</main>`)
 
 var errorPage = page("error", "Atelier", `<main class="narrow">
 <p role="alert">{{.Message}}</p><p><a href="{{.Back}}">Back to Atelier</a></p></main>`)

@@ -25,8 +25,9 @@ const (
 	SessionQuit        = "session_quit"
 	SessionSuspend     = "session_suspend"
 	SessionResume      = "session_resume"
-	SessionAdopted     = "session_adopted" // listed again after a restart
-	SessionEnded       = "session_ended"   // ended by Atelier at startup (detail: reason)
+	SessionAdopted     = "session_adopted"   // listed again after a restart
+	SessionEnded       = "session_ended"     // ended by Atelier at startup (detail: reason)
+	SessionTerminate   = "session_terminate" // an admin ended it (Actor: the admin)
 	ContainerRemoved   = "container_removed"
 )
 

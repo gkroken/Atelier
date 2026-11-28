@@ -356,9 +356,11 @@ to start something new. Resuming a session is a start for this purpose and is re
 the cap. *Alternative:* count all live sessions (simpler; harsher). If suspended sessions
 piling up becomes a disk problem, add a separate cap on suspended sessions later.
 
-**D3. Who is an administrator.** *Recommendation:* `admin.groups: [atelier-admins]` in
-`atelier.yaml`; checked at sign-in from OS groups; denial tests like every other
-authorization decision.
+**D3. Who is an administrator.** *Decided 2026-11-28, built in spine #7:*
+`admin.groups: [atelier-admins]` in `atelier.yaml`, checked from OS groups at every
+request rather than at sign-in, so removing someone from the group takes effect at once;
+a failed lookup is never a yes. *Original recommendation:* checked at sign-in from OS
+groups; denial tests like every other authorization decision.
 
 **D4. How images relate to IDEs.** Today each IDE definition names one image.
 *Recommendation:* each catalogue entry in `atelier.yaml` lists the IDEs it provides

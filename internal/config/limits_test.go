@@ -83,3 +83,23 @@ func TestMemoryBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminConfig(t *testing.T) {
+	c, err := Load([]byte(minimal+"admin:\n  groups: [atelier-admins, \"Research IT\"]\n"), env(nil))
+	if err != nil || len(c.Admin.Groups) != 2 || c.Admin.Groups[1] != "Research IT" {
+		t.Fatalf("%+v %v", c.Admin, err)
+	}
+	if c, err := Load([]byte(minimal), env(nil)); err != nil || len(c.Admin.Groups) != 0 {
+		t.Errorf("no admin section: %+v %v", c.Admin, err)
+	}
+	for doc, want := range map[string]string{
+		"admin:\n  groups: [\" \"]\n": "admin.groups[0]: want a group name",
+		"admin:\n  groups: [a, a]\n":  `admin.groups[1]: "a" is listed twice`,
+		"admin:\n  users: [alice]\n":  "admin.users: unknown key",
+		"admin:\n  groups: atelier\n": "admin.groups: want",
+	} {
+		if _, err := Load([]byte(minimal+doc), env(nil)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", doc, err, want)
+		}
+	}
+}

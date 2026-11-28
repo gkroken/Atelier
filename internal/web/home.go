@@ -173,6 +173,7 @@ func (f *Front) home(w http.ResponseWriter, r *http.Request, user string) {
 	f.render(w, http.StatusOK, homePage, map[string]any{
 		"User": user, "Rows": len(sessions) > 0, "Running": running, "Suspended": suspended,
 		"Limits": f.limits(r, user, sessions), "IDEList": listWords(titles),
+		"Admin": f.isAdmin(r, user),
 	})
 }
 
