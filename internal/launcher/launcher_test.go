@@ -3,6 +3,7 @@ package launcher
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -61,6 +62,8 @@ type fakeBackend struct {
 	execRelease chan struct{}
 	// startHold, if set, holds every Start until it is closed.
 	startHold chan struct{}
+	// absent images make Create fail with ErrImageNotPresent.
+	absent map[string]bool
 }
 
 func (f *fakeBackend) Exec(ctx context.Context, id string, cmd []string) (int, error) {
@@ -113,6 +116,9 @@ func (f *fakeBackend) Create(_ context.Context, s backend.Spec) (string, error) 
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.absent[s.Image] {
+		return "", fmt.Errorf("create container: %s: %w", s.Image, backend.ErrImageNotPresent)
+	}
 	f.n++
 	id := "c" + strconv.Itoa(f.n)
 	f.specs[id] = s

@@ -45,6 +45,17 @@ type Config struct {
 	Limits Limits `json:"limits,omitempty"`
 	// Admin says who may use the admin pages (D3).
 	Admin Admin `json:"admin,omitempty"`
+	// Images is the image catalogue (ADR-0014). Empty: DefaultImages.
+	Images []Image `json:"images,omitempty"`
+}
+
+// Catalogue is the image catalogue in effect, and whether it is the built-in one
+// because the file lists no images.
+func (c *Config) Catalogue() (images []Image, builtIn bool) {
+	if len(c.Images) == 0 {
+		return DefaultImages(), true
+	}
+	return c.Images, false
 }
 
 // Admin says who is an administrator: members of any of Groups, resolved from the OS
@@ -557,5 +568,6 @@ func (c *Config) validate() error {
 	}
 	c.Limits.validate(bad)
 	c.Admin.validate(bad)
+	validateImages(c.Images, bad)
 	return errors.Join(errs...)
 }

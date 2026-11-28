@@ -170,6 +170,13 @@ func (r *recorder) all() []audit.Event {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, nil)
+}
+
+// newEnvWith is newEnv with the launcher starting sessions from images (nil: the
+// definition's own image).
+func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
+	t.Helper()
 	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}, policy: &policy{grants: map[string]launcher.Grant{}}}
 	var mu sync.Mutex
 	ideSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +203,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return ide.Definition{}, errors.New("unknown")
 	}
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,

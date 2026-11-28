@@ -131,7 +131,24 @@ func run() error {
 	if len(cfg.Limits.Profiles) == 0 {
 		log.Warn("no session profiles in limits.profiles: sessions run without CPU or memory limits")
 	}
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy})
+	// The image catalogue (ADR-0014): every image not on the host is pulled now, in the
+	// background, and offered once it is there (ADR-0004). It stops, like everything
+	// that records events, before the audit writer does.
+	entries, builtIn := cfg.Catalogue()
+	if builtIn {
+		log.Info("no images in the configuration: using the built-in image for each IDE")
+	}
+	for _, n := range config.IDEsWithoutImage(entries) {
+		log.Warn("no image provides this IDE: users can't start it", "ide", n)
+	}
+	catalogue := launcher.NewCatalogue(be, imageEntries(entries), launcher.CatalogueOptions{
+		Store: db.NewPulls(pool), Audit: events, Logger: log, BuiltIn: builtIn,
+	})
+	catCtx, catStop := context.WithCancel(context.Background())
+	defer catStop()
+	catDone := make(chan struct{})
+	go func() { catalogue.Run(catCtx); close(catDone) }()
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -181,7 +198,16 @@ func run() error {
 	case <-ctx.Done():
 	}
 	shutdown{
-		server: srv.Shutdown, drain: l.Drain,
+		server: srv.Shutdown,
+		drain: func(ctx context.Context) error {
+			catStop() // a pull under way stops; the next start pulls again
+			err := l.Drain(ctx)
+			select {
+			case <-catDone:
+			case <-ctx.Done():
+			}
+			return err
+		},
 		auditStop: auditStop, auditDone: auditDone, auditWait: 10 * time.Second,
 		flush: logins.Flush, log: log,
 	}.run()
@@ -334,9 +360,26 @@ func checkConfig(path string, out io.Writer) error {
 	if path == "" {
 		return errors.New("-config-check needs -config <file>")
 	}
-	if _, err := config.LoadFile(path); err != nil {
+	cfg, err := config.LoadFile(path)
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "config ok: %s\n", path)
+	entries, builtIn := cfg.Catalogue()
+	if builtIn {
+		fmt.Fprintf(out, "note: no images listed; the built-in image for each IDE is used\n")
+	}
+	for _, n := range config.IDEsWithoutImage(entries) {
+		fmt.Fprintf(out, "warning: no image provides %s; users can't start it\n", n)
+	}
 	return nil
+}
+
+// imageEntries is the catalogue as the launcher takes it.
+func imageEntries(images []config.Image) []launcher.ImageEntry {
+	out := make([]launcher.ImageEntry, len(images))
+	for i, im := range images {
+		out[i] = launcher.ImageEntry{Name: im.Name, Title: im.Title, Description: im.Description, Reference: im.Reference, IDEs: append([]string(nil), im.IDEs...)}
+	}
+	return out
 }

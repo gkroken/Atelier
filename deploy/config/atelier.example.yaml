@@ -86,3 +86,24 @@ admin:
   # can see every session and suspend or terminate one; never open a user's session.
   # Without this, nobody can.
   groups: [atelier-admins]
+
+# The images users can start sessions from (ADR-0014). Atelier pulls each image when it
+# starts with it listed here, and offers it in the New Session dialog once it is on the
+# host; starting a session never pulls. To add, change or retire one: edit this list,
+# check it with `atelier -config-check`, and restart Atelier. Without this section, one
+# built-in image per IDE (these three).
+images:
+  - name: rstudio
+    title: RStudio (R 4.5)
+    description: rocker/rstudio with R 4.5
+    reference: rocker/rstudio:4.5
+    ides: [rstudio]
+  - name: code-server
+    title: VS Code
+    reference: codercom/code-server:4.145.2
+    ides: [code-server]
+  - name: jupyterlab
+    title: JupyterLab
+    description: Jupyter minimal notebook, Python 3
+    reference: quay.io/jupyter/minimal-notebook:lab-4.6.5
+    ides: [jupyterlab]

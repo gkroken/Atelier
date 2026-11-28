@@ -493,3 +493,59 @@ func TestExec(t *testing.T) {
 		t.Error("an empty command was run")
 	}
 }
+
+func TestInspectImage(t *testing.T) {
+	f, b := newFake(t)
+	f.on("GET /images/rocker/rstudio:4.5/json", 200, `{"Id":"sha256:img","RepoDigests":["rocker/rstudio@sha256:dig"]}`)
+	img, err := b.InspectImage(context.Background(), "rocker/rstudio:4.5")
+	if err != nil || img.ID != "sha256:img" || img.Digest != "sha256:dig" {
+		t.Fatalf("InspectImage = %+v, %v", img, err)
+	}
+	if _, err := b.InspectImage(context.Background(), "rocker/other:1"); !errors.Is(err, backend.ErrImageNotPresent) {
+		t.Errorf("absent image: err = %v, want ErrImageNotPresent", err)
+	}
+	if _, err := b.InspectImage(context.Background(), "x/../y:1"); !errors.Is(err, backend.ErrInvalidSpec) {
+		t.Errorf("bad reference: err = %v, want ErrInvalidSpec", err)
+	}
+}
+
+func TestPullImage(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("b", 64)
+	for _, c := range []struct {
+		name, ref, key string
+		status         int
+		resp, wantErr  string
+	}{
+		{"tag", "rocker/rstudio:4.5", "POST /images/create?fromImage=rocker%2Frstudio&tag=4.5", 200,
+			`{"status":"Pulling from rocker/rstudio"}` + "\n" + `{"status":"Download complete"}`, ""},
+		{"registry with port", "reg.example:5000/a/r:1", "POST /images/create?fromImage=reg.example%3A5000%2Fa%2Fr&tag=1", 200, `{"status":"ok"}`, ""},
+		{"digest wins over tag", "rocker/rstudio:4.5@" + digest, "POST /images/create?fromImage=rocker%2Frstudio&tag=sha256%3A" + strings.Repeat("b", 64), 200, `{"status":"ok"}`, ""},
+		{"error midway", "rocker/rstudio:4.5", "POST /images/create?fromImage=rocker%2Frstudio&tag=4.5", 200,
+			`{"status":"Pulling"}` + "\n" + `{"error":"unexpected EOF","errorDetail":{"message":"unexpected EOF"}}`, "unexpected EOF"},
+		{"refused at once", "rocker/nope:1", "POST /images/create?fromImage=rocker%2Fnope&tag=1", 404, `{"message":"manifest unknown"}`, "manifest unknown"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, b := newFake(t)
+			f.on(c.key, c.status, c.resp)
+			err := b.PullImage(context.Background(), c.ref)
+			if c.wantErr == "" && err != nil {
+				t.Fatalf("PullImage: %v (calls %v)", err, f.callList())
+			}
+			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Fatalf("PullImage err = %v, want %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestPullImageRefusesUnpinnedBeforeTouchingDocker(t *testing.T) {
+	f, b := newFake(t)
+	for _, ref := range []string{"rocker/rstudio", "reg.example:5000/a/r", "x/../y:1"} {
+		if err := b.PullImage(context.Background(), ref); !errors.Is(err, backend.ErrInvalidSpec) {
+			t.Errorf("PullImage(%q) err = %v, want ErrInvalidSpec", ref, err)
+		}
+	}
+	if calls := f.callList(); len(calls) != 0 {
+		t.Errorf("calls = %v, want none", calls)
+	}
+}

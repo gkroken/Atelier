@@ -38,7 +38,15 @@ func TestAdminDenied(t *testing.T) {
 	l, pol, be, _, _, aliceID, bobID := adminLauncher(t)
 	ctx := context.Background()
 	lifecycle := len(be.lifecycle)
+	imgs := newFakeImages()
+	imgs.fail["reg/r:1"] = "denied"
+	cat := newCatalogue(imgs, testEntries[:1], CatalogueOptions{})
+	runCatalogue(t, cat)
+	waitFor(t, cat, "r failed", func(by map[string]Image) bool { return by["r"].State == ImageFailed })
+	l.opts.Images = cat
 	calls := map[string]func(actor string) error{
+		"images":        func(a string) error { _, _, err := l.AdminImages(ctx, a); return err },
+		"retry image":   func(a string) error { return l.RetryImage(ctx, a, "r") },
 		"list":          func(a string) error { _, err := l.AdminList(ctx, a); return err },
 		"get":           func(a string) error { _, err := l.AdminGet(ctx, a, bobID); return err },
 		"get own":       func(a string) error { _, err := l.AdminGet(ctx, a, aliceID); return err },
@@ -59,6 +67,9 @@ func TestAdminDenied(t *testing.T) {
 		if err := call("knut"); err == nil {
 			t.Errorf("%s with a failing admin check succeeded", name)
 		}
+	}
+	if got := imgs.pulled(); len(got) != 1 {
+		t.Errorf("a denied retry pulled: %v", got)
 	}
 	if len(be.removed) != 0 || len(be.lifecycle) != lifecycle {
 		t.Errorf("a denied call changed something: removed %v, lifecycle %v", be.removed, be.lifecycle)
@@ -115,5 +126,35 @@ func TestAdminActions(t *testing.T) {
 	}
 	if err := l.Terminate(ctx, "knut", "nosuchsession"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown session: %v", err)
+	}
+}
+
+// An admin sees the catalogue and retries a failed image.
+func TestAdminImages(t *testing.T) {
+	l, _, _, _, rec, _, _ := adminLauncher(t)
+	ctx := context.Background()
+	if im, _, err := l.AdminImages(ctx, "knut"); err != nil || im != nil {
+		t.Errorf("no catalogue: %v, %v", im, err)
+	}
+	if err := l.RetryImage(ctx, "knut", "r"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no catalogue: retry %v, want ErrNotFound", err)
+	}
+	imgs := newFakeImages()
+	imgs.fail["reg/r:1"] = "denied"
+	cat := newCatalogue(imgs, testEntries[:1], CatalogueOptions{BuiltIn: true, Audit: rec})
+	runCatalogue(t, cat)
+	waitFor(t, cat, "r failed", func(by map[string]Image) bool { return by["r"].State == ImageFailed })
+	l.opts.Images = cat
+	images, builtIn, err := l.AdminImages(ctx, "knut")
+	if err != nil || !builtIn || len(images) != 1 || images[0].State != ImageFailed {
+		t.Fatalf("AdminImages = %+v, %v, %v", images, builtIn, err)
+	}
+	delete(imgs.fail, "reg/r:1")
+	if err := l.RetryImage(ctx, "knut", "r"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, cat, "r ready", func(by map[string]Image) bool { return by["r"].State == ImageReady })
+	if got := l.ImagesFor("rstudio"); len(got) != 1 || got[0].Name != "r" || !l.HasCatalogue() {
+		t.Errorf("ImagesFor(rstudio) = %+v", got)
 	}
 }

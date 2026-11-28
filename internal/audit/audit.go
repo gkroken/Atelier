@@ -29,6 +29,12 @@ const (
 	SessionEnded       = "session_ended"     // ended by Atelier at startup (detail: reason)
 	SessionTerminate   = "session_terminate" // an admin ended it (Actor: the admin)
 	ContainerRemoved   = "container_removed"
+	// The image catalogue: Account is empty; Detail names the image and reference.
+	ImagePullStart  = "image_pull_start"  // detail: why ("published" or "retry")
+	ImageReady      = "image_ready"       // pulled, or found on the host (detail: digest)
+	ImagePullFailed = "image_pull_failed" // detail: error
+	ImageMissing    = "image_missing"     // was ready, no longer on the host
+	ImagePullRetry  = "image_pull_retry"  // an admin asked for it (Actor: the admin)
 )
 
 // Event is one thing that happened.

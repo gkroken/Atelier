@@ -29,7 +29,7 @@ import (
 // Policy implements launcher.Policy.
 type Policy struct {
 	cfg      config.Limits
-	admins   []string // config.Admin.Groups
+	admins   []string           // config.Admin.Groups
 	profiles []launcher.Profile // cfg.Profiles converted, in config order
 	resolve  func(name string) (account.Account, error)
 	// group is a group name's ID; user.LookupGroup in production.

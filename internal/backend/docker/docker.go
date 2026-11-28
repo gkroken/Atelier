@@ -17,6 +17,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -495,6 +496,15 @@ func (b *Backend) do(ctx context.Context, method, path string, body any, query s
 		}
 		return json.NewDecoder(resp.Body).Decode(out)
 	}
+	e := readAPIError(resp)
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w (%v)", backend.ErrNotFound, e)
+	}
+	return e
+}
+
+// readAPIError is the daemon's error for a response that isn't 2xx.
+func readAPIError(resp *http.Response) *apiError {
 	var msg struct {
 		Message string `json:"message"`
 	}
@@ -502,11 +512,87 @@ func (b *Backend) do(ctx context.Context, method, path string, body any, query s
 	if json.Unmarshal(raw, &msg) != nil || msg.Message == "" {
 		msg.Message = string(raw)
 	}
-	e := &apiError{Status: resp.StatusCode, Message: msg.Message}
-	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%w (%v)", backend.ErrNotFound, e)
+	return &apiError{Status: resp.StatusCode, Message: msg.Message}
+}
+
+var _ backend.Images = (*Backend)(nil)
+
+// InspectImage returns the host's image for ref. The reference goes into the path
+// unescaped, as in Create.
+func (b *Backend) InspectImage(ctx context.Context, ref string) (backend.Image, error) {
+	if !backend.ValidImage(ref) {
+		return backend.Image{}, fmt.Errorf("inspect image: %w: image reference %q", backend.ErrInvalidSpec, ref)
 	}
-	return e
+	var out struct {
+		ID          string   `json:"Id"`
+		RepoDigests []string `json:"RepoDigests"`
+	}
+	if err := b.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, "", &out); err != nil {
+		if errors.Is(err, backend.ErrNotFound) {
+			return backend.Image{}, fmt.Errorf("inspect image %s: %w", ref, backend.ErrImageNotPresent)
+		}
+		return backend.Image{}, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+	img := backend.Image{ID: out.ID}
+	for _, d := range out.RepoDigests {
+		if _, digest, ok := strings.Cut(d, "@"); ok {
+			img.Digest = digest
+			break
+		}
+	}
+	return img, nil
+}
+
+// pullParams splits ref the way the Docker CLI does for /images/create: the
+// repository, and the tag or (preferred, when given) the digest.
+func pullParams(ref string) (repo, tag string) {
+	if at := strings.LastIndex(ref, "@"); at >= 0 {
+		repo, tag = ref[:at], ref[at+1:]
+		if c := strings.LastIndex(repo, ":"); c > strings.LastIndex(repo, "/") {
+			repo = repo[:c]
+		}
+		return repo, tag
+	}
+	c := strings.LastIndex(ref, ":")
+	return ref[:c], ref[c+1:]
+}
+
+// PullImage pulls ref. The daemon answers 200 at once and then streams progress as
+// JSON objects; a failure partway arrives as an object with "error", so the whole
+// stream is read. Registry credentials aren't sent: public registries, or ones the
+// host reaches without them.
+func (b *Backend) PullImage(ctx context.Context, ref string) error {
+	if !backend.ValidImage(ref) || !backend.Pinned(ref) {
+		return fmt.Errorf("pull image: %w: want a reference with a tag or digest, got %q", backend.ErrInvalidSpec, ref)
+	}
+	repo, tag := pullParams(ref)
+	q := url.Values{"fromImage": {repo}, "tag": {tag}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://docker/"+APIVersion+"/images/create?"+q.Encode(), nil)
+	if err != nil {
+		return fmt.Errorf("pull image %s: %w", ref, err)
+	}
+	resp, err := b.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("pull image %s: %w", ref, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("pull image %s: %w", ref, readAPIError(resp))
+	}
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var m struct {
+			Error string `json:"error"`
+		}
+		if err := dec.Decode(&m); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("pull image %s: reading progress: %w", ref, err)
+		}
+		if m.Error != "" {
+			return fmt.Errorf("pull image %s: %s", ref, m.Error)
+		}
+	}
 }
 
 func short(id string) string {

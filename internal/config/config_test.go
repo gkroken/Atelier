@@ -110,7 +110,7 @@ func TestRefusals(t *testing.T) {
 		name, doc, want string
 	}{
 		{"unknown key", strings.Replace(oidc, "clientId:", "clientID:", 1), "auth.oidc.clientID: unknown key"},
-		{"unknown top-level key", minimal + "images: []\n", "images: unknown key"},
+		{"unknown top-level key", minimal + "volumes: []\n", "volumes: unknown key"},
 		{"unset variable", strings.Replace(oidc, "${SECRET}", "${NOT_SET}", 1), "auth.oidc.clientSecret: environment variable NOT_SET is not set"},
 		{"unset variable in a plain value", strings.Replace(minimal, "atelier.example.org\n", "${MAIN_HOST}\n", 1), "server.mainHost: environment variable MAIN_HOST is not set"},
 		{"bad placeholder", strings.Replace(minimal, "atelier.example.org\n", "${1X}\n", 1), `server.mainHost: "${1X}" is not a valid`},

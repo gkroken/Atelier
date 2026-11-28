@@ -2,6 +2,7 @@ package backend
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +74,27 @@ func TestValidateDenies(t *testing.T) {
 				t.Fatalf("Validate = %v, want ErrInvalidSpec", err)
 			}
 		})
+	}
+}
+
+func TestPinned(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, c := range []struct {
+		ref  string
+		want bool
+	}{
+		{"rocker/rstudio:4.5", true},
+		{"registry.example:5000/atelier/r-py:2026.10", true},
+		{"rocker/rstudio@" + digest, true},
+		{"rocker/rstudio:4.5@" + digest, true},
+		{"rocker/rstudio", false},                     // every tag would be pulled
+		{"registry.example:5000/atelier/r-py", false}, // the colon is the port
+		{"rocker/rstudio:", false},                    // empty tag
+		{"rocker/rstudio@sha256:abc", false},          // short digest
+		{"rocker/rstudio@md5:" + strings.Repeat("a", 64), false},
+	} {
+		if got := Pinned(c.ref); got != c.want {
+			t.Errorf("Pinned(%q) = %v, want %v", c.ref, got, c.want)
+		}
 	}
 }

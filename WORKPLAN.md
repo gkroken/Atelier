@@ -216,9 +216,11 @@ Dependency-ordered. Each item lists what "done" means.
   again", not "isn't available" (atelier-fc0aa0b-N1). The admin view of limits is #7.)
 - [~] **#7 Admin dashboard and image management**, including pull-on-publish.
   (2026-11-28: admin.groups (D3), decided by the launcher at every request; the
-  session overview with suspend and terminate. Left: the image catalogue with
-  pull-on-publish and Retry pull (D4, D5); /admin/access; session details with the
-  timeline and the terminate message; live CPU and memory figures.)
+  session overview with suspend and terminate. The image catalogue (D4) in
+  atelier.yaml, pulled on publish at startup, sessions start only from ready images.
+  Left: the image choice in New Session, /admin/images with Retry pull (D5);
+  /admin/access; session details with the timeline and the terminate message; live
+  CPU and memory figures.)
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 
 ## 6. Non-goals for v1

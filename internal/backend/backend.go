@@ -122,6 +122,40 @@ var (
 	imageRE = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._/:@-]{0,254}$`)
 )
 
+// Image is what the host holds for an image reference.
+type Image struct {
+	// ID is the image's ID ("sha256:..."), what a container created now would run.
+	ID string
+	// Digest is the registry's digest for it ("sha256:..."), empty for an image that
+	// was never pushed or pulled.
+	Digest string
+}
+
+// Images finds and pulls images. Only publishing an image uses it (ADR-0004): starting
+// a session never pulls.
+type Images interface {
+	// InspectImage returns what the host has for ref, or ErrImageNotPresent.
+	InspectImage(ctx context.Context, ref string) (Image, error)
+	// PullImage pulls ref onto the host and returns once it is there, or with the
+	// registry's error. ref must pass ValidImage and Pinned.
+	PullImage(ctx context.Context, ref string) error
+}
+
+// ValidImage reports whether ref is an image reference a Spec may name.
+func ValidImage(ref string) bool {
+	return imageRE.MatchString(ref) && !strings.Contains(ref, "..") && !strings.Contains(ref, "//")
+}
+
+// Pinned reports whether ref names a tag or a digest. A pull of a reference without
+// either fetches every tag of the repository, so PullImage refuses one.
+func Pinned(ref string) bool {
+	if i := strings.LastIndex(ref, "@"); i >= 0 {
+		return strings.HasPrefix(ref[i+1:], "sha256:") && len(ref[i+1:]) == len("sha256:")+64
+	}
+	i := strings.LastIndex(ref, ":")
+	return i > strings.LastIndex(ref, "/") && i < len(ref)-1
+}
+
 // Validate checks spec against the invariants. Every Backend calls it first.
 // minMemory is the smallest memory limit Docker accepts (6 MiB).
 const minMemory = 6 << 20
@@ -130,7 +164,7 @@ func Validate(spec Spec) error {
 	bad := func(format string, a ...any) error {
 		return fmt.Errorf("%w: %s", ErrInvalidSpec, fmt.Sprintf(format, a...))
 	}
-	if !imageRE.MatchString(spec.Image) || strings.Contains(spec.Image, "..") || strings.Contains(spec.Image, "//") {
+	if !ValidImage(spec.Image) {
 		return bad("image reference %q", spec.Image)
 	}
 	if spec.Name != "" && !nameRE.MatchString(spec.Name) {

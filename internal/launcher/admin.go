@@ -88,3 +88,39 @@ func (l *Launcher) Terminate(ctx context.Context, actor, id string) error {
 	}
 	return l.quit(ctx, s.Owner, id, EndAdmin, actor)
 }
+
+// AdminImages returns the image catalogue with each image's state, for an
+// administrator. Without a catalogue, none.
+func (l *Launcher) AdminImages(ctx context.Context, actor string) (images []Image, builtIn bool, err error) {
+	if err := l.authorize(ctx, actor); err != nil {
+		return nil, false, err
+	}
+	if l.opts.Images == nil {
+		return nil, false, nil
+	}
+	return l.opts.Images.List(), l.opts.Images.BuiltIn(), nil
+}
+
+// RetryImage pulls a failed or missing image again, for an administrator (D5). It
+// changes no configuration; the event names the admin.
+func (l *Launcher) RetryImage(ctx context.Context, actor, name string) error {
+	if err := l.authorize(ctx, actor); err != nil {
+		return err
+	}
+	if l.opts.Images == nil {
+		return ErrNotFound
+	}
+	return l.opts.Images.Retry(actor, name)
+}
+
+// ImagesFor returns the ready images a session of ide can start from, in
+// configuration order. Without a catalogue, nil: the IDE's own image is used.
+func (l *Launcher) ImagesFor(ide string) []Image {
+	if l.opts.Images == nil {
+		return nil
+	}
+	return l.opts.Images.Ready(ide)
+}
+
+// HasCatalogue says whether sessions start from the catalogue.
+func (l *Launcher) HasCatalogue() bool { return l.opts.Images != nil }

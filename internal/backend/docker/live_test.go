@@ -375,3 +375,29 @@ func TestLiveListAndImage(t *testing.T) {
 		t.Errorf("Inspect image = %q, want %q", st.Image, want.ID)
 	}
 }
+
+// TestLiveImages inspects the live image and pulls it again (already there: the
+// registry says it is up to date), and pulls a tag that doesn't exist, to see the
+// registry's real error come back. Needs the registry reachable.
+func TestLiveImages(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	img, err := b.InspectImage(ctx, image)
+	if err != nil || !strings.HasPrefix(img.ID, "sha256:") {
+		t.Fatalf("InspectImage(%s) = %+v, %v", image, img, err)
+	}
+	t.Logf("%s: id %s, digest %q", image, img.ID[:19], img.Digest)
+	if _, err := b.InspectImage(ctx, "atelier.invalid/none:1"); !errors.Is(err, backend.ErrImageNotPresent) {
+		t.Errorf("absent image: %v, want ErrImageNotPresent", err)
+	}
+	if err := b.PullImage(ctx, image); err != nil {
+		t.Errorf("pull of a present image: %v", err)
+	}
+	err = b.PullImage(ctx, "rocker/rstudio:atelier-no-such-tag")
+	if err == nil {
+		t.Fatal("pull of a missing tag succeeded")
+	}
+	t.Logf("missing tag: %v", err)
+}

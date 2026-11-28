@@ -57,6 +57,8 @@ type Session struct {
 	// SuspendedBy says, while suspended, who suspended it (SuspendedBy*); empty if
 	// not known, as for a session found stopped at startup.
 	SuspendedBy string
+	// Image is the reference of the image it was started from, as configured then.
+	Image string
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
@@ -90,6 +92,9 @@ type Options struct {
 	// Policy decides each user's profiles and session cap (ADR-0013). Nil: no limits
 	// and no cap (tests; cmd/atelier always sets one).
 	Policy Policy
+	// Images is the image catalogue sessions start from (ADR-0014). Nil: each IDE's
+	// own image (tests; cmd/atelier always sets one).
+	Images *Catalogue
 }
 
 // Launcher manages sessions on one backend.
@@ -154,6 +159,7 @@ type StartOptions struct {
 	Profile string // empty: the smallest granted
 	Name    string // empty: none; else CleanName must accept it
 	Folder  string // in the home, as typed ("~/x" or "x"); empty: the home
+	Image   string // a catalogue image's name; empty: the first ready one for the IDE
 }
 
 // Start is StartWith with only a profile.
@@ -165,7 +171,8 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, 
 // profile and name, waits until the IDE passes its health check, and registers it.
 // The profile must be granted to acct, and acct must be under their session cap
 // (ErrProfile, ErrAtCap): both decided here, by the Policy. A name CleanName refuses
-// is ErrName. On any failure the container is removed.
+// is ErrName. The image must be a ready catalogue image that provides def (ErrImage).
+// On any failure the container is removed.
 func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definition, o StartOptions) (*Session, error) {
 	name, err := CleanName(o.Name)
 	if err != nil {
@@ -174,6 +181,14 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	folder, err := ide.CleanFolder(o.Folder)
 	if err != nil {
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+	}
+	image := def.Image
+	if l.opts.Images != nil {
+		im, err := l.opts.Images.Choose(def.Name, o.Image)
+		if err != nil {
+			return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+		}
+		image = im.Reference
 	}
 	profile := o.Profile
 	g, err := l.Grant(ctx, acct.Name)
@@ -217,7 +232,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	}
 	spec := backend.Spec{
 		Name:       "atelier-" + id,
-		Image:      def.Image,
+		Image:      image,
 		Entrypoint: def.Entrypoint,
 		Cmd:        def.Cmd,
 		Env:        env,
@@ -247,7 +262,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	now := time.Now()
 	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	err = l.store.Begin(sctx, Record{
-		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now,
+		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: image, Created: now,
 		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory, Name: name, Folder: folder,
 	})
 	cancel()
@@ -263,6 +278,10 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	}
 	cid, err := l.be.Create(ctx, spec)
 	if err != nil {
+		if errors.Is(err, backend.ErrImageNotPresent) && l.opts.Images != nil {
+			l.opts.Images.Missing(image)
+			err = fmt.Errorf("%w: %w", ErrImage, err)
+		}
 		ended()
 		l.record(audit.SessionStartFailed, acct.Name, id, "ide", def.Name, "error", err.Error())
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
@@ -304,6 +323,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
 		Name:    name,
 		Folder:  folder,
+		Image:   image,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,
@@ -317,7 +337,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	listed = true
 	l.mu.Unlock()
 	l.log.Info("session started", "session", id, "owner", acct.Name, "ide", def.Name)
-	l.record(audit.SessionStart, acct.Name, id, "ide", def.Name, "image", def.Image, "image_id", st.Image, "container", cid)
+	l.record(audit.SessionStart, acct.Name, id, "ide", def.Name, "image", image, "image_id", st.Image, "container", cid)
 	return &out, nil
 }
 
