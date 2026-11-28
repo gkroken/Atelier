@@ -63,6 +63,9 @@ type Options struct {
 	// Audit records session starts, failed starts, quits, and what Reconcile did.
 	// Default: nothing.
 	Audit audit.Recorder
+	// Lookup finds an IDE definition by name, for a session's suspend, resume and
+	// cleanup steps. Default: ide.Lookup (tests elsewhere pass their own).
+	Lookup func(name string) (ide.Definition, error)
 }
 
 // Launcher manages sessions on one backend.
@@ -75,8 +78,7 @@ type Launcher struct {
 	log      *slog.Logger
 	// cleanupTimeout is defaultCleanupTimeout; tests shorten it.
 	cleanupTimeout time.Duration
-	// lookup finds a stored session's IDE definition by name: ide.Lookup; tests
-	// replace it.
+	// lookup is Options.Lookup; tests in this package replace it.
 	lookup func(name string) (ide.Definition, error)
 
 	mu       sync.Mutex
@@ -102,8 +104,11 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 	if opts.Audit == nil {
 		opts.Audit = audit.Nop{}
 	}
+	if opts.Lookup == nil {
+		opts.Lookup = ide.Lookup
+	}
 	l := &Launcher{
-		be: be, store: opts.Store, identify: identify, lookup: ide.Lookup, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
+		be: be, store: opts.Store, identify: identify, lookup: opts.Lookup, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
 		health: &http.Client{
 			Timeout:       2 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

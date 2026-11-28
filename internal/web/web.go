@@ -234,14 +234,33 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 		http.Redirect(w, r, "/open/"+s.ID, http.StatusSeeOther)
 	case r.URL.Path == "/quit" && r.Method == http.MethodPost:
 		if err := f.o.Launcher.Quit(r.Context(), acct.Name, r.FormValue("id")); err != nil {
-			http.Error(w, "no such session", http.StatusNotFound)
+			f.actionFailed(w, r, "quit", acct.Name, err)
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case r.URL.Path == "/suspend" && r.Method == http.MethodPost:
+		if err := f.o.Launcher.Suspend(r.Context(), acct.Name, r.FormValue("id")); err != nil {
+			f.actionFailed(w, r, "suspend", acct.Name, err)
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case r.URL.Path == "/resume" && r.Method == http.MethodPost:
+		id := r.FormValue("id")
+		if _, err := f.o.Launcher.Resume(r.Context(), acct.Name, id); err != nil {
+			f.actionFailed(w, r, "resume", acct.Name, err)
+			return
+		}
+		http.Redirect(w, r, "/open/"+id, http.StatusSeeOther)
 	case strings.HasPrefix(r.URL.Path, "/open/") && r.Method == http.MethodGet:
 		id := strings.TrimPrefix(r.URL.Path, "/open/")
-		if !f.owns(acct.Name, id) {
+		s, ok := f.owned(acct.Name, id)
+		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		if s.State == launcher.StateSuspended {
+			// A GET changes nothing: the page asks for the resume (a POST).
+			f.render(w, http.StatusOK, suspendedPage, map[string]any{"Session": s})
 			return
 		}
 		t := f.o.Logins.Ticket(l, proxy.Prefix+id+"/")
@@ -251,16 +270,34 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 	}
 }
 
-func (f *Front) owns(user, id string) bool {
+// owned is user's session id, if they have one by that id.
+func (f *Front) owned(user, id string) (launcher.Session, bool) {
 	if !session.ValidID(id) {
-		return false
+		return launcher.Session{}, false
 	}
 	for _, s := range f.o.Launcher.List(user) {
 		if s.ID == id {
-			return true
+			return s, true
 		}
 	}
-	return false
+	return launcher.Session{}, false
+}
+
+// actionFailed tells the user why a quit, suspend or resume didn't happen, in words
+// they can act on. Someone else's session, or none, is "not found" either way.
+func (f *Front) actionFailed(w http.ResponseWriter, r *http.Request, action, user string, err error) {
+	status, msg := http.StatusInternalServerError, "The session could not "+action+". Try again, or ask your administrator."
+	switch {
+	case errors.Is(err, launcher.ErrNotFound):
+		status, msg = http.StatusNotFound, "There is no such session."
+	case errors.Is(err, launcher.ErrBusy):
+		status, msg = http.StatusConflict, "That session is busy with another action. Try again in a moment."
+	case errors.Is(err, launcher.ErrNotSaved):
+		status, msg = http.StatusConflict, "The IDE could not save its state, so the session was left running and nothing was lost. Save your work in it, then try again."
+	default:
+		f.o.Logger.Error(action+" session", "user", user, "session", r.FormValue("id"), "err", err)
+	}
+	f.render(w, status, errorPage, map[string]any{"Message": msg, "Back": "/"})
 }
 
 // signIn is POST /signin.
@@ -424,9 +461,12 @@ func (f *Front) sessions(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, proxy.Prefix):
 		// Not signed in on this host: a page load goes round the main host for a ticket
 		// (sign-in first if needed). Anything else gets the proxy's 404.
-		if _, ok := Identify(f.o.Logins)(r); !ok && r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") != "cors" {
+		// A page load of one of your sessions that is suspended goes there too, to be
+		// offered the resume.
+		if r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") != "cors" {
 			id, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, proxy.Prefix), "/")
-			if session.ValidID(id) {
+			user, ok := Identify(f.o.Logins)(r)
+			if session.ValidID(id) && (!ok || f.suspended(user, id)) {
 				http.Redirect(w, r, f.mainOrigin+"/open/"+id, http.StatusSeeOther)
 				return
 			}
@@ -435,6 +475,12 @@ func (f *Front) sessions(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// suspended: user has a session id, and it is suspended.
+func (f *Front) suspended(user, id string) bool {
+	s, ok := f.owned(user, id)
+	return ok && s.State == launcher.StateSuspended
 }
 
 // ---- helpers ----
@@ -518,11 +564,22 @@ var homePage = template.Must(template.New("home").Parse(`<!doctype html><meta ch
 <h1>Atelier</h1>
 <p>Signed in as {{.User}}. <form class="inline" method="post" action="/signout"><button>Sign out</button></form></p>
 <h2>Your sessions</h2>
-{{range .Sessions}}<p><a href="/open/{{.ID}}">{{.IDE}} · started {{.Started.Format "15:04"}}</a>
-<form class="inline" method="post" action="/quit"><input type="hidden" name="id" value="{{.ID}}"><button>Quit</button></form></p>
+{{range .Sessions}}<p>{{if eq .State "suspended"}}{{.IDE}} · started {{.Started.Format "15:04"}} · <span class="state">❚❚ Suspended</span>
+<form class="inline" method="post" action="/resume"><input type="hidden" name="id" value="{{.ID}}"><button>Resume</button></form>
+{{else if eq .State "running"}}<a href="/open/{{.ID}}">{{.IDE}} · started {{.Started.Format "15:04"}}</a> · <span class="state">● Running</span>
+<form class="inline" method="post" action="/suspend"><input type="hidden" name="id" value="{{.ID}}"><button>Suspend</button></form>
+{{else}}{{.IDE}} · started {{.Started.Format "15:04"}} · <span class="state">◐ {{.State}}</span>
+{{end}}<form class="inline" method="post" action="/quit"><input type="hidden" name="id" value="{{.ID}}"><button>Quit</button></form></p>
 {{else}}<p>None yet.</p>{{end}}
 <h2>New session</h2>
 <form method="post" action="/start">{{range .IDEs}}<button name="ide" value="{{.}}">{{.}}</button> {{end}}</form>`))
+
+var suspendedPage = template.Must(template.New("suspended").Parse(`<!doctype html><meta charset="utf-8">
+<title>Suspended · Atelier</title>` + style + devBanner + `
+{{with .Session}}<h1>{{.IDE}} is suspended</h1>
+<p>Its files are safe. Resuming takes about as long as starting a session.</p>
+<form method="post" action="/resume"><input type="hidden" name="id" value="{{.ID}}"><button autofocus>Resume</button></form>{{end}}
+<p><a href="/">Back to Atelier</a></p>`))
 
 var errorPage = template.Must(template.New("error").Parse(`<!doctype html><meta charset="utf-8">
 <title>Atelier</title>` + style + `

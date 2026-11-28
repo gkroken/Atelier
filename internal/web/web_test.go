@@ -80,8 +80,9 @@ func accounts(name string) (account.Account, error) {
 
 // runningBackend "runs" every container on 127.0.0.1, where the test's IDE listens.
 type runningBackend struct {
-	mu      sync.Mutex
-	creates int
+	mu       sync.Mutex
+	creates  int
+	execCode int // what Exec (the IDE's suspend step) exits with
 }
 
 func (b *runningBackend) Create(context.Context, backend.Spec) (string, error) {
@@ -90,10 +91,14 @@ func (b *runningBackend) Create(context.Context, backend.Spec) (string, error) {
 	b.creates++
 	return "c" + strconv.Itoa(b.creates), nil
 }
-func (b *runningBackend) Start(context.Context, string) error                 { return nil }
-func (b *runningBackend) Stop(context.Context, string, time.Duration) error   { return nil }
-func (b *runningBackend) Remove(context.Context, string) error                { return nil }
-func (b *runningBackend) Exec(context.Context, string, []string) (int, error) { return 0, nil }
+func (b *runningBackend) Start(context.Context, string) error               { return nil }
+func (b *runningBackend) Stop(context.Context, string, time.Duration) error { return nil }
+func (b *runningBackend) Remove(context.Context, string) error              { return nil }
+func (b *runningBackend) Exec(context.Context, string, []string) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.execCode, nil
+}
 func (b *runningBackend) List(context.Context, string) ([]backend.Container, error) {
 	return nil, nil
 }
@@ -148,20 +153,22 @@ func newEnv(t *testing.T) *env {
 	fake := ide.Definition{
 		Name: "fake", Title: "Fake", Image: "fake:1", Port: port, Cmd: []string{"x"},
 		StripPrefix: true, Health: ide.Health{Path: "/health", MaxStatus: 299},
+		Suspend: []string{"save"},
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := login.New()
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit})
+	lookup := func(name string) (ide.Definition, error) {
+		if name == "fake" {
+			return fake, nil
+		}
+		return ide.Definition{}, errors.New("unknown")
+	}
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,
-		IDEs: func() []string { return []string{"fake"} },
-		LookupIDE: func(name string) (ide.Definition, error) {
-			if name == "fake" {
-				return fake, nil
-			}
-			return ide.Definition{}, errors.New("unknown")
-		},
+		IDEs:      func() []string { return []string{"fake"} },
+		LookupIDE: lookup,
 	})
 	e.front.sleep = func(d time.Duration) { e.slept = append(e.slept, d) }
 	return e
