@@ -31,6 +31,7 @@ package ide
 var RStudio = Definition{
 	Name:       "rstudio",
 	Title:      "RStudio",
+	Mark:       "R",
 	Image:      "rocker/rstudio:4.5",
 	Port:       8787,
 	Entrypoint: []string{"/bin/sh", "-c"},
@@ -64,6 +65,9 @@ while pgrep -u "$(id -u)" -x rsession >/dev/null; do
   i=$((i+1)); [ "$i" -ge 50 ] && exit 1
   sleep 1
 done`},
+	// Proven by TestLiveRStudioSuspendKeepsTheWorkspace (an R variable survives).
+	// Open, unsaved source documents are not yet tested, so not claimed.
+	SuspendKeeps: "Your R environment (the variables and loaded data) is saved and restored.",
 }
 
 func init() { register(RStudio) }

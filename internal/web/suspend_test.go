@@ -15,7 +15,7 @@ func TestSuspendAndResumeFromTheWeb(t *testing.T) {
 	b.signIn("alice", "pw-a")
 	id := e.start(b)
 	b.open(id) // signed in on the sessions host too
-	if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), `action="/suspend"`) {
+	if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), `href="/suspend?id=`+id+`"`) {
 		t.Fatalf("home has no Suspend: %s", w.Body)
 	}
 	if w := b.do("POST", mainOrigin+"/suspend", url.Values{"id": {id}}, nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {

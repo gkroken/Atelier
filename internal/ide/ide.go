@@ -24,6 +24,8 @@ type Definition struct {
 	Name string
 	// Title is what users see in the New Session dialog.
 	Title string
+	// Mark is the short monogram shown beside Title (ui-spec §2: no vendor logos).
+	Mark string
 	// Image is the image sessions use until admins publish their own (ADR-0014, spine
 	// #7). It must already be on the host (ADR-0004).
 	Image string
@@ -49,10 +51,13 @@ type Definition struct {
 	Cleanup []string
 	// Suspend, if set, runs in the session's container, as its account, before the
 	// container is stopped to suspend the session (ADR-0010): it saves what the IDE
-	// would lose (RStudio: the R workspace) and returns once that is on disk. Bounded;
-	// a failure is logged and the suspend goes on, as stopping the container would
-	// lose the same state either way.
+	// would lose (RStudio: the R workspace) and returns once that is on disk. Bounded.
+	// If it fails, the suspend is refused and the session stays running
+	// (atelier-0740cf8-N1).
 	Suspend []string
+	// SuspendKeeps tells users, before they suspend, what of their in-memory work is
+	// kept. Claim only what a live test has shown. Empty: nothing in memory is kept.
+	SuspendKeeps string
 }
 
 // Health is an HTTP check against the IDE's port. Path is relative to the session's root,

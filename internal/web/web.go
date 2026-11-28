@@ -216,9 +216,11 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 	acct := l.Account.Account
 	switch {
 	case r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		f.render(w, http.StatusOK, homePage, map[string]any{
-			"User": acct.Name, "Sessions": f.o.Launcher.List(acct.Name), "IDEs": f.o.IDEs(),
-		})
+		f.home(w, acct.Name)
+	case r.URL.Path == "/new" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		f.render(w, http.StatusOK, newPage, map[string]any{"User": acct.Name, "IDEs": f.ideChoices()})
+	case (r.URL.Path == "/suspend" || r.URL.Path == "/quit") && r.Method == http.MethodGet:
+		f.confirm(w, r, acct.Name, strings.TrimPrefix(r.URL.Path, "/"))
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:
 		def, err := f.o.LookupIDE(r.FormValue("ide"))
 		if err != nil {
@@ -260,7 +262,7 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 		}
 		if s.State == launcher.StateSuspended {
 			// A GET changes nothing: the page asks for the resume (a POST).
-			f.render(w, http.StatusOK, suspendedPage, map[string]any{"Session": s})
+			f.render(w, http.StatusOK, suspendedPage, map[string]any{"ID": s.ID, "IDE": f.definition(s.IDE).Title})
 			return
 		}
 		t := f.o.Logins.Ticket(l, proxy.Prefix+id+"/")
@@ -535,49 +537,3 @@ func (f *Front) render(w http.ResponseWriter, status int, t *template.Template, 
 		f.o.Logger.Error("render page", "err", err)
 	}
 }
-
-const style = `<style>body{font:16px system-ui,sans-serif;max-width:40em;margin:3em auto;padding:0 1em}
-.err{color:#a00}.dev{background:#fe9;padding:.5em}form.inline{display:inline}
-label{display:block;margin:.5em 0}input[type=text],input[type=password]{width:100%;padding:.3em}
-a.button{display:inline-block;padding:.4em 1em;border:1px solid #555;border-radius:4px;color:inherit;text-decoration:none}</style>`
-
-const devBanner = `{{if .Dev}}<p class="dev">Development sign-in is on: the password is in the terminal Atelier runs in.</p>{{end}}`
-
-var signinPage = template.Must(template.New("signin").Parse(`<!doctype html><meta charset="utf-8">
-<title>Sign in · Atelier</title>` + style + devBanner + `
-<h1>Atelier</h1>
-{{with .Error}}<p class="err">{{.}}</p>{{end}}
-{{with .OIDCName}}<p><a class="button" href="/signin/oidc?next={{$.Next}}">Sign in with {{.}}</a></p>{{end}}
-{{if .PasswordOn}}{{if .OIDCName}}<p>Or with your user name and password:</p>{{end}}
-<form method="post" action="/signin">
-<input type="hidden" name="next" value="{{.Next}}">
-<label>User name <input type="text" name="user" value="{{.User}}" autocomplete="username"{{if not .OIDCName}} autofocus{{end}} required></label>
-<label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-<button>Sign in</button>
-</form>{{end}}`))
-
-var homePage = template.Must(template.New("home").Parse(`<!doctype html><meta charset="utf-8">
-<title>Atelier</title>` + style + devBanner + `
-<h1>Atelier</h1>
-<p>Signed in as {{.User}}. <form class="inline" method="post" action="/signout"><button>Sign out</button></form></p>
-<h2>Your sessions</h2>
-{{range .Sessions}}<p>{{if eq .State "suspended"}}{{.IDE}} · started {{.Started.Format "15:04"}} · <span class="state">❚❚ Suspended</span>
-<form class="inline" method="post" action="/resume"><input type="hidden" name="id" value="{{.ID}}"><button>Resume</button></form>
-{{else if eq .State "running"}}<a href="/open/{{.ID}}">{{.IDE}} · started {{.Started.Format "15:04"}}</a> · <span class="state">● Running</span>
-<form class="inline" method="post" action="/suspend"><input type="hidden" name="id" value="{{.ID}}"><button>Suspend</button></form>
-{{else}}{{.IDE}} · started {{.Started.Format "15:04"}} · <span class="state">◐ {{.State}}</span>
-{{end}}<form class="inline" method="post" action="/quit"><input type="hidden" name="id" value="{{.ID}}"><button>Quit</button></form></p>
-{{else}}<p>None yet.</p>{{end}}
-<h2>New session</h2>
-<form method="post" action="/start">{{range .IDEs}}<button name="ide" value="{{.}}">{{.}}</button> {{end}}</form>`))
-
-var suspendedPage = template.Must(template.New("suspended").Parse(`<!doctype html><meta charset="utf-8">
-<title>Suspended · Atelier</title>` + style + devBanner + `
-{{with .Session}}<h1>{{.IDE}} is suspended</h1>
-<p>Its files are safe. Resuming takes about as long as starting a session.</p>
-<form method="post" action="/resume"><input type="hidden" name="id" value="{{.ID}}"><button autofocus>Resume</button></form>{{end}}
-<p><a href="/">Back to Atelier</a></p>`))
-
-var errorPage = template.Must(template.New("error").Parse(`<!doctype html><meta charset="utf-8">
-<title>Atelier</title>` + style + `
-<p>{{.Message}}</p><p><a href="{{.Back}}">Back to Atelier</a></p>`))

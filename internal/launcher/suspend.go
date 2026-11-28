@@ -24,28 +24,28 @@ var ErrBusy = errors.New("session busy: try again in a moment")
 // than stopped with its unsaved state lost.
 var ErrNotSaved = errors.New("the IDE could not save its state, so the session was left running; save your work and try again")
 
-// claim marks user's session id busy for one operation, if it is in state want.
-func (l *Launcher) claim(user, id, want string) (*Session, error) {
+// claim marks user's session id as doing one operation, if it is in state want.
+func (l *Launcher) claim(user, id, want, doing string) (*Session, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, ok := l.sessions[id]
 	if !ok || s.Owner != user {
 		return nil, ErrNotFound
 	}
-	if s.busy {
+	if s.Doing != "" {
 		return nil, ErrBusy
 	}
 	if s.State != want {
 		return nil, fmt.Errorf("session %s is %s, not %s", id, s.State, want)
 	}
-	s.busy = true
+	s.Doing = doing
 	return s, nil
 }
 
 // release ends the operation claim began, leaving the session in state.
 func (l *Launcher) release(s *Session, state string) {
 	l.mu.Lock()
-	s.State, s.busy = state, false
+	s.State, s.Doing = state, ""
 	l.mu.Unlock()
 }
 
@@ -56,7 +56,7 @@ func (l *Launcher) release(s *Session, state string) {
 // suspend the user asked for never throws away what is in memory
 // (atelier-0740cf8-N1).
 func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
-	s, err := l.claim(user, id, StateRunning)
+	s, err := l.claim(user, id, StateRunning, DoingSuspend)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 // start does. On failure the container is stopped again and the session stays
 // suspended, its files untouched.
 func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error) {
-	s, err := l.claim(user, id, StateSuspended)
+	s, err := l.claim(user, id, StateSuspended, DoingResume)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error
 	}
 	l.mu.Lock()
 	s.Route = proxy.Route{Target: target, StripPrefix: strip}
-	s.State, s.busy = StateRunning, false
+	s.State, s.Doing = StateRunning, ""
 	out := *s
 	l.mu.Unlock()
 	l.log.Info("session resumed", "session", id, "owner", user)

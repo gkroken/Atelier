@@ -82,7 +82,8 @@ func accounts(name string) (account.Account, error) {
 type runningBackend struct {
 	mu       sync.Mutex
 	creates  int
-	execCode int // what Exec (the IDE's suspend step) exits with
+	execCode int           // what Exec (the IDE's suspend step) exits with
+	execHold chan struct{} // if set, Exec waits for it to close
 }
 
 func (b *runningBackend) Create(context.Context, backend.Spec) (string, error) {
@@ -96,8 +97,12 @@ func (b *runningBackend) Stop(context.Context, string, time.Duration) error { re
 func (b *runningBackend) Remove(context.Context, string) error              { return nil }
 func (b *runningBackend) Exec(context.Context, string, []string) (int, error) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.execCode, nil
+	hold, code := b.execHold, b.execCode
+	b.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	return code, nil
 }
 func (b *runningBackend) List(context.Context, string) ([]backend.Container, error) {
 	return nil, nil
@@ -272,7 +277,7 @@ func TestSignInStartOpen(t *testing.T) {
 		t.Errorf("a successful sign-in was delayed: %v", e.slept)
 	}
 	id := e.start(b)
-	if w := b.do("GET", mainOrigin+"/", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), "Signed in as alice") {
+	if w := b.do("GET", mainOrigin+"/", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="muted">alice</span>`) {
 		t.Fatalf("home: %d %s", w.Code, w.Body)
 	}
 	e.ideGot = nil
@@ -326,7 +331,7 @@ func TestSpellingsShareOneAccount(t *testing.T) {
 	a2.signIn("ALICE", "pw-a")
 	a3.signIn("alice@corp", "pw-a")
 	for _, b := range []*browser{a2, a3} {
-		if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), "Signed in as alice.") {
+		if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), "/open/"+id) || !strings.Contains(w.Body.String(), `<span class="muted">alice</span>`) {
 			t.Errorf("home: %s", w.Body)
 		}
 		if w := b.open(id); w.Code != 200 {

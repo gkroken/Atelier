@@ -46,9 +46,16 @@ type Session struct {
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
-	// busy is set while a suspend, resume or quit is under way, so they don't overlap.
-	busy bool
+	// Doing is "suspending" or "resuming" while that is under way, else "". Only one
+	// suspend, resume or quit runs at a time; Resolve doesn't route while one does.
+	Doing string
 }
+
+// What a session can be Doing.
+const (
+	DoingSuspend = "suspending"
+	DoingResume  = "resuming"
+)
 
 // Identify returns who is making a request, or false if nobody is signed in.
 type Identify func(r *http.Request) (user string, ok bool)
@@ -282,12 +289,12 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	if !ok {
 		return proxy.Route{}, proxy.ErrNoSession
 	}
-	// State, busy and Route change under l.mu (suspend, resume): read them under it
+	// State, Doing and Route change under l.mu (suspend, resume): read them under it
 	// too (atelier-0740cf8-F2).
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, found := l.sessions[id]
-	if !found || s.Owner != user || s.State != StateRunning || s.busy {
+	if !found || s.Owner != user || s.State != StateRunning || s.Doing != "" {
 		return proxy.Route{}, proxy.ErrNoSession
 	}
 	return s.Route, nil
@@ -314,7 +321,7 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 		l.mu.Unlock()
 		return ErrNotFound
 	}
-	if s.busy {
+	if s.Doing != "" {
 		l.mu.Unlock()
 		return ErrBusy
 	}

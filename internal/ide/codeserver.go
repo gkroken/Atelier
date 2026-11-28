@@ -18,6 +18,7 @@ package ide
 var CodeServer = Definition{
 	Name:       "code-server",
 	Title:      "VS Code",
+	Mark:       "{ }",
 	Image:      "codercom/code-server:4.145.2",
 	Port:       8080,
 	Entrypoint: []string{"/bin/sh", "-c"},
