@@ -68,7 +68,10 @@ type Store struct {
 	log     *slog.Logger
 	// deletes are ended sign-ins not yet deleted from the Persist: kept until a
 	// delete succeeds, so a sign-out isn't undone by the next restart.
-	deletes map[[32]byte]bool
+	// Each queued delete has a number (deleteSeq), so a delete's success clears only
+	// the request it carried, never one queued again since (atelier-e3c5028-F2).
+	deletes   map[[32]byte]uint64
+	deleteSeq uint64
 }
 
 // Persist is where sign-ins outlive the process. Its writes happen outside the
@@ -112,7 +115,7 @@ func New() *Store {
 	return &Store{
 		Idle: DefaultIdle, Max: DefaultMax, now: time.Now,
 		main: map[[32]byte]*Login{}, sessions: map[[32]byte]*Login{}, tickets: map[[32]byte]ticket{},
-		deletes: map[[32]byte]bool{}, log: slog.New(slog.DiscardHandler),
+		deletes: map[[32]byte]uint64{}, log: slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -142,13 +145,13 @@ func (s *Store) restore(ctx context.Context, p Persist, resolve Resolver, log *s
 	for _, sv := range saved {
 		l := &Login{Method: sv.Method, Created: sv.Created, seen: sv.Seen, savedSeen: sv.Seen, main: sv.Main, sessions: map[[32]byte]bool{}}
 		if s.expired(l, now) {
-			s.deletes[sv.Main] = true
+			s.queueDelete(sv.Main)
 			continue
 		}
 		acct, err := resolve(sv.Account)
 		switch {
 		case errors.Is(err, account.ErrNoAccount) || errors.Is(err, account.ErrRefused):
-			s.deletes[sv.Main] = true
+			s.queueDelete(sv.Main)
 			signedOut++
 			continue
 		case err != nil:
@@ -156,7 +159,7 @@ func (s *Store) restore(ctx context.Context, p Persist, resolve Resolver, log *s
 			skipped++
 			continue
 		case acct.UID != sv.UID || acct.Name != sv.Account:
-			s.deletes[sv.Main] = true
+			s.queueDelete(sv.Main)
 			signedOut++
 			continue
 		}
@@ -192,29 +195,48 @@ func (s *Store) do(what string, op func(context.Context) error) bool {
 	return true
 }
 
+// queueDelete queues (or queues again) the delete of a sign-in. Called with s.mu
+// held.
+func (s *Store) queueDelete(h [32]byte) {
+	s.deleteSeq++
+	s.deletes[h] = s.deleteSeq
+}
+
+// deletePending sends the queued deletes, and on success clears each one only if it
+// hasn't been queued again meanwhile. It returns how many remain pending. Called
+// without s.mu held.
+func (s *Store) deletePending(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	sent := make(map[[32]byte]uint64, len(s.deletes))
+	mains := make([][32]byte, 0, len(s.deletes))
+	for h, n := range s.deletes {
+		sent[h] = n
+		mains = append(mains, h)
+	}
+	s.mu.Unlock()
+	if len(mains) == 0 {
+		return 0, nil
+	}
+	err := s.persist.Delete(ctx, mains)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		for h, n := range sent {
+			if s.deletes[h] == n {
+				delete(s.deletes, h)
+			}
+		}
+	}
+	return len(s.deletes), err
+}
+
 // flushDeletes deletes ended sign-ins from the Persist; failures are kept to retry.
 // Called without s.mu held.
 func (s *Store) flushDeletes() {
 	if s.persist == nil {
 		return
 	}
-	s.mu.Lock()
-	if len(s.deletes) == 0 {
-		s.mu.Unlock()
-		return
-	}
-	mains := make([][32]byte, 0, len(s.deletes))
-	for h := range s.deletes {
-		mains = append(mains, h)
-	}
-	s.mu.Unlock()
-	if s.do("sign-out", func(ctx context.Context) error { return s.persist.Delete(ctx, mains) }) {
-		s.mu.Lock()
-		for _, h := range mains {
-			delete(s.deletes, h)
-		}
-		s.mu.Unlock()
-	}
+	s.do("sign-out", func(ctx context.Context) error { _, err := s.deletePending(ctx); return err })
 }
 
 // touch writes l's last use if it's due. Called without s.mu held.
@@ -261,24 +283,7 @@ func (s *Store) Flush(ctx context.Context) int {
 	if s.persist == nil {
 		return 0
 	}
-	s.mu.Lock()
-	mains := make([][32]byte, 0, len(s.deletes))
-	for h := range s.deletes {
-		mains = append(mains, h)
-	}
-	s.mu.Unlock()
-	if len(mains) == 0 {
-		return 0
-	}
-	if err := s.persist.Delete(ctx, mains); err != nil {
-		return len(mains)
-	}
-	s.mu.Lock()
-	for _, h := range mains {
-		delete(s.deletes, h)
-	}
-	n := len(s.deletes)
-	s.mu.Unlock()
+	n, _ := s.deletePending(ctx)
 	return n
 }
 
@@ -312,7 +317,7 @@ func (s *Store) Create(acct account.Account, method string) (string, *Login) {
 		// (atelier-e3c5028-F2).
 		s.mu.Lock()
 		if s.main[h] != l {
-			s.deletes[h] = true
+			s.queueDelete(h)
 		}
 		s.mu.Unlock()
 		s.flushDeletes()
@@ -422,7 +427,7 @@ func (s *Store) End(l *Login) {
 // end forgets l and queues its delete. Called with s.mu held.
 func (s *Store) end(l *Login) {
 	if s.persist != nil {
-		s.deletes[l.main] = true
+		s.queueDelete(l.main)
 	}
 	delete(s.main, l.main)
 	for h := range l.sessions {
