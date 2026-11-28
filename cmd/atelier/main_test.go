@@ -104,13 +104,18 @@ func TestOpenDatabaseRefusesAnUnreachableServer(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	ln.Close() // nothing listens there now
-	url := "postgres://atelier@" + addr + "/atelier?sslmode=disable&connect_timeout=5"
+	url := "postgres://atelier@" + addr + "/atelier?sslmode=disable&connect_timeout=5&application_name=MARKER-in-url"
 	pool, err := openDatabase(url, slog.New(slog.DiscardHandler))
 	if err == nil {
 		pool.Close()
 		t.Fatal("opened")
 	}
-	if !strings.Contains(err.Error(), "database.url is "+url) {
-		t.Errorf("error %q doesn't name the URL", err)
+	host, port, _ := net.SplitHostPort(addr)
+	if want := "database user=atelier host=" + host + " port=" + port + " database=atelier"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q doesn't say %q", err, want)
+	}
+	// Described from its parsed settings, never printed (atelier-9f46558-F1).
+	if strings.Contains(err.Error(), "MARKER") || strings.Contains(err.Error(), "postgres://") {
+		t.Errorf("error %q prints the URL", err)
 	}
 }

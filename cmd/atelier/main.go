@@ -143,21 +143,21 @@ func run() error {
 }
 
 // openDatabase connects and brings the schema up to date before anything is served:
-// Atelier doesn't start on a database it can't use. The URL holds no password
-// (config refuses one), so it can be logged.
+// Atelier doesn't start on a database it can't use. Logs and errors name the server
+// through db.Describe, never the URL (atelier-9f46558-F1).
 func openDatabase(dbURL string, log *slog.Logger) (*pgxpool.Pool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	pool, err := db.Open(ctx, dbURL)
 	if err != nil {
-		return nil, fmt.Errorf("%w (database.url is %s)", err, dbURL)
+		return nil, fmt.Errorf("%w (database %s)", err, db.Describe(dbURL))
 	}
 	n, err := db.Migrate(ctx, pool)
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	log.Info("database ready", "url", dbURL, "migrations_applied", n)
+	log.Info("database ready", "database", db.Describe(dbURL), "migrations_applied", n)
 	return pool, nil
 }
 

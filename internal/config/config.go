@@ -392,7 +392,16 @@ func databaseURLProblem(s string) string {
 	if _, ok := u.User.Password(); ok {
 		return "has a password in it; put it in PGPASSWORD or a .pgpass file instead, so it's never in the file"
 	}
-	for k := range u.Query() {
+	if u.Fragment != "" || u.RawFragment != "" || strings.Contains(s, "#") {
+		return "has a #fragment; a database URL has none"
+	}
+	// ParseQuery, not u.Query(): Query silently drops what it can't parse, and a
+	// malformed parameter could carry a password past this check (atelier-9f46558-F1).
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "has a malformed query string"
+	}
+	for k := range q {
 		if k == "password" || k == "sslpassword" {
 			return "has a " + k + " parameter; put the password in PGPASSWORD or a .pgpass file instead, so it's never in the file"
 		}

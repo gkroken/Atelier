@@ -295,3 +295,21 @@ func TestSchemaChecks(t *testing.T) {
 		t.Errorf("%d login cookies outlived their login", n)
 	}
 }
+
+func TestDescribeNeverPrintsTheURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"postgres:///atelier?host=/var/run/postgresql&user=atelier":          "user=atelier host=/var/run/postgresql port=5432 database=atelier",
+		"postgres://svc@db.example.org:6543/atelier?application_name=MARKER": "user=svc host=db.example.org port=6543 database=atelier",
+		// Config refuses passwords; Describe still wouldn't print one.
+		"postgres://svc:MARKER@db.example.org/atelier": "user=svc host=db.example.org port=5432 database=atelier",
+		"not a url MARKER": "an unparseable database URL",
+	} {
+		got := Describe(url)
+		if got != want {
+			t.Errorf("Describe(%q) = %q, want %q", url, got, want)
+		}
+		if strings.Contains(got, "MARKER") {
+			t.Errorf("Describe(%q) prints part of the URL: %q", url, got)
+		}
+	}
+}

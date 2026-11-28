@@ -50,6 +50,18 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+// Describe names the server and database a URL points at, from the parsed settings
+// only (user, host, port, database), for logs and errors: never the URL itself, which
+// is configuration input and may hold what it shouldn't (atelier-9f46558-F1).
+func Describe(url string) string {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return "an unparseable database URL"
+	}
+	c := cfg.ConnConfig
+	return fmt.Sprintf("user=%s host=%s port=%d database=%s", c.User, c.Host, c.Port, c.Database)
+}
+
 type migration struct {
 	version int
 	name    string
