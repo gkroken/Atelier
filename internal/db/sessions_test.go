@@ -68,10 +68,22 @@ func TestSessionsLifecycle(t *testing.T) {
 		{"started after end", func() error { return s.Started(c, sid, "c1", "x") }, false},
 		{"unknown session", func() error { return s.End(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", launcher.EndQuit) }, false},
 	}
+	since := live[0].Since
+	first := since
 	for _, st := range steps {
 		if err := st.do(); (err == nil) != st.ok {
 			t.Errorf("%s: err = %v, want ok=%v", st.name, err, st.ok)
 		}
+		// Live reads when the row entered its state: set by each move, never back.
+		if live, _ := s.Live(c); len(live) == 1 {
+			if live[0].Since.Before(since) || live[0].Since.IsZero() {
+				t.Errorf("%s: Since %v went back from %v", st.name, live[0].Since, since)
+			}
+			since = live[0].Since
+		}
+	}
+	if !since.After(first) {
+		t.Errorf("Since never moved on from %v", first)
 	}
 	if live, _ := s.Live(c); len(live) != 0 {
 		t.Errorf("ended session still live: %+v", live)

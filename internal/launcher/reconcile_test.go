@@ -83,8 +83,8 @@ func TestStartRecordsTheSession(t *testing.T) {
 	}
 	r, ok := liveRecord(t, st, s.ID)
 	want := Record{ID: s.ID, Owner: "alice", UID: 4321, IDE: "fake", Image: "fake:1", ImageID: "sha256:fake:1",
-		ContainerID: s.ContainerID, State: StateRunning, Created: s.Started}
-	if !ok || r != want {
+		ContainerID: s.ContainerID, State: StateRunning, Created: s.Started, Since: r.Since}
+	if !ok || r != want || r.Since.Before(s.Started) {
 		t.Errorf("record = %+v\nwant %+v", r, want)
 	}
 }

@@ -34,8 +34,13 @@ func TestSuspendAndResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(2 * time.Millisecond)
 	if err := l.Suspend(context.Background(), "alice", s.ID); err != nil {
 		t.Fatal(err)
+	}
+	suspendedAt := l.List("alice")[0].Since
+	if !suspendedAt.After(s.Since) {
+		t.Errorf("Since %v not moved on from the start's %v", suspendedAt, s.Since)
 	}
 	if strings.Join(be.execs, "|") != s.ContainerID+" save it" || strings.Join(be.lifecycle, "|") != "start "+s.ContainerID+"|stop "+s.ContainerID {
 		t.Errorf("execs %v, lifecycle %v: want the save step, then a stop", be.execs, be.lifecycle)
@@ -59,6 +64,9 @@ func TestSuspendAndResume(t *testing.T) {
 	}
 	if r, _ := liveRecord(t, st, s.ID); r.State != StateRunning {
 		t.Errorf("row %s after resume", r.State)
+	}
+	if !got.Since.After(suspendedAt) {
+		t.Errorf("Since %v not moved on by the resume", got.Since)
 	}
 	if k := rec.kinds(s.ID); strings.Join(k, ",") != "session_start:alice:,session_suspend:alice:,session_resume:alice:" {
 		t.Errorf("audit %v", k)
@@ -328,6 +336,10 @@ func TestSuspendedSessionAcrossARestart(t *testing.T) {
 	}
 	if got := l.List("alice"); len(got) != 1 || got[0].State != StateSuspended {
 		t.Fatalf("listed %+v", got)
+	}
+	// Suspended since when it was suspended, as stored, not since the restart.
+	if r, _ := liveRecord(t, st, s.ID); !l.List("alice")[0].Since.Equal(r.Since) || r.Since.IsZero() {
+		t.Errorf("Since %v, stored %v", l.List("alice")[0].Since, r.Since)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

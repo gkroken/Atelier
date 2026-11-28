@@ -43,6 +43,8 @@ type Session struct {
 	Started     time.Time
 	// State is StateRunning or StateSuspended. Only a running session is routed.
 	State string
+	// Since is when it entered State (for a session adopted at startup, as stored).
+	Since time.Time
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
@@ -225,16 +227,20 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 		ID: id, Owner: acct.Name, IDE: def.Name, ContainerID: cid,
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: now,
+		Since:   now,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,
 	}
+	// The caller gets a copy, as from Resume and List: State, Since, Doing and Route
+	// change later under l.mu.
+	out := *s
 	l.mu.Lock()
 	l.sessions[id] = s
 	l.mu.Unlock()
 	l.log.Info("session started", "session", id, "owner", acct.Name, "ide", def.Name)
 	l.record(audit.SessionStart, acct.Name, id, "ide", def.Name, "image", def.Image, "image_id", st.Image, "container", cid)
-	return s, nil
+	return &out, nil
 }
 
 // waitHealthy polls the container until it has an address and the IDE's health check

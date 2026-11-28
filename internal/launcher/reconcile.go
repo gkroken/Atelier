@@ -87,6 +87,8 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 				if s.State == StateSuspended && r.State == StateRunning {
 					// Its container stopped (a crash mid-suspend, or the IDE died): kept
 					// as suspended, files and saved state intact, rather than removed.
+					// When it stopped isn't known: counted from when Atelier found it.
+					s.Since = time.Now()
 					l.storeOp(ctx, "record suspend", sid, func(c context.Context) error { return l.store.Suspended(c, sid) })
 				}
 				l.mu.Lock()
@@ -189,6 +191,7 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		ID: r.ID, Owner: r.Owner, IDE: r.IDE, ContainerID: r.ContainerID,
 		Route:   proxy.Route{StripPrefix: strip},
 		Started: r.Created,
+		Since:   r.Since,
 		State:   StateSuspended,
 		cleanup: def.Cleanup,
 		port:    port,

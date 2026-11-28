@@ -64,6 +64,7 @@ type Record struct {
 	ContainerID string // empty until started
 	State       string
 	Created     time.Time
+	Since       time.Time // when it entered State (as Live reads it)
 }
 
 // MemStore is a Store that keeps nothing across restarts: for tests, and for code
@@ -92,7 +93,7 @@ func (m *MemStore) Begin(_ context.Context, r Record) error {
 	if _, ok := m.recs[r.ID]; ok {
 		return fmt.Errorf("session %s: already recorded", r.ID)
 	}
-	r.State = StateStarting
+	r.State, r.Since = StateStarting, time.Now()
 	m.recs[r.ID] = &r
 	return nil
 }
@@ -108,7 +109,7 @@ func (m *MemStore) move(id, from, to string, set func(*Record)) error {
 	if !ok || r.State != from {
 		return fmt.Errorf("session %s: not %s", id, from)
 	}
-	r.State = to
+	r.State, r.Since = to, time.Now()
 	if set != nil {
 		set(r)
 	}

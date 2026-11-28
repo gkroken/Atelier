@@ -51,7 +51,7 @@ func TestDashboardActionsPerState(t *testing.T) {
 		want      map[string]bool
 	}{
 		{run, "Running", map[string]bool{"open": true, "suspend": true, "quit": true, "resume": false}},
-		{sus, "Suspended", map[string]bool{"open": false, "suspend": false, "quit": true, "resume": true}},
+		{sus, "Suspended just now", map[string]bool{"open": false, "suspend": false, "quit": true, "resume": true}},
 		{busy, "Suspending…", map[string]bool{"open": false, "suspend": false, "quit": false, "resume": false}},
 	} {
 		row := rowOf(page, tc.id)
@@ -165,5 +165,21 @@ func TestListWords(t *testing.T) {
 		if got := listWords(w); got != want {
 			t.Errorf("listWords(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestAgo(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	for d, want := range map[time.Duration]string{
+		10 * time.Second: "just now", time.Minute: "1 minute ago", 5 * time.Minute: "5 minutes ago",
+		time.Hour: "1 hour ago", 23 * time.Hour: "23 hours ago", 30 * time.Hour: "yesterday",
+		50 * time.Hour: "2 days ago", 41 * 24 * time.Hour: "41 days ago",
+	} {
+		if got := ago(now, now.Add(-d)); got != want {
+			t.Errorf("ago(%v) = %q, want %q", d, got, want)
+		}
+	}
+	if ago(now, time.Time{}) != "" {
+		t.Error("zero time")
 	}
 }

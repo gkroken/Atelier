@@ -103,7 +103,7 @@ func (s *Sessions) End(ctx context.Context, id, reason string) error {
 // Live implements launcher.Store.
 func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, account, uid, ide, image, coalesce(image_digest, ''),
-		coalesce(container_id, ''), state, created_at
+		coalesce(container_id, ''), state, created_at, state_since
 		FROM sessions WHERE state <> 'ended' ORDER BY created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("live sessions: %w", err)
@@ -111,7 +111,7 @@ func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (launcher.Record, error) {
 		var r launcher.Record
 		var uid int64
-		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created)
+		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created, &r.Since)
 		r.UID = int(uid)
 		return r, err
 	})

@@ -45,6 +45,9 @@ func (l *Launcher) claim(user, id, want, doing string) (*Session, error) {
 // release ends the operation claim began, leaving the session in state.
 func (l *Launcher) release(s *Session, state string) {
 	l.mu.Lock()
+	if s.State != state {
+		s.Since = time.Now()
+	}
 	s.State, s.Doing = state, ""
 	l.mu.Unlock()
 }
@@ -128,7 +131,7 @@ func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error
 	}
 	l.mu.Lock()
 	s.Route = proxy.Route{Target: target, StripPrefix: strip}
-	s.State, s.Doing = StateRunning, ""
+	s.State, s.Doing, s.Since = StateRunning, "", time.Now()
 	out := *s
 	l.mu.Unlock()
 	l.log.Info("session resumed", "session", id, "owner", user)

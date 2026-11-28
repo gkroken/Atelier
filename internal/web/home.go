@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,11 +33,36 @@ func (f *Front) row(s launcher.Session) row {
 		r.Busy, r.Icon, r.Class = true, "◐", "busy"
 		r.StateText = map[string]string{launcher.DoingSuspend: "Suspending…", launcher.DoingResume: "Resuming…"}[s.Doing]
 	case s.State == launcher.StateSuspended:
-		r.Suspended, r.Icon, r.Class, r.StateText = true, "❚❚", "suspended", "Suspended"
+		r.Suspended, r.Icon, r.Class, r.StateText = true, "❚❚", "suspended", "Suspended "+ago(f.now(), s.Since)
 	default:
 		r.Running, r.Icon, r.Class, r.StateText = true, "●", "running", "Running"
 	}
 	return r
+}
+
+// ago says how long before now t was, in the words a person would use.
+func ago(now, t time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case t.IsZero():
+		return ""
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return plural(int(d/time.Minute), "minute") + " ago"
+	case d < 24*time.Hour:
+		return plural(int(d/time.Hour), "hour") + " ago"
+	case d < 48*time.Hour:
+		return "yesterday"
+	}
+	return plural(int(d/(24*time.Hour)), "day") + " ago"
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
 }
 
 // when is a time of day for today, else a date as well.
