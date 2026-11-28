@@ -32,7 +32,7 @@ func TestMinimalGetsDefaults(t *testing.T) {
 	want := Config{
 		Server: Server{Listen: "127.0.0.1:8080", MainHost: "atelier.example.org", SessionsHost: "sessions.atelier.example.org"},
 		Auth:   Auth{PAM: &PAM{Service: "atelier"}},
-		Docker: Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions"},
+		Docker: Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions", Bridge: "atelier0"},
 	}
 	if !reflect.DeepEqual(*c, want) {
 		t.Errorf("got %+v\nwant %+v", *c, want)
@@ -50,6 +50,9 @@ func TestDevOnLoopback(t *testing.T) {
 }
 
 func TestDockerDefaultsMatchTheBackend(t *testing.T) {
+	if DefaultDockerBridge != docker.DefaultBridge {
+		t.Errorf("config bridge %q, backend %q", DefaultDockerBridge, docker.DefaultBridge)
+	}
 	if DefaultDockerSocket != docker.DefaultSocket || DefaultDockerNetwork != docker.DefaultNetwork {
 		t.Errorf("config defaults %q %q, backend %q %q", DefaultDockerSocket, DefaultDockerNetwork, docker.DefaultSocket, docker.DefaultNetwork)
 	}
@@ -145,6 +148,8 @@ func TestRefusals(t *testing.T) {
 		{"dev with settings", strings.Replace(minimal, "  pam: {}", "  dev: {password: x}", 1), "auth.dev.password: unknown key"},
 		{"relative socket", minimal + "docker:\n  socket: docker.sock\n", "docker.socket: want an absolute"},
 		{"bad network", minimal + "docker:\n  network: -x\n", "docker.network: want a Docker network name"},
+		{"bridge name too long", minimal + "docker:\n  bridge: atelier-sessions0\n", "docker.bridge: want a network interface name"},
+		{"bridge name with a quote", minimal + "docker:\n  bridge: 'a\"b'\n", "docker.bridge: want a network interface name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Load([]byte(tc.doc), env(vars))

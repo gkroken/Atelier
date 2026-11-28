@@ -86,7 +86,7 @@ func run() error {
 		return err
 	}
 
-	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network)
+	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network, cfg.Docker.Bridge)
 	logins := login.New()
 	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log})
 	front := web.New(web.Options{

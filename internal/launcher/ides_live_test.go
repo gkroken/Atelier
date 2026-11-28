@@ -30,7 +30,7 @@ import (
 func liveSession(t *testing.T, def ide.Definition, netName string) (front string, s *Session, acct Account) {
 	t.Helper()
 	acct = liveAccount(t)
-	be := docker.New(docker.DefaultSocket, netName)
+	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	l := New(be, headerIdentify, Options{Logger: quiet})

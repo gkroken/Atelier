@@ -38,3 +38,5 @@ auth:
 docker:
   socket: /var/run/docker.sock
   network: atelier-sessions
+  # The session network's bridge; deploy/firewall/atelier.nft names it.
+  bridge: atelier0

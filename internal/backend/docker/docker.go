@@ -37,6 +37,14 @@ const DefaultNetwork = "atelier-sessions"
 // the proxy dials them.
 const iccOption = "com.docker.network.bridge.enable_icc"
 
+// bridgeOption names the session network's Linux bridge, so the host firewall can
+// name it too (deploy/firewall, ADR-0015). Without it Docker names the bridge
+// br-<network ID>, which changes whenever the network is made again.
+const bridgeOption = "com.docker.network.bridge.name"
+
+// DefaultBridge is the session network's bridge interface in production.
+const DefaultBridge = "atelier0"
+
 // ErrNetworkNotIsolated: the session network exists but lets containers reach each
 // other. Atelier refuses to start sessions on it rather than change it.
 var ErrNetworkNotIsolated = errors.New("session network does not isolate containers")
@@ -45,13 +53,16 @@ var ErrNetworkNotIsolated = errors.New("session network does not isolate contain
 type Backend struct {
 	client  *http.Client
 	network string
+	bridge  string
 }
 
 var _ backend.Backend = (*Backend)(nil)
 
 // New returns a Backend that dials the daemon at socketPath and puts every session on the
-// bridge network named network (DefaultNetwork in production), creating it on first use.
-func New(socketPath, network string) *Backend {
+// bridge network named network (DefaultNetwork in production), creating it on first use
+// with the Linux bridge named bridge (DefaultBridge in production). An empty bridge lets
+// Docker name it, which only tests do: the host firewall can't name such a bridge.
+func New(socketPath, network, bridge string) *Backend {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
@@ -60,7 +71,7 @@ func New(socketPath, network string) *Backend {
 		MaxIdleConns:    4,
 		IdleConnTimeout: 30 * time.Second,
 	}
-	return &Backend{client: &http.Client{Transport: tr}, network: network}
+	return &Backend{client: &http.Client{Transport: tr}, network: network, bridge: bridge}
 }
 
 // createBody is the subset of POST /containers/create that Atelier sets. Fields left out
@@ -184,10 +195,14 @@ func (b *Backend) ensureNetwork(ctx context.Context) error {
 	var info networkInfo
 	err := b.do(ctx, http.MethodGet, path, nil, "", &info)
 	if errors.Is(err, backend.ErrNotFound) {
+		opts := map[string]string{iccOption: "false"}
+		if b.bridge != "" {
+			opts[bridgeOption] = b.bridge
+		}
 		body := map[string]any{
 			"Name":    b.network,
 			"Driver":  "bridge",
-			"Options": map[string]string{iccOption: "false"},
+			"Options": opts,
 			"Labels":  map[string]string{"atelier.network": "sessions"},
 		}
 		cerr := b.do(ctx, http.MethodPost, "/networks/create", body, "", nil)
@@ -203,6 +218,10 @@ func (b *Backend) ensureNetwork(ctx context.Context) error {
 	}
 	if info.Driver != "bridge" || info.Options[iccOption] != "false" {
 		return fmt.Errorf("%w: %s (driver %q, %s=%q)", ErrNetworkNotIsolated, b.network, info.Driver, iccOption, info.Options[iccOption])
+	}
+	if b.bridge != "" && info.Options[bridgeOption] != b.bridge {
+		return fmt.Errorf("%w: %s has bridge %q, but the host firewall expects %q; remove the network (docker network rm %s) with no sessions running, and Atelier makes it again",
+			ErrNetworkNotIsolated, b.network, info.Options[bridgeOption], b.bridge, b.network)
 	}
 	return nil
 }

@@ -37,7 +37,7 @@ func TestLiveRStudioSessionsKeepSeparateState(t *testing.T) {
 		t.Skip("run as a non-root user: sessions never run as root")
 	}
 	const net_ = "atelier-live-ide-net"
-	b := docker.New(docker.DefaultSocket, net_)
+	b := docker.New(docker.DefaultSocket, net_, "")
 	t.Cleanup(func() {
 		// Best effort, after the containers (cleanups run last-in first-out).
 		c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

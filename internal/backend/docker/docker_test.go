@@ -63,11 +63,11 @@ func newFake(t *testing.T) (*fakeDaemon, *Backend) {
 	})}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
-	return f, New(sock, "atelier-test-net")
+	return f, New(sock, "atelier-test-net", "atltest0")
 }
 
 // isolatedNet answers the network lookup with an ICC-off bridge.
-const isolatedNet = `{"Driver":"bridge","Options":{"com.docker.network.bridge.enable_icc":"false"}}`
+const isolatedNet = `{"Driver":"bridge","Options":{"com.docker.network.bridge.enable_icc":"false","com.docker.network.bridge.name":"atltest0"}}`
 
 func (f *fakeDaemon) on(key string, status int, resp string) {
 	f.mu.Lock()
@@ -317,7 +317,7 @@ func TestCreateMakesTheSessionNetworkWithICCOff(t *testing.T) {
 	if err := json.Unmarshal(f.bodies["POST /networks/create"], &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Name != "atelier-test-net" || body.Driver != "bridge" || body.Options[iccOption] != "false" {
+	if body.Name != "atelier-test-net" || body.Driver != "bridge" || body.Options[iccOption] != "false" || body.Options[bridgeOption] != "atltest0" {
 		t.Errorf("network create = %+v", body)
 	}
 }
@@ -329,6 +329,9 @@ func TestCreateRefusesANetworkThatIsNotIsolated(t *testing.T) {
 		"icc on":      `{"Driver":"bridge","Options":{"com.docker.network.bridge.enable_icc":"true"}}`,
 		"icc default": `{"Driver":"bridge","Options":{}}`,
 		"not bridge":  `{"Driver":"overlay","Options":{"com.docker.network.bridge.enable_icc":"false"}}`,
+		// Isolated, but not on the bridge the host firewall names.
+		"docker's bridge name": `{"Driver":"bridge","Options":{"com.docker.network.bridge.enable_icc":"false"}}`,
+		"another bridge":       `{"Driver":"bridge","Options":{"com.docker.network.bridge.enable_icc":"false","com.docker.network.bridge.name":"docker0"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, b := newFake(t)

@@ -99,6 +99,9 @@ type Docker struct {
 	Socket string `json:"socket,omitempty"`
 	// Network is the session network. Default atelier-sessions.
 	Network string `json:"network,omitempty"`
+	// Bridge is the session network's Linux bridge, the interface the host firewall
+	// names (deploy/firewall). Default atelier0.
+	Bridge string `json:"bridge,omitempty"`
 }
 
 // Defaults for fields left out. The Docker ones match internal/backend/docker (a test).
@@ -107,6 +110,7 @@ const (
 	DefaultUsernameClaim = "preferred_username"
 	DefaultDockerSocket  = "/var/run/docker.sock"
 	DefaultDockerNetwork = "atelier-sessions"
+	DefaultDockerBridge  = "atelier0"
 )
 
 // LoadFile reads and loads the file at path, with the process environment.
@@ -350,6 +354,9 @@ func (c *Config) defaults() {
 	if c.Docker.Network == "" {
 		c.Docker.Network = DefaultDockerNetwork
 	}
+	if c.Docker.Bridge == "" {
+		c.Docker.Bridge = DefaultDockerBridge
+	}
 }
 
 var (
@@ -359,6 +366,9 @@ var (
 	serviceRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	claimRE   = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 	networkRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	// bridgeRE: a Linux interface name (at most 15 bytes), kept to characters nft
+	// needs no quoting for.
+	bridgeRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,14}$`)
 )
 
 // LoopbackListen reports whether a listen address is reachable from this machine only.
@@ -451,6 +461,9 @@ func (c *Config) validate() error {
 	}
 	if !networkRE.MatchString(c.Docker.Network) {
 		bad("docker.network", "want a Docker network name, got %q", c.Docker.Network)
+	}
+	if !bridgeRE.MatchString(c.Docker.Bridge) {
+		bad("docker.bridge", "want a network interface name of at most 15 lowercase letters, digits, - or _, got %q", c.Docker.Bridge)
 	}
 	return errors.Join(errs...)
 }

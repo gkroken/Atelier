@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -130,7 +131,7 @@ func liveImage(t *testing.T) string {
 // liveBackend returns a Backend on a scratch session network, removed after the test.
 func liveBackend(t *testing.T) *Backend {
 	t.Helper()
-	b := New(DefaultSocket, liveNet)
+	b := New(DefaultSocket, liveNet, "")
 	t.Cleanup(func() {
 		// Best effort: another live test may still have containers on it.
 		_ = b.do(context.Background(), "DELETE", "/networks/"+liveNet, nil, "", nil)
@@ -212,5 +213,25 @@ func TestLiveSessionsCannotReachEachOther(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(out)); got != "blocked" {
 		t.Errorf("alice's session connecting to bob's %s: %s, want blocked", target, got)
+	}
+}
+
+// The session network's bridge has the name Atelier gives it, the one the host
+// firewall names (deploy/firewall).
+func TestLiveBridgeName(t *testing.T) {
+	liveImage(t)
+	bridge := fmt.Sprintf("atltest%04x", os.Getpid()&0xffff)
+	b := New(DefaultSocket, "atelier-live-bridge-net", bridge)
+	t.Cleanup(func() { _ = b.RemoveNetwork(context.Background()) })
+	if err := b.ensureNetwork(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := net.InterfaceByName(bridge); err != nil {
+		t.Errorf("no interface %s on the host: %v", bridge, err)
+	}
+	// The same network made again elsewhere with another name is refused.
+	other := New(DefaultSocket, "atelier-live-bridge-net", bridge+"x")
+	if err := other.ensureNetwork(context.Background()); !errors.Is(err, ErrNetworkNotIsolated) {
+		t.Errorf("a network on another bridge: %v", err)
 	}
 }

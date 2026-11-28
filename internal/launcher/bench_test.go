@@ -38,7 +38,7 @@ func TestLiveStartupBench(t *testing.T) {
 	}
 	acct := liveAccount(t)
 	const netName = "atelier-live-bench-net"
-	be := docker.New(docker.DefaultSocket, netName)
+	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	l := New(be, headerIdentify, Options{Logger: quiet})
@@ -145,7 +145,7 @@ http.server.ThreadingHTTPServer(("0.0.0.0", int(os.environ["ATELIER_PORT"])), ht
 func TestLiveFileFromSecondSessionSeenInFirst(t *testing.T) {
 	acct := liveAccount(t)
 	const netName = "atelier-live-share-net"
-	be := docker.New(docker.DefaultSocket, netName)
+	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
 	l := New(be, headerIdentify, Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)

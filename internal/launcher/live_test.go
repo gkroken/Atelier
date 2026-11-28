@@ -78,7 +78,7 @@ func browser(t *testing.T, user string) *http.Client {
 func TestLiveRStudioThroughTheProxy(t *testing.T) {
 	acct := liveAccount(t)
 	const netName = "atelier-live-launcher-net"
-	be := docker.New(docker.DefaultSocket, netName)
+	be := docker.New(docker.DefaultSocket, netName, "")
 	t.Cleanup(func() { removeNetwork(netName) })
 	l := New(be, headerIdentify, Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	front := httptest.NewServer(proxy.New(l, proxy.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}))
@@ -118,7 +118,7 @@ func TestLiveRStudioThroughTheProxy(t *testing.T) {
 
 // removeNetwork deletes a scratch network through the Docker API, best effort.
 func removeNetwork(name string) {
-	c := docker.New(docker.DefaultSocket, name)
+	c := docker.New(docker.DefaultSocket, name, "")
 	_ = c.RemoveNetwork(context.Background())
 }
 
