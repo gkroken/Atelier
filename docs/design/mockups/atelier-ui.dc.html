@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#2A2E33;color-scheme:light}
+input,textarea{background:#fff;color:#1F2328}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45;color:#1F2328;-webkit-font-smoothing:antialiased}
+a{color:#2F5D62}a:hover{color:#1F4246}
+button,input,textarea{font-family:inherit}
+@keyframes atspin{to{transform:rotate(360deg)}}
+@keyframes atfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display:flex;height:100vh;overflow:hidden">
+<nav aria-label="Screens" style="width:236px;flex:none;background:#1F2328;color:#C9CDD2;display:flex;flex-direction:column;overflow:auto">
+<div style="padding:16px 16px 12px;border-bottom:1px solid #33383E">
+<div style="color:#fff;font-weight:700;font-size:15px">Atelier · UI proposal</div>
+<div style="font-size:12px;color:#9AA1A9">Review build · 28 Nov 2026 · clickable</div>
+</div>
+<div style="padding:8px 8px 16px;display:flex;flex-direction:column;gap:1px">
+<sc-for list="{{ rail }}" as="it" hint-placeholder-count="12">
+<sc-if value="{{ it.isHead }}"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7E868F;padding:14px 8px 4px">{{ it.t }}</div></sc-if>
+<sc-if value="{{ it.isItem }}"><button onClick="{{ it.go }}" style="display:flex;gap:8px;align-items:baseline;text-align:left;border:0;border-radius:6px;padding:6px 8px;font-size:13px;line-height:1.3;cursor:pointer;background:{{ it.bg }};color:{{ it.fg }}" style-hover="background:#2C3238"><span style="width:26px;flex:none;font-variant-numeric:tabular-nums;color:#7E868F">{{ it.n }}</span><span>{{ it.t }}</span></button></sc-if>
+</sc-for>
+</div>
+</nav>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;background:#CFCBC3;overflow:auto">
+<div style="{{ frameStyle }}">
+<div style="height:36px;flex:none;background:#E9E6E0;border-bottom:1px solid #D6D2CA;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:#5B6169">
+<span style="background:#FAF9F7;border:1px solid #D6D2CA;border-radius:6px;padding:3px 10px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1F2328">{{ tabTitle }}</span>
+<span style="flex:1;min-width:0;background:#fff;border-radius:6px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">{{ url }}</span>
+</div>
+<div style="position:relative;flex:1;min-height:0">
+<div id="pages" style="position:absolute;inset:0;overflow:auto;background:#FAF9F7">
+<div style="{{ pageMin }}">
+<sc-if value="{{ showTop }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+<header style="height:56px;background:#fff;border-bottom:1px solid #E3E0DA;display:flex;align-items:center;padding:0 24px;gap:32px;position:relative;z-index:10">
+<a onClick="{{ goDash }}" style="font-weight:700;font-size:17px;letter-spacing:-0.01em;color:#1F2328;cursor:pointer;text-decoration:none">Atelier</a>
+<nav aria-label="Main" style="display:flex;gap:20px;align-self:stretch">
+<a onClick="{{ goDash }}" style="display:flex;align-items:center;font-size:14px;font-weight:600;color:{{ sessColor }};border-bottom:2px solid {{ sessBorder }};text-decoration:none;cursor:pointer;padding-top:2px">Sessions</a>
+<sc-if value="{{ isAdmin }}"><a onClick="{{ goAdmin }}" style="display:flex;align-items:center;font-size:14px;font-weight:600;color:{{ admColor }};border-bottom:2px solid {{ admBorder }};text-decoration:none;cursor:pointer;padding-top:2px">Administration</a></sc-if>
+</nav>
+<div style="margin-left:auto;position:relative">
+<button onClick="{{ toggleUserMenu }}" aria-haspopup="menu" aria-expanded="{{ userMenu }}" style="height:36px;padding:0 10px 0 6px;border:1px solid transparent;border-radius:6px;background:#fff;display:flex;align-items:center;gap:8px;font-size:14px;color:#1F2328;cursor:pointer" style-hover="border-color:#E3E0DA"><span>{{ userName }}</span><span style="color:#5B6169;font-size:11px">▾</span></button>
+<sc-if value="{{ userMenu }}">
+<div role="menu" style="position:absolute;right:0;top:44px;z-index:30;width:260px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.14);padding:6px;display:flex;flex-direction:column">
+<div style="padding:8px 10px 10px;border-bottom:1px solid #EDEBE6;margin-bottom:4px"><div style="font-weight:600">{{ userName }}</div><div style="font-size:13px;color:#5B6169">Signed in with Fjordvik ID</div></div>
+<button role="menuitem" onClick="{{ signOut }}" style="text-align:left;height:36px;padding:0 10px;border:0;background:transparent;border-radius:4px;font-size:14px;color:#1F2328;cursor:pointer" style-hover="background:#F3F1ED">Sign out</button>
+<div style="padding:6px 10px 6px;font-size:12px;color:#5B6169">Your sessions keep running.</div>
+</div>
+</sc-if>
+</div>
+</header>
+</sc-if>
+<sc-if value="{{ narrow }}">
+<header style="height:56px;background:#fff;border-bottom:1px solid #E3E0DA;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;position:relative;z-index:10">
+<a onClick="{{ goDash }}" style="font-weight:700;font-size:17px;color:#1F2328;cursor:pointer;text-decoration:none">Atelier</a>
+<button onClick="{{ toggleNav }}" aria-expanded="{{ nav }}" style="height:44px;min-width:44px;padding:0 14px;border:1px solid #E3E0DA;border-radius:6px;background:#fff;font-size:14px;font-weight:600;color:#1F2328;display:flex;align-items:center;gap:8px;cursor:pointer"><span aria-hidden="true">☰</span>Menu</button>
+<sc-if value="{{ nav }}">
+<div style="position:absolute;left:0;right:0;top:56px;background:#fff;border-bottom:1px solid #E3E0DA;box-shadow:0 10px 24px rgba(31,35,40,.12);padding:8px 12px 12px;display:flex;flex-direction:column;z-index:30">
+<button onClick="{{ goDash }}" style="text-align:left;height:48px;border:0;background:none;font-size:16px;font-weight:600;color:#1F2328;padding:0 8px">Sessions</button>
+<sc-if value="{{ isAdmin }}"><button onClick="{{ goAdmin }}" style="text-align:left;height:48px;border:0;background:none;font-size:16px;font-weight:600;color:#1F2328;padding:0 8px">Administration</button></sc-if>
+<div style="border-top:1px solid #EDEBE6;margin:6px 0;padding:10px 8px 4px"><div style="font-weight:600">{{ userName }}</div><div style="font-size:13px;color:#5B6169">Signed in with Fjordvik ID</div></div>
+<button onClick="{{ signOut }}" style="text-align:left;height:48px;border:0;background:none;font-size:16px;color:#1F2328;padding:0 8px">Sign out</button>
+<div style="font-size:13px;color:#5B6169;padding:0 8px">Your sessions keep running.</div>
+</div>
+</sc-if>
+</header>
+</sc-if>
+</sc-if>
+<sc-if value="{{ pgSignin }}">
+<main style="min-height:100%;display:flex;flex-direction:column;align-items:center;padding:12vh 20px 40px;box-sizing:border-box;gap:24px">
+<div style="text-align:center;display:flex;flex-direction:column;gap:4px">
+<div style="font-size:28px;font-weight:700;letter-spacing:-0.02em">Atelier</div>
+<div style="font-size:14px;color:#5B6169">Browser-based RStudio, VS Code and JupyterLab · Fjordvik Institute of Public Health</div>
+</div>
+<div style="width:100%;max-width:400px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px">
+<h1 style="margin:0;font-size:20px;font-weight:650">Sign in</h1>
+<sc-if value="{{ si.expired }}">
+<div role="status" style="display:flex;gap:10px;padding:10px 12px;border-radius:6px;background:#EEF3F4;border:1px solid #C9DADB;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#2F5D62;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">i</span><span>Your sign-in expired. Sign in again to return to your session.</span></div>
+</sc-if>
+<sc-if value="{{ siHasErr }}">
+<div role="alert" id="si-err" style="display:flex;gap:10px;padding:10px 12px;border-radius:6px;background:#FBEDEB;border:1px solid #EDC4BF;font-size:14px;color:#7A1A14"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#B3261E;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span>{{ si.error }}</span></div>
+</sc-if>
+<sc-if value="{{ siSso }}">
+<button onClick="{{ siSsoGo }}" style="height:44px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:15px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Sign in with Fjordvik ID</button>
+</sc-if>
+<sc-if value="{{ siBoth }}">
+<button onClick="{{ siSsoGo }}" style="height:44px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:15px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Sign in with Fjordvik ID</button>
+<div style="display:flex;align-items:center;gap:12px;font-size:13px;color:#5B6169"><span style="flex:1;height:1px;background:#E3E0DA"></span>or use your user name and password<span style="flex:1;height:1px;background:#E3E0DA"></span></div>
+</sc-if>
+<sc-if value="{{ siForm }}">
+<form onSubmit="{{ siSubmit }}" aria-describedby="si-err" style="display:flex;flex-direction:column;gap:14px">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600">User name<input value="{{ si.user }}" onChange="{{ siUser }}" autoComplete="username" style="height:40px;border:1px solid #C9C5BD;border-radius:6px;padding:0 12px;font-size:15px;font-weight:400;color:#1F2328;outline:none" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4"></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600">Password<input type="password" value="{{ si.pw }}" onChange="{{ siPwIn }}" autoComplete="current-password" style="height:40px;border:1px solid #C9C5BD;border-radius:6px;padding:0 12px;font-size:15px;font-weight:400;outline:none" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4"></label>
+<sc-if value="{{ siPw }}">
+<sc-if value="{{ siIdle }}"><button type="submit" style="height:44px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:15px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Sign in</button></sc-if>
+</sc-if>
+<sc-if value="{{ siBoth }}">
+<sc-if value="{{ siIdle }}"><button type="submit" style="height:44px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:15px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Sign in</button></sc-if>
+</sc-if>
+<sc-if value="{{ siBusy }}"><button type="button" disabled style="height:44px;border-radius:6px;border:1px solid #C9C5BD;background:#F3F1ED;color:#5B6169;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px"><span style="width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span>Signing in…</button></sc-if>
+</form>
+</sc-if>
+</div>
+<div style="font-size:13px;color:#5B6169">Trouble signing in? Contact Research IT.</div>
+</main>
+</sc-if>
+<sc-if value="{{ pgDash }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+<main style="max-width:1120px;margin:0 auto;padding:28px 32px 64px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;align-items:center;gap:16px">
+<h1 style="margin:0;font-size:24px;font-weight:650;letter-spacing:-0.01em">Your sessions</h1>
+<div style="margin-left:auto;display:flex;align-items:center;gap:16px">
+<span style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums">{{ counter }}</span>
+<button onClick="{{ openNew }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px" style-hover="background:#264C50"><span aria-hidden="true" style="font-size:17px;line-height:1">+</span>New session</button>
+</div>
+</div>
+<sc-if value="{{ adminNotice }}">
+<div role="status" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#8A6D1A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span style="flex:1">An administrator ended <strong>Thesis figures</strong> at 14:02: “Host maintenance tonight, please save your work.” Files in your home folder are unchanged.</span><button onClick="{{ dismissNotice }}" aria-label="Dismiss" style="border:0;background:none;font-size:18px;line-height:1;color:#5B6169;cursor:pointer;padding:0 4px">×</button></div>
+</sc-if>
+<sc-if value="{{ atCap }}">
+<div role="status" style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#8A6D1A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span>{{ capText }}</span></div>
+</sc-if>
+<sc-if value="{{ noSessions }}">
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:56px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+<div aria-hidden="true" style="width:36px;height:28px;border:1.5px solid #9AA1A9;border-radius:4px;position:relative;margin-bottom:4px"><div style="position:absolute;left:0;right:0;top:7px;height:1.5px;background:#9AA1A9"></div></div>
+<h2 style="margin:0;font-size:18px;font-weight:650">No sessions yet</h2>
+<p style="margin:0;max-width:420px;color:#5B6169;text-wrap:pretty">Start RStudio, VS Code or JupyterLab. Your files in your home folder are available in every session.</p>
+<button onClick="{{ openNew }}" style="margin-top:8px;height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#264C50">New session</button>
+</div>
+</sc-if>
+<sc-for list="{{ sections }}" as="sec" hint-placeholder-count="3">
+<section style="display:flex;flex-direction:column;gap:8px">
+<sc-if value="{{ sec.plain }}"><h2 style="margin:0;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums">{{ sec.title }}</h2></sc-if>
+<sc-if value="{{ sec.collapsible }}"><button onClick="{{ sec.toggle }}" aria-expanded="{{ sec.open }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;border:0;background:none;padding:2px 0;font-size:15px;font-weight:650;color:#1F2328;cursor:pointer"><span aria-hidden="true" style="width:12px;color:#5B6169">{{ sec.caret }}</span>{{ sec.title }}</button></sc-if>
+<sc-if value="{{ sec.open }}">
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px">
+<sc-for list="{{ sec.rows }}" as="r" hint-placeholder-count="3">
+<div aria-busy="{{ r.pBusy }}" style="position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) 300px 150px;align-items:center;gap:16px;padding:12px 16px;border-top:{{ r.bt }}">
+<div aria-hidden="true" style="width:36px;height:36px;border-radius:6px;background:{{ r.tileBg }};color:{{ r.tileFg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">{{ r.mono }}</div>
+<div style="min-width:0;display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;align-items:center;gap:8px;min-width:0">
+<sc-if value="{{ r.notRenaming }}"><span title="{{ r.name }}" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">{{ r.name }}</span></sc-if>
+<sc-if value="{{ r.renaming }}"><input aria-label="Session name" value="{{ r.renameV }}" onChange="{{ r.onRenameInput }}" onKeyDown="{{ r.onRenameKey }}" onBlur="{{ r.onRenameBlur }}" autoFocus="{{ true }}" maxLength="80" style="flex:1;min-width:0;height:28px;border:1px solid #2F5D62;border-radius:6px;padding:0 8px;font-size:15px;font-weight:600;outline:none;box-shadow:0 0 0 3px #D3E3E4"></sc-if>
+<sc-if value="{{ r.retired }}">
+<span style="position:relative;flex:none">
+<span tabIndex="0" onMouseEnter="{{ r.onTipOn }}" onMouseLeave="{{ r.onTipOff }}" onFocus="{{ r.onTipOn }}" onBlur="{{ r.onTipOff }}" style="display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border:1px solid #D6D2CA;border-radius:10px;font-size:12px;color:#5B6169;background:#F6F5F2;cursor:default">⌀ Image retired</span>
+<sc-if value="{{ r.tipOpen }}"><span role="tooltip" style="position:absolute;left:0;top:26px;z-index:15;width:250px;background:#1F2328;color:#fff;font-size:13px;line-height:1.4;padding:8px 10px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.2)">You can keep using this session. New sessions can't use this image.</span></sc-if>
+</span>
+</sc-if>
+</div>
+<div style="font-size:13px;color:#5B6169;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.ideName }} · {{ r.imageName }} · {{ r.profText }} · <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px">{{ r.folder }}</span></div>
+</div>
+<div style="min-width:0;display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;align-items:center;gap:8px;min-width:0">
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ r.b.color }};white-space:nowrap">
+<sc-if value="{{ r.b.kRun }}"><span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if>
+<sc-if value="{{ r.b.kBusy }}"><span aria-hidden="true" style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if>
+<sc-if value="{{ r.b.kSusp }}"><span aria-hidden="true" style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span></span></sc-if>
+<sc-if value="{{ r.b.kProb }}"><span aria-hidden="true" style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>
+{{ r.b.text }}</span>
+<span style="font-size:13px;color:#5B6169;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.detail }}</span>
+</div>
+<div style="font-size:13px;color:#5B6169;font-variant-numeric:tabular-nums;text-wrap:pretty">{{ r.sub }}</div>
+<sc-if value="{{ r.still }}"><div style="font-size:13px;color:#8A6D1A">Still working…</div></sc-if>
+</div>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:6px">
+<sc-if value="{{ r.pOut }}"><button onClick="{{ r.onPrimary }}" style="height:32px;min-width:96px;padding:0 14px;border-radius:6px;border:1px solid #2F5D62;background:#fff;color:#2F5D62;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#EEF4F4">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pFill }}"><button onClick="{{ r.onPrimary }}" style="height:32px;min-width:96px;padding:0 14px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#264C50">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pBusy }}"><button disabled style="height:32px;min-width:96px;padding:0 12px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span>{{ r.busyLabel }}</button></sc-if>
+<button onClick="{{ r.onMenu }}" aria-haspopup="menu" aria-expanded="{{ r.menuOpen }}" aria-label="More actions for {{ r.name }}" style="width:32px;height:32px;border-radius:6px;border:1px solid transparent;background:transparent;color:#5B6169;font-size:18px;line-height:1;cursor:pointer" style-hover="border-color:#E3E0DA;background:#F6F5F2">⋯</button>
+</div>
+<sc-if value="{{ r.menuOpen }}">
+<div role="menu" style="position:absolute;right:16px;top:calc(100% - 6px);z-index:30;min-width:180px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.14);padding:4px;display:flex;flex-direction:column">
+<sc-for list="{{ r.items }}" as="it"><button role="menuitem" onClick="{{ it.fn }}" style="text-align:left;height:34px;padding:0 12px;border:0;background:transparent;border-radius:4px;font-size:14px;color:{{ it.color }};cursor:pointer" style-hover="background:#F3F1ED">{{ it.label }}</button></sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ sec.more }}"><button onClick="{{ sec.onMore }}" style="width:100%;height:40px;border:0;border-top:1px solid #EDEBE6;background:none;color:#2F5D62;font-size:14px;font-weight:600;cursor:pointer">{{ sec.moreLabel }}</button></sc-if>
+</div>
+</sc-if>
+</section>
+</sc-for>
+</main>
+</sc-if>
+<sc-if value="{{ narrow }}">
+<main style="padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:22px;font-weight:650">Your sessions</h1>
+<span style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums">{{ counter }}</span>
+</div>
+<button onClick="{{ openNew }}" style="height:44px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:15px;font-weight:600">+ New session</button>
+<sc-if value="{{ adminNotice }}"><div style="padding:12px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px">An administrator ended <strong>Thesis figures</strong> at 14:02: “Host maintenance tonight, please save your work.” Files in your home folder are unchanged.</div></sc-if>
+<sc-for list="{{ sections }}" as="sec" hint-placeholder-count="2">
+<section style="display:flex;flex-direction:column;gap:8px">
+<sc-if value="{{ sec.plain }}"><h2 style="margin:4px 0 0;font-size:15px;font-weight:650">{{ sec.title }}</h2></sc-if>
+<sc-if value="{{ sec.collapsible }}"><button onClick="{{ sec.toggle }}" aria-expanded="{{ sec.open }}" style="align-self:flex-start;min-height:44px;display:flex;gap:6px;align-items:center;border:0;background:none;padding:0;font-size:15px;font-weight:650;color:#1F2328"><span style="width:12px;color:#5B6169">{{ sec.caret }}</span>{{ sec.title }}</button></sc-if>
+<sc-if value="{{ sec.open }}">
+<sc-for list="{{ sec.rows }}" as="r">
+<div style="position:relative;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px;min-width:0">
+<div aria-hidden="true" style="flex:none;width:32px;height:32px;border-radius:6px;background:{{ r.tileBg }};color:{{ r.tileFg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace">{{ r.mono }}</div>
+<div style="flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</div>
+<button onClick="{{ r.onMenu }}" aria-label="More actions for {{ r.name }}" style="flex:none;width:44px;height:44px;margin:-6px -6px -6px 0;border:0;background:none;color:#5B6169;font-size:20px">⋯</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ r.b.color }}">
+<sc-if value="{{ r.b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if>
+<sc-if value="{{ r.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if>
+<sc-if value="{{ r.b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span></span></sc-if>
+<sc-if value="{{ r.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>
+{{ r.b.text }}</span>
+<span style="font-size:13px;color:#5B6169">{{ r.detail }}</span>
+<sc-if value="{{ r.retired }}"><span style="height:20px;padding:0 7px;border:1px solid #D6D2CA;border-radius:10px;font-size:12px;color:#5B6169;background:#F6F5F2;display:inline-flex;align-items:center">⌀ Image retired</span></sc-if>
+</div>
+<div style="font-size:13px;color:#5B6169;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.metaShort }}</div>
+<sc-if value="{{ r.pOut }}"><button onClick="{{ r.onPrimary }}" style="margin-top:4px;height:44px;border-radius:6px;border:1px solid #2F5D62;background:#fff;color:#2F5D62;font-size:15px;font-weight:600">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pFill }}"><button onClick="{{ r.onPrimary }}" style="margin-top:4px;height:44px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:15px;font-weight:600">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pBusy }}"><button disabled style="margin-top:4px;height:44px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:15px;font-weight:600">{{ r.busyLabel }}</button></sc-if>
+<sc-if value="{{ r.menuOpen }}">
+<div role="menu" style="position:absolute;right:8px;top:52px;z-index:30;min-width:200px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.16);padding:4px;display:flex;flex-direction:column">
+<sc-for list="{{ r.items }}" as="it"><button role="menuitem" onClick="{{ it.fn }}" style="text-align:left;height:44px;padding:0 14px;border:0;background:transparent;font-size:15px;color:{{ it.color }}">{{ it.label }}</button></sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</sc-if>
+</section>
+</sc-for>
+</main>
+</sc-if>
+</sc-if>
+<sc-if value="{{ pgGw }}">
+<main style="display:flex;justify-content:center;padding:72px 20px 48px">
+<div style="width:100%;max-width:520px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:center;gap:14px">
+<div aria-hidden="true" style="flex:none;width:44px;height:44px;border-radius:8px;background:{{ gw.bg }};color:{{ gw.fg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;font-family:ui-monospace,Menlo,Consolas,monospace">{{ gw.mono }}</div>
+<div style="min-width:0"><div style="font-size:20px;font-weight:650;line-height:1.25;text-wrap:pretty">{{ gw.name }}</div><div style="font-size:14px;color:#5B6169">{{ gw.ideName }} · {{ gw.profile }}</div></div>
+</div>
+<sc-if value="{{ gw.isProgress }}">
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px 20px 16px;display:flex;flex-direction:column;gap:4px" aria-live="polite">
+<div style="font-size:13px;font-weight:600;color:#5B6169;margin-bottom:8px">{{ gw.label }}</div>
+<sc-for list="{{ gw.steps }}" as="s">
+<div style="display:flex;align-items:center;gap:12px;min-height:36px;color:{{ s.color }}">
+<span style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center">
+<sc-if value="{{ s.done }}"><span style="width:20px;height:20px;border-radius:50%;background:#2E7D4F;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">✓</span></sc-if>
+<sc-if value="{{ s.active }}"><span style="width:16px;height:16px;border-radius:50%;border:2px solid #8A6D1A;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if>
+<sc-if value="{{ s.todo }}"><span style="width:14px;height:14px;border-radius:50%;border:1.5px solid #9AA1A9;box-sizing:border-box"></span></sc-if>
+</span>
+<span style="flex:1;font-size:15px">{{ s.label }}</span>
+<span style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums">{{ s.time }}</span>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ gw.slow }}">
+<div role="status" style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#8A6D1A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span>Taking longer than usual. This can happen when the server is busy.</span></div>
+</sc-if>
+<div><button onClick="{{ gwBack }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Back to your sessions</button></div>
+</sc-if>
+<sc-if value="{{ gw.isFailed }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<h1 style="margin:0;font-size:22px;font-weight:650;display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="flex:none;width:22px;height:22px;border-radius:50%;background:#B3261E;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center">!</span>{{ gw.failHead }}</h1>
+<p style="margin:0;color:#30353B;text-wrap:pretty">The session was stopped and nothing was changed in your home folder. Trying again usually works; if it doesn't, the image may have a problem.</p>
+</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button onClick="{{ gwTry }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Try again</button>
+<button onClick="{{ gwBack }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Back to your sessions</button>
+</div>
+<div style="border-top:1px solid #E3E0DA;padding-top:12px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{ tdToggle }}" aria-expanded="{{ tdOpen }}" style="align-self:flex-start;border:0;background:none;padding:4px 0;color:#2F5D62;font-size:14px;font-weight:600;cursor:pointer;display:flex;gap:6px"><span aria-hidden="true">{{ tdCaret }}</span>Show technical details</button>
+<sc-if value="{{ tdOpen }}">
+<div style="position:relative;background:#F3F1ED;border:1px solid #E3E0DA;border-radius:6px">
+<button style="position:absolute;top:8px;right:8px;height:26px;padding:0 10px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;font-size:12px;color:#1F2328;cursor:pointer">Copy</button>
+<pre style="margin:0;padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;color:#30353B;max-height:240px;overflow:auto">{{ logs }}</pre>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ gw.isSusp }}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<h1 style="margin:0;font-size:22px;font-weight:650;display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="display:inline-flex;gap:3px"><span style="width:4px;height:16px;background:#5B6169;border-radius:1px"></span><span style="width:4px;height:16px;background:#5B6169;border-radius:1px"></span></span>{{ gw.name }} is suspended.</h1>
+<p style="margin:0;color:#30353B;text-wrap:pretty">{{ gw.suspWhen }} Files in your home folder were kept; code that was running when it was suspended has stopped.</p>
+</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button onClick="{{ gwResume }}" style="height:36px;padding:0 18px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Resume</button>
+<button onClick="{{ gwBack }}" style="height:36px;padding:0 12px;border:0;background:none;color:#2F5D62;font-size:14px;font-weight:600;cursor:pointer">Back to your sessions</button>
+</div>
+<p style="margin:0;font-size:13px;color:#5B6169">Resuming takes a few seconds. The session opens in this tab.</p>
+</sc-if>
+<sc-if value="{{ gw.isCap }}">
+<h1 style="margin:0;font-size:22px;font-weight:650">{{ gw.capText }}</h1>
+<p style="margin:0;color:#30353B">Suspend or quit one of your running sessions, then resume this one.</p>
+<div><button onClick="{{ gwBack }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer">Go to your sessions</button></div>
+</sc-if>
+</div>
+</main>
+</sc-if>
+<sc-if value="{{ pgIde }}">
+<div style="position:absolute;inset:0;background:repeating-linear-gradient(135deg,#EFEDE8 0 10px,#F6F4F0 10px 20px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px">
+<div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:#5B6169;background:#FAF9F7;border:1px dashed #B8B3AA;border-radius:6px;padding:14px 18px;max-width:440px">{{ gw.ideLine }}: “{{ gw.name }}”<br>IDE not drawn in these mockups</div>
+<button onClick="{{ gwBack }}" style="height:32px;padding:0 14px;border-radius:16px;border:1px solid #B8B3AA;background:#fff;font-size:13px;color:#1F2328;cursor:pointer">Switch to the “Your sessions” tab</button>
+</div>
+</sc-if>
+<sc-if value="{{ pgDenied }}">
+<main style="display:flex;justify-content:center;padding:96px 20px">
+<div style="max-width:480px;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:13px;font-weight:600;color:#5B6169">403 · Not available</div>
+<h1 style="margin:0;font-size:22px;font-weight:650;text-wrap:pretty">Administration is for Atelier administrators.</h1>
+<p style="margin:0;color:#30353B">If you need access, ask Research IT.</p>
+<div style="margin-top:8px"><button onClick="{{ goDash }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer">Back to your sessions</button></div>
+</div>
+</main>
+</sc-if>
+<sc-if value="{{ onAdmin }}">
+<main style="max-width:1360px;margin:0 auto;padding:20px 24px 64px;display:flex;flex-direction:column;gap:20px">
+<sc-if value="{{ wide }}">
+<div role="tablist" aria-label="Administration" style="display:flex;gap:24px;border-bottom:1px solid #E3E0DA">
+<sc-for list="{{ admTabs }}" as="t"><button role="tab" onClick="{{ t.onClick }}" style="height:40px;border:0;background:none;padding:0;border-bottom:2px solid {{ t.border }};margin-bottom:-1px;font-size:14px;font-weight:{{ t.fw }};color:{{ t.color }};cursor:pointer">{{ t.label }}</button></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ pgAdmS }}">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:24px;font-weight:650">Sessions</h1>
+<div style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums">35 running · 20 suspended · 296 of 512 GB memory reserved by running sessions</div>
+</div>
+<sc-if value="{{ wide }}">
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<div style="position:relative;width:300px"><span aria-hidden="true" style="position:absolute;left:10px;top:8px;width:11px;height:11px;border:1.5px solid #5B6169;border-radius:50%"></span><input value="{{ q }}" onChange="{{ setQ }}" placeholder="Search by owner or session" aria-label="Search by owner or session" style="width:100%;box-sizing:border-box;height:34px;border:1px solid #C9C5BD;border-radius:6px;padding:0 10px 0 30px;font-size:14px;outline:none;background:#fff" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4"></div>
+<button style="height:34px;padding:0 12px;border:1px solid #C9C5BD;border-radius:17px;background:#fff;font-size:13px;color:#1F2328;cursor:pointer">State ▾</button>
+<button style="height:34px;padding:0 12px;border:1px solid #C9C5BD;border-radius:17px;background:#fff;font-size:13px;color:#1F2328;cursor:pointer">IDE ▾</button>
+<sc-if value="{{ imgInactive }}"><button style="height:34px;padding:0 12px;border:1px solid #C9C5BD;border-radius:17px;background:#fff;font-size:13px;color:#1F2328;cursor:pointer">Image ▾</button></sc-if>
+<sc-if value="{{ imgActive }}"><span style="height:34px;padding:0 6px 0 12px;border:1px solid #2F5D62;border-radius:17px;background:#EEF4F4;font-size:13px;color:#1F4246;display:inline-flex;align-items:center;gap:4px;font-weight:600">{{ imgChip }}<button onClick="{{ clearImg }}" aria-label="Remove image filter" style="width:24px;height:24px;border:0;background:none;color:#1F4246;font-size:15px;cursor:pointer">×</button></span></sc-if>
+<button style="height:34px;padding:0 12px;border:1px solid #C9C5BD;border-radius:17px;background:#fff;font-size:13px;color:#1F2328;cursor:pointer">Profile ▾</button>
+<button onClick="{{ toggleEnded }}" role="switch" aria-checked="{{ incEnded }}" style="margin-left:auto;display:flex;align-items:center;gap:8px;border:0;background:none;font-size:13px;color:#1F2328;cursor:pointer"><span style="width:30px;height:16px;border-radius:8px;background:{{ tgBg }};position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transform:{{ tgX }};transition:transform .15s"></span></span>Include ended (last 7 days)</button>
+</div>
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px">
+<table style="width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums">
+<thead><tr style="background:#F6F5F2">
+<sc-for list="{{ heads }}" as="h"><th scope="col" aria-sort="{{ h.aria }}" style="text-align:{{ h.align }};padding:0 12px;height:38px;font-weight:600;font-size:13px;color:#5B6169;border-bottom:1px solid #E3E0DA;white-space:nowrap"><button onClick="{{ h.onClick }}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:4px;align-items:center">{{ h.label }}<span style="color:#1F2328;width:10px">{{ h.arrow }}</span></button></th></sc-for>
+<th style="width:44px;border-bottom:1px solid #E3E0DA"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Actions</span></th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ arows }}" as="a" hint-placeholder-count="10">
+<tr style="border-top:1px solid #EDEBE6" style-hover="background:#FBFAF8">
+<td style="padding:9px 12px;white-space:nowrap">{{ a.owner }}</td>
+<td style="padding:9px 12px;max-width:260px"><a onClick="{{ a.onOpen }}" title="{{ a.name }}" style="display:block;color:#2F5D62;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none" style-hover="text-decoration:underline">{{ a.name }}</a></td>
+<td style="padding:9px 12px;white-space:nowrap"><span style="display:inline-flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:4px;background:{{ a.tileBg }};color:{{ a.tileFg }};font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace">{{ a.mono }}</span>{{ a.ideName }}</span></td>
+<td style="padding:9px 12px;white-space:nowrap"><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ a.b.color }}">
+<sc-if value="{{ a.b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if>
+<sc-if value="{{ a.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if>
+<sc-if value="{{ a.b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span></span></sc-if>
+<sc-if value="{{ a.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>
+{{ a.b.text }}</span> <span style="font-size:13px;color:#5B6169">{{ a.detail }}</span></td>
+<td style="padding:9px 12px;white-space:nowrap">{{ a.imageName }}<sc-if value="{{ a.retired }}"> <span style="margin-left:6px;height:18px;padding:0 6px;border:1px solid #D6D2CA;border-radius:9px;font-size:11.5px;color:#5B6169;background:#F6F5F2;display:inline-flex;align-items:center">⌀ Retired</span></sc-if></td>
+<td style="padding:9px 12px">{{ a.profile }}</td>
+<td style="padding:9px 12px;text-align:right;white-space:nowrap">{{ a.cpuT }}</td>
+<td style="padding:9px 12px;text-align:right;white-space:nowrap"><sc-if value="{{ a.near }}"><span style="color:#8A6D1A;font-weight:600;font-size:13px;margin-right:8px">▲ near limit</span></sc-if>{{ a.memT }}</td>
+<td style="padding:9px 12px;text-align:right;white-space:nowrap">{{ a.ageT }}</td>
+<td style="padding:4px 8px;position:relative"><sc-if value="{{ a.hasItems }}"><button onClick="{{ a.onMenu }}" aria-haspopup="menu" aria-label="More actions for {{ a.name }}" style="width:30px;height:30px;border-radius:6px;border:1px solid transparent;background:transparent;color:#5B6169;font-size:17px;cursor:pointer" style-hover="border-color:#E3E0DA;background:#F6F5F2">⋯</button></sc-if>
+<sc-if value="{{ a.menuOpen }}"><div role="menu" style="position:absolute;right:8px;top:36px;z-index:30;min-width:160px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.14);padding:4px;display:flex;flex-direction:column"><sc-for list="{{ a.items }}" as="it"><button role="menuitem" onClick="{{ it.fn }}" style="text-align:left;height:34px;padding:0 12px;border:0;background:transparent;border-radius:4px;font-size:14px;color:{{ it.color }};cursor:pointer" style-hover="background:#F3F1ED">{{ it.label }}</button></sc-for></div></sc-if>
+</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<sc-if value="{{ noRows }}"><div style="padding:32px;text-align:center;color:#5B6169;display:flex;flex-direction:column;gap:8px;align-items:center">No sessions match these filters.<button onClick="{{ clearFilters }}" style="height:32px;padding:0 12px;border:1px solid #C9C5BD;border-radius:6px;background:#fff;font-size:14px;cursor:pointer">Clear filters</button></div></sc-if>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#5B6169">
+<span>Showing 1–50 of 55 · sampled every 10 s, last at 14:16:05</span>
+<div style="display:flex;gap:4px"><button disabled style="height:30px;padding:0 10px;border:1px solid #E3E0DA;border-radius:6px;background:#F6F5F2;color:#9AA1A9;font-size:13px">‹ Previous</button><button style="height:30px;min-width:30px;border:1px solid #2F5D62;border-radius:6px;background:#EEF4F4;color:#1F4246;font-weight:600;font-size:13px">1</button><button style="height:30px;min-width:30px;border:1px solid #C9C5BD;border-radius:6px;background:#fff;font-size:13px;cursor:pointer">2</button><button style="height:30px;padding:0 10px;border:1px solid #C9C5BD;border-radius:6px;background:#fff;font-size:13px;cursor:pointer">Next ›</button></div>
+</div>
+</sc-if>
+<sc-if value="{{ narrow }}">
+<input value="{{ q }}" onChange="{{ setQ }}" placeholder="Search by owner or session" style="height:44px;border:1px solid #C9C5BD;border-radius:6px;padding:0 12px;font-size:15px;background:#fff">
+<div style="display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px"><span style="flex:none;height:36px;padding:0 14px;border:1px solid #C9C5BD;border-radius:18px;background:#fff;font-size:14px;display:inline-flex;align-items:center">State ▾</span><span style="flex:none;height:36px;padding:0 14px;border:1px solid #C9C5BD;border-radius:18px;background:#fff;font-size:14px;display:inline-flex;align-items:center">IDE ▾</span><span style="flex:none;height:36px;padding:0 14px;border:1px solid #C9C5BD;border-radius:18px;background:#fff;font-size:14px;display:inline-flex;align-items:center">Image ▾</span><span style="flex:none;height:36px;padding:0 14px;border:1px solid #C9C5BD;border-radius:18px;background:#fff;font-size:14px;display:inline-flex;align-items:center">Profile ▾</span></div>
+<div style="font-size:13px;color:#5B6169">Sorted by memory, highest first</div>
+<sc-for list="{{ arows }}" as="a">
+<div style="position:relative;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#5B6169">{{ a.owner }}</div><a onClick="{{ a.onOpen }}" style="display:block;font-weight:600;color:#2F5D62;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none">{{ a.name }}</a></div>
+<sc-if value="{{ a.hasItems }}"><button onClick="{{ a.onMenu }}" aria-label="More actions for {{ a.name }}" style="flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;background:none;color:#5B6169;font-size:20px">⋯</button></sc-if></div>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;color:{{ a.b.color }}"><sc-if value="{{ a.b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if><sc-if value="{{ a.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if><sc-if value="{{ a.b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor"></span><span style="width:3px;height:10px;background:currentColor"></span></span></sc-if><sc-if value="{{ a.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor"></span></sc-if>{{ a.b.text }}</span><span style="color:#5B6169">{{ a.detail }}</span></div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:#30353B;font-variant-numeric:tabular-nums"><span>Memory {{ a.memT }}<sc-if value="{{ a.near }}"> <span style="color:#8A6D1A;font-weight:600">▲ near limit</span></sc-if></span><span style="color:#5B6169">Age {{ a.ageT }}</span></div>
+<sc-if value="{{ a.menuOpen }}"><div role="menu" style="position:absolute;right:8px;top:44px;z-index:30;min-width:180px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.16);padding:4px;display:flex;flex-direction:column"><sc-for list="{{ a.items }}" as="it"><button onClick="{{ it.fn }}" style="text-align:left;height:44px;padding:0 14px;border:0;background:transparent;font-size:15px;color:{{ it.color }}">{{ it.label }}</button></sc-for></div></sc-if>
+</div>
+</sc-for>
+<div style="font-size:13px;color:#5B6169;text-align:center">1–50 of 55 · <a style="font-weight:600">Next page</a></div>
+</sc-if>
+</sc-if>
+<sc-if value="{{ pgAdmD }}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<a onClick="{{ goSessionsAdm }}" style="font-size:14px;cursor:pointer;font-weight:600;text-decoration:none">← Sessions</a>
+<div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
+<div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:24px;font-weight:650;text-wrap:pretty">{{ adm.name }}</h1>
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:#5B6169">
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ adm.b.color }}"><sc-if value="{{ adm.b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if><sc-if value="{{ adm.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if><sc-if value="{{ adm.b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor"></span><span style="width:3px;height:10px;background:currentColor"></span></span></sc-if><sc-if value="{{ adm.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>{{ adm.b.text }}</span><span>{{ adm.detail }}</span>
+<span>·</span><span>Owner <strong style="color:#1F2328">{{ adm.owner }}</strong> · account ID <span style="font-variant-numeric:tabular-nums">{{ adm.acct }}</span></span>
+</div>
+</div>
+<div style="display:flex;gap:8px">
+<sc-if value="{{ adm.canSus }}"><button onClick="{{ adm.onSus }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Suspend</button></sc-if>
+<sc-if value="{{ adm.canTerm }}"><button onClick="{{ adm.onTerm }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #B3261E;background:#fff;color:#B3261E;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#FBEDEB">Terminate</button></sc-if>
+</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start">
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px">
+<h2 style="margin:0 0 12px;font-size:18px;font-weight:650">Overview</h2>
+<dl style="margin:0;display:grid;grid-template-columns:150px minmax(0,1fr);row-gap:12px;column-gap:16px;font-size:14px">
+<dt style="color:#5B6169">IDE</dt><dd style="margin:0;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:22px;height:22px;border-radius:4px;background:{{ adm.tileBg }};color:{{ adm.tileFg }};font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace">{{ adm.mono }}</span>{{ adm.ideName }}</dd>
+<dt style="color:#5B6169">Image</dt><dd style="margin:0;display:flex;flex-direction:column;gap:6px;min-width:0"><span>{{ adm.imageName }}</span>
+<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="font-size:12px;color:#5B6169;width:64px;flex:none">Reference</span><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F3F1ED;padding:2px 6px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">{{ adm.ref }}</code><button aria-label="Copy reference" style="flex:none;height:24px;padding:0 8px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;font-size:12px;cursor:pointer">Copy</button></span>
+<span style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:#5B6169;width:64px;flex:none">Digest</span><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F3F1ED;padding:2px 6px;border-radius:4px">{{ adm.digest }}</code><button aria-label="Copy digest" style="height:24px;padding:0 8px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;font-size:12px;cursor:pointer">Copy</button></span></dd>
+<dt style="color:#5B6169">Profile</dt><dd style="margin:0;display:flex;flex-direction:column;gap:6px"><span>{{ adm.profile }} <span style="color:#5B6169">· limits applied at start</span></span>
+<sc-if value="{{ adm.changed }}"><span style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:13px"><span style="color:#8A6D1A;font-weight:700">!</span>Profile has changed since this session started (now 4 CPUs · 32 GB). The session keeps its original limits until it's restarted.</span></sc-if></dd>
+<dt style="color:#5B6169">Folder</dt><dd style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px">{{ adm.folder }}</dd>
+<dt style="color:#5B6169">Created</dt><dd style="margin:0;font-variant-numeric:tabular-nums">{{ adm.created }}</dd>
+<dt style="color:#5B6169">Last active</dt><dd style="margin:0;font-variant-numeric:tabular-nums">{{ adm.lastActive }}</dd>
+<dt style="color:#5B6169">Idle suspend</dt><dd style="margin:0">{{ adm.idle }}</dd>
+<dt style="color:#5B6169">Session ID</dt><dd style="margin:0;display:flex;gap:8px;align-items:center"><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#F3F1ED;padding:2px 6px;border-radius:4px">{{ adm.sid }}</code><button aria-label="Copy session ID" style="height:24px;padding:0 8px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;font-size:12px;cursor:pointer">Copy</button></dd>
+</dl>
+</section>
+<div style="display:flex;flex-direction:column;gap:20px">
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Resources</h2>
+<sc-if value="{{ adm.running }}">
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span style="color:#5B6169">CPU</span><span style="font-variant-numeric:tabular-nums">{{ adm.cpuT }}</span></div><div style="height:4px;border-radius:2px;background:#EDEBE6"><div style="height:4px;border-radius:2px;background:#2F5D62;width:{{ adm.cpuW }}"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><span style="color:#5B6169">Memory</span><span style="font-variant-numeric:tabular-nums">{{ adm.memT }}</span></div><div style="height:4px;border-radius:2px;background:#EDEBE6"><div style="height:4px;border-radius:2px;background:#2F5D62;width:{{ adm.memW }}"></div></div></div>
+<div style="font-size:12px;color:#5B6169">Sampled 14:16:05 · current values only</div>
+</sc-if>
+<sc-if value="{{ adm.notRunning }}"><div style="font-size:14px;color:#5B6169">Not running. No figures to show.</div></sc-if>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Timeline</h2>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ adm.tl }}" as="e"><li style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;font-size:14px"><span style="color:#5B6169;font-variant-numeric:tabular-nums">{{ e.t }}</span><span style="text-wrap:pretty">{{ e.e }}</span></li></sc-for>
+</ol>
+</section>
+</div>
+</div>
+<details style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:14px 20px"><summary style="cursor:pointer;color:#2F5D62;font-weight:600;font-size:14px">Show technical details</summary><pre style="margin:12px 0 0;padding:12px;background:#F3F1ED;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap">Container ID  atelier-5f2a9c1e (docker 3c9e1f08a2b4)
+13:41:07  Resumed kept container; RStudio answered after 3.2 s
+13:20:00  Idle for 4 h; suspending (R session state saved by rsession)</pre></details>
+</sc-if>
+<sc-if value="{{ pgAdmI }}">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><h1 style="margin:0;font-size:24px;font-weight:650">Images</h1><span title="Managed in atelier.yaml" style="height:22px;padding:0 9px;border-radius:11px;background:#EEEEF7;color:#4A4A8A;font-size:12px;font-weight:700;display:inline-flex;align-items:center">Config</span></div>
+<div style="font-size:13px;color:#5B6169">From <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">/etc/atelier/atelier.yaml</code>, loaded 28 Nov 2026 09:12 · revision <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">3f9a1c2</code></div>
+</div>
+<div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#EEF3F4;border:1px solid #C9DADB;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#2F5D62;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">i</span><span>Images are managed in atelier.yaml. To add, change or retire one, edit the file, check it with <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px">atelier -config-check</code>, and restart Atelier. New images are pulled automatically.</span></div>
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px">
+<table style="width:100%;border-collapse:collapse;font-size:14px">
+<thead><tr style="background:#F6F5F2;color:#5B6169;font-size:13px;text-align:left"><th style="padding:0 12px;height:38px;font-weight:600;border-bottom:1px solid #E3E0DA">Image</th><th style="padding:0 12px;font-weight:600;border-bottom:1px solid #E3E0DA">Reference</th><th style="padding:0 12px;font-weight:600;border-bottom:1px solid #E3E0DA">IDEs</th><th style="padding:0 12px;font-weight:600;border-bottom:1px solid #E3E0DA">Readiness</th><th style="padding:0 12px;font-weight:600;border-bottom:1px solid #E3E0DA">Pulled</th><th style="padding:0 12px;font-weight:600;border-bottom:1px solid #E3E0DA">In use</th><th style="border-bottom:1px solid #E3E0DA;width:110px"></th></tr></thead>
+<tbody>
+<sc-for list="{{ imgsCfg }}" as="i" hint-placeholder-count="5">
+<tr style="border-top:1px solid #EDEBE6;vertical-align:top">
+<td style="padding:10px 12px"><a onClick="{{ i.onOpen }}" style="font-weight:600;cursor:pointer;text-decoration:none" style-hover="text-decoration:underline">{{ i.name }}</a><div style="font-size:13px;color:#5B6169">{{ i.desc }}</div></td>
+<td style="padding:10px 12px;max-width:260px"><code title="{{ i.ref }}" style="display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#30353B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left">{{ i.ref }}</code></td>
+<td style="padding:10px 12px"><div style="display:flex;flex-direction:column;gap:4px"><sc-for list="{{ i.ideList }}" as="d"><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap"><span aria-hidden="true" style="width:18px;height:18px;border-radius:4px;background:{{ d.bg }};color:{{ d.fg }};font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace">{{ d.mono }}</span>{{ d.name }}</span></sc-for></div></td>
+<td style="padding:10px 12px;white-space:nowrap"><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ i.b.color }}"><sc-if value="{{ i.b.kReady }}"><span aria-hidden="true">✓</span></sc-if><sc-if value="{{ i.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if><sc-if value="{{ i.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>{{ i.b.text }}</span><div style="font-size:13px;color:#5B6169">{{ i.detail }}</div></td>
+<td style="padding:10px 12px;font-size:13px;white-space:nowrap">{{ i.pulled }}<div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#5B6169">{{ i.digest }}</div></td>
+<td style="padding:10px 12px;font-size:13px;white-space:nowrap"><sc-if value="{{ i.hasUse }}"><a onClick="{{ i.onUse }}" style="cursor:pointer">{{ i.use }}</a></sc-if><sc-if value="{{ i.noUse }}"><span style="color:#5B6169">—</span></sc-if></td>
+<td style="padding:8px 12px;text-align:right"><sc-if value="{{ i.canRetry }}"><button onClick="{{ i.onRetry }}" style="height:30px;padding:0 12px;border-radius:6px;border:1px solid #2F5D62;background:#fff;color:#2F5D62;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#EEF4F4">Retry pull</button></sc-if><sc-if value="{{ i.retrying }}"><button disabled style="height:30px;padding:0 12px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:13px;font-weight:600">Retrying…</button></sc-if></td>
+</tr>
+</sc-for>
+<tr><td colspan="7" style="padding:18px 12px 8px;border-top:1px solid #E3E0DA;font-size:13px;font-weight:650;color:#1F2328">Retired, still in use <span style="font-weight:400;color:#5B6169">· removed from atelier.yaml; listed until no session uses it</span></td></tr>
+<sc-for list="{{ imgsRet }}" as="i">
+<tr style="vertical-align:top;color:#30353B">
+<td style="padding:8px 12px 12px"><a onClick="{{ i.onOpen }}" style="font-weight:600;cursor:pointer;text-decoration:none">{{ i.name }}</a><div style="font-size:13px;color:#5B6169">{{ i.desc }}</div></td>
+<td style="padding:8px 12px;max-width:260px"><code style="display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ i.ref }}</code></td>
+<td style="padding:8px 12px"><sc-for list="{{ i.ideList }}" as="d"><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px"><span style="width:18px;height:18px;border-radius:4px;background:{{ d.bg }};color:{{ d.fg }};font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace">{{ d.mono }}</span>{{ d.name }}</span></sc-for></td>
+<td style="padding:8px 12px;white-space:nowrap"><span style="font-size:13px;font-weight:600;color:#5B6169">⌀ {{ i.b.text }}</span><div style="font-size:13px;color:#5B6169">{{ i.detail }}</div></td>
+<td style="padding:8px 12px;font-size:13px">{{ i.pulled }}<div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#5B6169">{{ i.digest }}</div></td>
+<td style="padding:8px 12px;font-size:13px;white-space:nowrap"><a onClick="{{ i.onUse }}" style="cursor:pointer">{{ i.use }}</a></td><td></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ pgAdmImg }}">
+<div style="display:flex;flex-direction:column;gap:6px">
+<a onClick="{{ goImages }}" style="font-size:14px;cursor:pointer;font-weight:600;text-decoration:none">← Images</a>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1 style="margin:0;font-size:24px;font-weight:650">{{ ii.name }}</h1><span style="height:22px;padding:0 9px;border-radius:11px;background:#EEEEF7;color:#4A4A8A;font-size:12px;font-weight:700;display:inline-flex;align-items:center">Config</span>
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ ii.b.color }}"><sc-if value="{{ ii.b.kReady }}"><span>✓</span></sc-if><sc-if value="{{ ii.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if><sc-if value="{{ ii.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if><sc-if value="{{ ii.b.kRetired }}"><span>⌀</span></sc-if>{{ ii.b.text }}</span>
+<span style="margin-left:auto"><sc-if value="{{ iiCanRetry }}"><button onClick="{{ onRetryII }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#264C50">Retry pull</button></sc-if><sc-if value="{{ iiRetrying }}"><button disabled style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:14px;font-weight:600">Retrying…</button></sc-if></span></div>
+<div style="font-size:14px;color:#5B6169">{{ ii.desc }} · {{ iiUse }}</div>
+</div>
+<sc-if value="{{ iiFailed }}">
+<div style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:8px;background:#FBEDEB;border:1px solid #EDC4BF">
+<div style="display:flex;gap:10px;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#B3261E;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span><strong>Pull failed: manifest unknown</strong> (registry.fjordvik.example answered 404). Check the reference in atelier.yaml, or retry if the registry was unavailable. Users don't see this image until a pull succeeds.</span></div>
+<pre style="margin:0;padding:12px 14px;background:#fff;border:1px solid #EDC4BF;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;color:#30353B">{{ pullErr }}</pre>
+</div>
+</sc-if>
+<sc-if value="{{ iiPulling }}"><div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="width:12px;height:12px;margin-top:4px;border-radius:50%;border:2px solid #8A6D1A;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box;flex:none"></span>Pulling. Users will see this image when it's ready.</div></sc-if>
+<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start">
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;font-size:18px;font-weight:650">Configuration</h2><span style="height:20px;padding:0 8px;border-radius:10px;background:#EEEEF7;color:#4A4A8A;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center">Config</span></div>
+<div style="font-size:13px;color:#5B6169">Read-only excerpt of this entry from <code style="font-family:ui-monospace,Menlo,monospace">/etc/atelier/atelier.yaml</code> · revision <code style="font-family:ui-monospace,Menlo,monospace">3f9a1c2</code></div>
+<pre style="margin:0;padding:12px 14px;background:#F6F5F2;border:1px solid #E3E0DA;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.6;white-space:pre;overflow:auto">{{ yaml }}</pre>
+<div style="font-size:13px;color:#30353B;text-wrap:pretty">To change the reference, edit this entry in atelier.yaml, check it with <code style="font-family:ui-monospace,Menlo,monospace">atelier -config-check</code>, and restart Atelier. The new reference is pulled automatically.</div>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Pull history</h2>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ attempts }}" as="e"><li style="display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;font-size:14px"><span style="color:#5B6169;font-variant-numeric:tabular-nums">{{ e.t }}</span><span style="text-wrap:pretty">{{ e.e }}</span></li></sc-for>
+</ol>
+<div style="border-top:1px solid #EDEBE6;padding-top:12px;font-size:14px;color:#5B6169">Sessions using it: {{ iiUse }}</div>
+</section>
+</div>
+</sc-if>
+<sc-if value="{{ pgAdmA }}">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><h1 style="margin:0;font-size:24px;font-weight:650">Profiles &amp; access</h1><span title="Managed in atelier.yaml" style="height:22px;padding:0 9px;border-radius:11px;background:#EEEEF7;color:#4A4A8A;font-size:12px;font-weight:700;display:inline-flex;align-items:center">Config</span></div>
+<div style="font-size:13px;color:#5B6169">From <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">/etc/atelier/atelier.yaml</code>, loaded 28 Nov 2026 09:12 · revision <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">3f9a1c2</code></div>
+</div>
+<div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#EEF3F4;border:1px solid #C9DADB;font-size:14px;max-width:960px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#2F5D62;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">i</span><span>These settings are managed in atelier.yaml. To change a profile, grant or limit, edit the file, check it, and restart Atelier. Running sessions keep the limits they started with.</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;max-width:1200px;align-items:start">
+<section style="grid-column:1 / -1;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Check a user</h2>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:14px;color:#5B6169" for="lk">User name</label><input id="lk" value="{{ lookup }}" onChange="{{ setLookup }}" onKeyDown="{{ lookupKey }}" style="width:220px;height:34px;border:1px solid #C9C5BD;border-radius:6px;padding:0 10px;font-size:14px;outline:none" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4"><button onClick="{{ doLookup }}" style="height:34px;padding:0 14px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Check</button></div>
+<sc-if value="{{ lk.found }}">
+<dl style="margin:0;display:grid;grid-template-columns:160px minmax(0,1fr);row-gap:10px;column-gap:16px;font-size:14px;padding:14px 16px;background:#FAF9F7;border:1px solid #EDEBE6;border-radius:6px">
+<dt style="color:#5B6169">Account</dt><dd style="margin:0;font-weight:600">{{ lk.name }}</dd>
+<dt style="color:#5B6169">Groups</dt><dd style="margin:0;display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ lk.groups }}" as="g"><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;padding:2px 8px;border-radius:4px;background:{{ g.bg }};border:1px solid {{ g.bc }};font-weight:{{ g.fw }}">{{ g.g }}</code></sc-for></dd>
+<dt style="color:#5B6169">Can use profiles</dt><dd style="margin:0">{{ lk.profiles }}</dd>
+<dt style="color:#5B6169">Running-session cap</dt><dd style="margin:0">{{ lk.cap }}</dd>
+<dt style="color:#5B6169">Now</dt><dd style="margin:0;font-variant-numeric:tabular-nums">{{ lk.counts }}</dd>
+</dl>
+</sc-if>
+<sc-if value="{{ lk.notFound }}"><div style="font-size:14px;color:#30353B">No account named <strong>{{ lk.name }}</strong> on this server.</div></sc-if>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px 20px 8px">
+<h2 style="margin:0 0 10px;font-size:18px;font-weight:650">Profiles</h2>
+<table style="width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums">
+<thead><tr style="color:#5B6169;font-size:13px;text-align:left"><th style="padding:6px 8px 8px 0;font-weight:600;border-bottom:1px solid #E3E0DA">Profile</th><th style="padding:6px 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA;text-align:right">CPUs</th><th style="padding:6px 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA;text-align:right">Memory</th><th style="padding:6px 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA">Granted to</th><th style="padding:6px 0 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA;text-align:right">Running now</th></tr></thead>
+<tbody>
+<tr style="border-bottom:1px solid #EDEBE6"><td style="padding:9px 8px 9px 0;font-weight:600">Small</td><td style="padding:9px 8px;text-align:right">2</td><td style="padding:9px 8px;text-align:right">8 GB</td><td style="padding:9px 8px;font-size:13px;font-family:ui-monospace,Menlo,monospace">fjordvik-research, biostatistics</td><td style="padding:9px 0;text-align:right"><a onClick="{{ goSessionsAdm }}" style="cursor:pointer">14</a></td></tr>
+<tr style="border-bottom:1px solid #EDEBE6"><td style="padding:9px 8px 9px 0;font-weight:600">Medium</td><td style="padding:9px 8px;text-align:right">4</td><td style="padding:9px 8px;text-align:right">16 GB</td><td style="padding:9px 8px;font-size:13px;font-family:ui-monospace,Menlo,monospace">fjordvik-research, biostatistics</td><td style="padding:9px 0;text-align:right"><a onClick="{{ goSessionsAdm }}" style="cursor:pointer">13</a></td></tr>
+<tr style="border-bottom:1px solid #EDEBE6"><td style="padding:9px 8px 9px 0;font-weight:600">Large</td><td style="padding:9px 8px;text-align:right">8</td><td style="padding:9px 8px;text-align:right">64 GB</td><td style="padding:9px 8px;font-size:13px;font-family:ui-monospace,Menlo,monospace">biostatistics, genomics</td><td style="padding:9px 0;text-align:right"><a onClick="{{ goSessionsAdm }}" style="cursor:pointer">7</a></td></tr>
+<tr><td style="padding:9px 8px 9px 0;font-weight:600">X-Large</td><td style="padding:9px 8px;text-align:right">16</td><td style="padding:9px 8px;text-align:right">128 GB</td><td style="padding:9px 8px;font-size:13px;font-family:ui-monospace,Menlo,monospace">genomics</td><td style="padding:9px 0;text-align:right"><a onClick="{{ goSessionsAdm }}" style="cursor:pointer">1</a></td></tr>
+</tbody></table>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px 20px 8px">
+<h2 style="margin:0 0 10px;font-size:18px;font-weight:650">Group grants</h2>
+<table style="width:100%;border-collapse:collapse;font-size:14px">
+<thead><tr style="color:#5B6169;font-size:13px;text-align:left"><th style="padding:6px 8px 8px 0;font-weight:600;border-bottom:1px solid #E3E0DA">Group</th><th style="padding:6px 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA">Profiles</th><th style="padding:6px 0 8px 8px;font-weight:600;border-bottom:1px solid #E3E0DA;text-align:right">Session cap</th></tr></thead>
+<tbody>
+<tr style="border-bottom:1px solid #EDEBE6"><td style="padding:9px 8px 9px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px">fjordvik-research</td><td style="padding:9px 8px">Small, Medium</td><td style="padding:9px 0;text-align:right">3 running</td></tr>
+<tr style="border-bottom:1px solid #EDEBE6"><td style="padding:9px 8px 9px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px">biostatistics</td><td style="padding:9px 8px">Small, Medium, Large</td><td style="padding:9px 0;text-align:right">4 running</td></tr>
+<tr><td style="padding:9px 8px 9px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px">genomics</td><td style="padding:9px 8px">Large, X-Large</td><td style="padding:9px 0;text-align:right">6 running</td></tr>
+</tbody></table>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px">
+<h2 style="margin:0 0 12px;font-size:18px;font-weight:650">Session limits</h2>
+<dl style="margin:0;display:grid;grid-template-columns:170px minmax(0,1fr);row-gap:10px;column-gap:16px;font-size:14px">
+<dt style="color:#5B6169">Default cap</dt><dd style="margin:0">3 running sessions</dd>
+<dt style="color:#5B6169">Several groups</dt><dd style="margin:0">The highest cap applies</dd>
+<dt style="color:#5B6169">Idle timeout</dt><dd style="margin:0">Suspend after 4 hours idle</dd>
+<dt style="color:#5B6169">History</dt><dd style="margin:0">Keep ended sessions and events for 400 days</dd>
+</dl>
+</section>
+<section style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:20px">
+<h2 style="margin:0 0 12px;font-size:18px;font-weight:650">Administrators</h2>
+<div style="font-size:14px">Members of <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;background:#F3F1ED;padding:2px 6px;border-radius:4px">atelier-admins</code> can see every session, suspend and terminate them, and retry image pulls. They can't open other people's sessions.</div>
+</section>
+</div>
+</sc-if>
+</main>
+</sc-if>
+<sc-if value="{{ pgComp }}">
+<main style="max-width:1120px;margin:0 auto;padding:32px 32px 80px;display:flex;flex-direction:column;gap:36px">
+<div><h1 style="margin:0;font-size:24px;font-weight:650">Component sheet</h1><div style="font-size:14px;color:#5B6169">System UI 15/1.45 · titles 24, sections 18, metadata 13 · 4 px grid · 8 px panels, 6 px buttons · 1 px borders</div></div>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Colour</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;font-size:12.5px">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#FAF9F7;border:1px solid #E3E0DA"></span>surface #FAF9F7</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#FFFFFF;border:1px solid #E3E0DA"></span>raised #FFFFFF</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#E3E0DA"></span>border #E3E0DA</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#1F2328"></span>text #1F2328</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#5B6169"></span>muted / suspended #5B6169</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#2F5D62"></span>accent #2F5D62</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#2E7D4F"></span>running #2E7D4F</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#8A6D1A"></span>busy / warning #8A6D1A</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#B3261E"></span>problem #B3261E</div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="height:40px;border-radius:6px;background:#EEEEF7;border:1px solid #D8D8EC"></span>config #4A4A8A / #EEEEF7</div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Status badges <span style="font-size:13px;font-weight:400;color:#5B6169">· always icon + word</span></h2>
+<div style="display:flex;flex-wrap:wrap;gap:12px 24px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:16px 20px">
+<sc-for list="{{ badges }}" as="b">
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ b.color }}">
+<sc-if value="{{ b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if>
+<sc-if value="{{ b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if>
+<sc-if value="{{ b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span></span></sc-if>
+<sc-if value="{{ b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>
+<sc-if value="{{ b.kReady }}"><span>✓</span></sc-if><sc-if value="{{ b.kRetired }}"><span>⌀</span></sc-if>
+{{ b.text }}</span>
+</sc-for>
+<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#8A6D1A">▲ near limit</span>
+<span style="display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border:1px solid #D6D2CA;border-radius:10px;font-size:12px;color:#5B6169;background:#F6F5F2">⌀ Image retired</span>
+<span style="height:22px;padding:0 9px;border-radius:11px;background:#EEEEF7;color:#4A4A8A;font-size:12px;font-weight:700;display:inline-flex;align-items:center">Config</span>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Buttons</h2>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:16px 20px">
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600">Primary</button>
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#fff;color:#2F5D62;font-size:14px;font-weight:600">Row action (Open)</button>
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600">Secondary</button>
+<button style="height:36px;padding:0 12px;border:0;background:none;color:#2F5D62;font-size:14px;font-weight:600">Quiet</button>
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #B3261E;background:#fff;color:#B3261E;font-size:14px;font-weight:600">Danger</button>
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #B3261E;background:#B3261E;color:#fff;font-size:14px;font-weight:600">Quit session</button>
+<button disabled style="height:36px;padding:0 14px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span>Suspending…</button>
+<button disabled style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #D6D2CA;background:#EDEBE6;color:#7A8088;font-size:14px;font-weight:600">Disabled</button>
+<button style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;box-shadow:0 0 0 2px #fff, 0 0 0 4px #2F5D62">Focused</button>
+<button aria-label="More actions" style="width:32px;height:32px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:18px">⋯</button>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">IDE tiles</h2>
+<div style="display:flex;gap:24px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:16px 20px">
+<span style="display:flex;align-items:center;gap:10px;font-weight:600"><span style="width:36px;height:36px;border-radius:6px;background:#E3EBF1;color:#2A4A63;display:flex;align-items:center;justify-content:center;font-weight:700;font-family:ui-monospace,Menlo,monospace">R</span>RStudio</span>
+<span style="display:flex;align-items:center;gap:10px;font-weight:600"><span style="width:36px;height:36px;border-radius:6px;background:#EBE7F2;color:#483D66;display:flex;align-items:center;justify-content:center;font-weight:700;font-family:ui-monospace,Menlo,monospace">{ }</span>VS Code</span>
+<span style="display:flex;align-items:center;gap:10px;font-weight:600"><span style="width:36px;height:36px;border-radius:6px;background:#F3E9DD;color:#6A4420;display:flex;align-items:center;justify-content:center;font-weight:700;font-family:ui-monospace,Menlo,monospace">J</span>JupyterLab</span>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Session row variants</h2>
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px">
+<sc-for list="{{ sampleRows }}" as="r">
+<div style="display:grid;grid-template-columns:36px minmax(0,1fr) 300px 150px;align-items:center;gap:16px;padding:12px 16px;border-top:{{ r.bt }}">
+<div style="width:36px;height:36px;border-radius:6px;background:{{ r.tileBg }};color:{{ r.tileFg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;font-family:ui-monospace,Menlo,monospace">{{ r.mono }}</div>
+<div style="min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">{{ r.name }}</span><sc-if value="{{ r.retired }}"><span style="flex:none;height:20px;padding:0 7px;border:1px solid #D6D2CA;border-radius:10px;font-size:12px;color:#5B6169;background:#F6F5F2;display:inline-flex;align-items:center">⌀ Image retired</span></sc-if></div>
+<div style="font-size:13px;color:#5B6169;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.ideName }} · {{ r.imageName }} · {{ r.profText }} · <span style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">{{ r.folder }}</span></div></div>
+<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:8px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:{{ r.b.color }}"><sc-if value="{{ r.b.kRun }}"><span style="width:8px;height:8px;border-radius:50%;background:currentColor"></span></sc-if><sc-if value="{{ r.b.kBusy }}"><span style="width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:atspin .9s linear infinite;box-sizing:border-box"></span></sc-if><sc-if value="{{ r.b.kSusp }}"><span style="display:inline-flex;gap:2px"><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:10px;background:currentColor;border-radius:1px"></span></span></sc-if><sc-if value="{{ r.b.kProb }}"><span style="width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center"><span style="color:#fff;font-size:10px;font-weight:800">!</span></span></sc-if>{{ r.b.text }}</span><span style="font-size:13px;color:#5B6169">{{ r.detail }}</span></div>
+<div style="font-size:13px;color:#5B6169;text-wrap:pretty">{{ r.sub }}</div><sc-if value="{{ r.still }}"><div style="font-size:13px;color:#8A6D1A">Still working…</div></sc-if></div>
+<div style="display:flex;justify-content:flex-end;gap:6px;align-items:center">
+<sc-if value="{{ r.pOut }}"><button style="height:32px;min-width:96px;padding:0 14px;border-radius:6px;border:1px solid #2F5D62;background:#fff;color:#2F5D62;font-size:14px;font-weight:600">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pFill }}"><button style="height:32px;min-width:96px;padding:0 14px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600">{{ r.pLabel }}</button></sc-if>
+<sc-if value="{{ r.pBusy }}"><button disabled style="height:32px;min-width:96px;padding:0 12px;border-radius:6px;border:1px solid #E3E0DA;background:#F6F5F2;color:#5B6169;font-size:14px;font-weight:600">{{ r.busyLabel }}</button></sc-if>
+<span style="width:32px;text-align:center;color:#5B6169;font-size:18px">⋯</span></div>
+</div>
+</sc-for>
+</div>
+<div style="font-size:13px;color:#5B6169">Order: running, starting, suspending with “Still working…” after 10 s, suspended with a retired image, failed start. Grid columns: tile 36 · name and metadata (flexible) · state 300 · actions 150.</div>
+</section>
+<section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+<h2 style="grid-column:1 / -1;margin:0;font-size:18px;font-weight:650">Notices</h2>
+<div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#EEF3F4;border:1px solid #C9DADB;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#2F5D62;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">i</span>Info · Images are managed in atelier.yaml.</div>
+<div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#EDF5EF;border:1px solid #C4DECB;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#2E7D4F;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center">✓</span>Success · Configuration loaded (revision 3f9a1c2).</div>
+<div style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#8A6D1A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">!</span><span style="flex:1">Warning · Taking longer than usual.</span><button style="border:0;background:none;color:#5B6169;font-size:17px">×</button></div>
+<div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:8px;background:#FBEDEB;border:1px solid #EDC4BF;font-size:14px"><div style="display:flex;gap:10px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#B3261E;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">!</span><span style="flex:1">Problem · Couldn't suspend this session. It's still running.</span></div><div style="display:flex;gap:14px;padding-left:28px"><button style="height:30px;padding:0 12px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;font-size:13px;font-weight:600">Try again</button><button style="border:0;background:none;color:#2F5D62;font-size:13px;font-weight:600">▸ Show technical details</button></div></div>
+</section>
+<section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:12px"><h2 style="margin:0;font-size:18px;font-weight:650">Confirmation anatomy</h2>
+<div style="background:#fff;border:1px solid #D6D2CA;border-radius:8px;box-shadow:0 18px 48px rgba(31,35,40,.14)">
+<div style="padding:20px 22px 6px;display:flex;flex-direction:column;gap:10px;font-size:14px;color:#30353B"><div style="font-size:17px;font-weight:650;color:#1F2328">① Question as the title?</div><div>② One sentence on what happens.</div><ul style="margin:0;padding-left:18px"><li>③ What is kept</li><li><strong style="color:#1F2328">④ What is lost.</strong> In bold.</li><li>⑤ One instruction, e.g. save first.</li></ul></div>
+<div style="display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 18px"><button style="height:34px;padding:0 14px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;font-size:14px;font-weight:600;box-shadow:0 0 0 2px #fff, 0 0 0 4px #2F5D62">⑥ Cancel (focused)</button><button style="height:34px;padding:0 14px;border-radius:6px;border:1px solid #B3261E;background:#B3261E;color:#fff;font-size:14px;font-weight:600">⑦ Names the action</button></div></div>
+<div style="font-size:13px;color:#5B6169">Modal on desktop; bottom sheet under 640 px; full-screen sheet for New session.</div></div>
+<div style="display:flex;flex-direction:column;gap:16px"><h2 style="margin:0;font-size:18px;font-weight:650">Toast, menu, config source</h2>
+<div style="align-self:flex-start;background:#1F2328;color:#fff;border-radius:8px;padding:12px 16px;display:flex;gap:12px;font-size:14px"><span style="color:#8FD3A8">✓</span>Suspended Cohort survival models.</div>
+<div style="align-self:flex-start;min-width:180px;background:#fff;border:1px solid #E3E0DA;border-radius:8px;box-shadow:0 8px 28px rgba(31,35,40,.12);padding:4px;display:flex;flex-direction:column;font-size:14px"><span style="padding:7px 12px">Suspend…</span><span style="padding:7px 12px;background:#F3F1ED;border-radius:4px">Rename</span><span style="padding:7px 12px;color:#B3261E">Quit…</span><span style="padding:7px 12px">Details</span></div>
+<div style="font-size:13px;color:#5B6169">From <code style="font-family:ui-monospace,Menlo,monospace">/etc/atelier/atelier.yaml</code>, loaded 28 Nov 2026 09:12 · revision <code style="font-family:ui-monospace,Menlo,monospace">3f9a1c2</code></div>
+<div style="font-size:14px;font-variant-numeric:tabular-nums">Resource text: 1.2 of 4 CPUs · 9.8 of 16 GB</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><span style="height:30px;padding:0 12px;border:1px solid #C9C5BD;border-radius:15px;background:#fff;font-size:13px;display:inline-flex;align-items:center">State ▾</span><span style="height:30px;padding:0 10px 0 12px;border:1px solid #2F5D62;border-radius:15px;background:#EEF4F4;font-size:13px;font-weight:600;color:#1F4246;display:inline-flex;align-items:center;gap:6px">Image: R 4.5 geospatial ×</span><span style="font-size:13px;color:#5B6169;display:inline-flex;align-items:center;gap:4px;font-weight:600">Memory ↓</span></div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px;max-width:520px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Empty state</h2>
+<div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:32px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center"><div style="width:36px;height:28px;border:1.5px solid #9AA1A9;border-radius:4px;position:relative"><div style="position:absolute;left:0;right:0;top:7px;height:1.5px;background:#9AA1A9"></div></div><div style="font-weight:650">Heading</div><div style="font-size:14px;color:#5B6169">One sentence. One primary action.</div></div>
+</section>
+</main>
+</sc-if>
+<sc-if value="{{ pgNotes }}">
+<main style="max-width:960px;margin:0 auto;padding:32px 32px 80px;display:flex;flex-direction:column;gap:32px">
+<div><h1 style="margin:0;font-size:24px;font-weight:650">Design notes &amp; questions</h1><div style="font-size:14px;color:#5B6169">Proposal for review · based on docs/design on branch docs/product-ui-design</div></div>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Consequential choices</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+<sc-for list="{{ choices }}" as="c"><div style="background:#fff;border:1px solid #E3E0DA;border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:6px"><div style="font-weight:650">{{ c.t }}</div><div style="font-size:14px;color:#30353B;text-wrap:pretty">{{ c.d }}</div></div></sc-for>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Uncertainties and questions</h2>
+<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:14.5px;color:#30353B">
+<sc-for list="{{ questions }}" as="q"><li style="text-wrap:pretty">{{ q }}</li></sc-for>
+</ol>
+</section>
+<section style="display:flex;flex-direction:column;gap:8px">
+<h2 style="margin:0;font-size:18px;font-weight:650">Connected journeys in the prototype</h2>
+<ul style="margin:0;padding-left:20px;font-size:14.5px;color:#30353B;display:flex;flex-direction:column;gap:6px">
+<li>Sign-in (1c) → dashboard → New session → progress tab → IDE tab → back: the new row is running.</li>
+<li>Dashboard → ⋯ Suspend → confirm → Suspending… → Suspended + toast → Resume → progress → IDE.</li>
+<li>Dashboard → ⋯ Quit → confirm → Quitting… → toast.</li>
+<li>Administration (11) → session name → details → Terminate → confirm with message.</li>
+<li>Administration → Images → R 4.6 preview → Retry pull.</li>
+</ul>
+</section>
+</main>
+</sc-if>
+</div>
+</div>
+<sc-if value="{{ anyMenu }}"><div onClick="{{ closeMenus }}" style="position:absolute;inset:0;z-index:5"></div></sc-if>
+<sc-if value="{{ dlgNew }}">
+<div style="{{ ovStyle }}">
+<div role="dialog" aria-modal="true" aria-labelledby="ns-t" style="{{ boxStyle }}">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px 14px 24px;border-bottom:1px solid #EDEBE6;flex:none">
+<h2 id="ns-t" style="margin:0;font-size:18px;font-weight:650">New session</h2>
+<button onClick="{{ closeDlg }}" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:6px;background:none;font-size:22px;color:#5B6169;cursor:pointer" style-hover="background:#F3F1ED">×</button>
+</div>
+<div style="flex:1;min-height:0;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;gap:22px">
+<sc-if value="{{ fm.atCap }}">
+<div role="status" style="display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F8F2E2;border:1px solid #E6D6A8;font-size:14px"><span style="flex:none;width:18px;height:18px;border-radius:50%;background:#8A6D1A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">!</span><span>{{ fm.capNotice }}</span></div>
+</sc-if>
+<div role="radiogroup" aria-labelledby="ns-ide" style="display:flex;flex-direction:column;gap:8px">
+<div id="ns-ide" style="font-size:14px;font-weight:650">IDE</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<sc-for list="{{ fm.ides }}" as="c">
+<button role="radio" aria-checked="{{ c.sel }}" onClick="{{ c.onClick }}" style="display:flex;align-items:center;gap:10px;padding:{{ c.pad }};min-height:56px;border-radius:8px;border:{{ c.border }};background:{{ c.bgc }};box-shadow:{{ c.ring }};cursor:pointer;text-align:left;color:#1F2328;font-size:14px;font-weight:600;min-width:0">
+<span aria-hidden="true" style="flex:none;width:30px;height:30px;border-radius:6px;background:{{ c.bg }};color:{{ c.fg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace">{{ c.mono }}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+<div role="radiogroup" aria-labelledby="ns-img" style="display:flex;flex-direction:column;gap:6px">
+<div id="ns-img" style="font-size:14px;font-weight:650">Image</div>
+<sc-for list="{{ fm.images }}" as="o">
+<button role="radio" aria-checked="{{ o.sel }}" onClick="{{ o.onClick }}" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-radius:6px;border:1px solid {{ o.bc }};background:{{ o.bgc }};cursor:pointer;text-align:left;color:#1F2328;flex-wrap:wrap">
+<span aria-hidden="true" style="flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid {{ o.bc }};display:flex;align-items:center;justify-content:center;box-sizing:border-box"><sc-if value="{{ o.dot }}"><span style="width:8px;height:8px;border-radius:50%;background:#2F5D62"></span></sc-if></span>
+<span style="font-size:14px;font-weight:600">{{ o.name }}</span><span style="font-size:13px;color:#5B6169;margin-left:auto">{{ o.desc }}</span>
+</button>
+</sc-for>
+</div>
+<div role="radiogroup" aria-labelledby="ns-res" style="display:flex;flex-direction:column;gap:6px">
+<div id="ns-res" style="font-size:14px;font-weight:650">Resources</div>
+<sc-for list="{{ fm.profiles }}" as="o">
+<button role="radio" aria-checked="{{ o.sel }}" onClick="{{ o.onClick }}" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-radius:6px;border:1px solid {{ o.bc }};background:{{ o.bgc }};cursor:pointer;text-align:left;color:#1F2328">
+<span aria-hidden="true" style="flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid {{ o.bc }};display:flex;align-items:center;justify-content:center;box-sizing:border-box"><sc-if value="{{ o.dot }}"><span style="width:8px;height:8px;border-radius:50%;background:#2F5D62"></span></sc-if></span>
+<span style="font-size:14px;font-weight:600;width:72px">{{ o.name }}</span><span style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums">{{ o.spec }}</span>
+</button>
+</sc-for>
+<div style="font-size:13px;color:#5B6169">Need more? Ask Research IT about access to larger profiles.</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:650">
+<span>Name <span style="font-weight:400;color:#5B6169">· optional</span></span>
+<input value="{{ fm.name }}" onChange="{{ setName }}" maxLength="80" placeholder="{{ fm.namePh }}" style="height:40px;border:1px solid #C9C5BD;border-radius:6px;padding:0 10px;font-size:15px;font-weight:400;color:#1F2328;outline:none" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4">
+</label>
+<div style="display:flex;flex-direction:column;gap:6px">
+<label for="ns-folder" style="font-size:14px;font-weight:650">Folder <span style="font-weight:400;color:#5B6169">· optional</span></label>
+<div style="display:flex;height:40px;border:1px solid {{ fm.folderBc }};border-radius:6px;overflow:hidden;background:#fff">
+<span aria-hidden="true" style="padding:0 10px;display:flex;align-items:center;background:#F3F1ED;color:#5B6169;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;border-right:1px solid #E3E0DA">~/</span>
+<input id="ns-folder" aria-describedby="ns-fh" aria-invalid="{{ fm.hasErr }}" value="{{ fm.folder }}" onChange="{{ setFolder }}" placeholder="home folder" style="flex:1;min-width:0;border:0;padding:0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;outline:none">
+</div>
+<sc-if value="{{ fm.hasErr }}"><div role="alert" style="display:flex;gap:6px;align-items:flex-start;font-size:13px;color:#B3261E;font-weight:600"><span aria-hidden="true" style="flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;background:#B3261E;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center">!</span>{{ fm.err }}</div></sc-if>
+<div id="ns-fh" style="font-size:13px;color:#5B6169">Opens here. Must be a folder in your home folder.</div>
+</div>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid #EDEBE6;flex:none;flex-wrap:wrap">
+<span style="font-size:14px;color:#5B6169;font-variant-numeric:tabular-nums;margin-right:auto">{{ fm.counter }}</span>
+<button onClick="{{ closeDlg }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer" style-hover="background:#F3F1ED">Cancel</button>
+<sc-if value="{{ fm.canStart }}"><button onClick="{{ submitNew }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#264C50">Start session</button></sc-if>
+<sc-if value="{{ fm.cantStart }}"><button disabled aria-disabled="true" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #D6D2CA;background:#EDEBE6;color:#7A8088;font-size:14px;font-weight:600;cursor:not-allowed;white-space:nowrap">Start session</button></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ dlgCf }}">
+<div style="{{ smallOv }}">
+<div role="alertdialog" aria-modal="true" aria-labelledby="cf-t" style="{{ smallBox }}">
+<div style="padding:22px 24px 8px;display:flex;flex-direction:column;gap:12px">
+<h2 id="cf-t" style="margin:0;font-size:18px;font-weight:650;line-height:1.3;text-wrap:pretty">{{ cf.title }}</h2>
+<p style="margin:0;font-size:14.5px;color:#30353B;text-wrap:pretty">{{ cf.lead }}</p>
+<sc-if value="{{ cf.hasItems }}">
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;color:#30353B">
+<sc-for list="{{ cf.items }}" as="it"><li style="text-wrap:pretty"><strong style="color:#1F2328">{{ it.b }}</strong>{{ it.t }}</li></sc-for>
+</ul>
+</sc-if>
+<sc-if value="{{ cf.annot }}">
+<div style="border:1.5px dashed #9B6BC2;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#5A3D78;background:#FAF6FD"><strong>Review note</strong> · Once the RStudio restore passes its live test, the last line becomes: “Your R environment and open files are saved and restored.” Until then it keeps the safe wording.</div>
+</sc-if>
+<sc-if value="{{ cf.msg }}">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:650">{{ cf.msgLabel }}<textarea value="{{ termMsg }}" onChange="{{ setTermMsg }}" rows="2" placeholder="Shown on their dashboard" style="border:1px solid #C9C5BD;border-radius:6px;padding:8px 10px;font-size:14px;font-weight:400;resize:vertical;outline:none" style-focus="border-color:#2F5D62;box-shadow:0 0 0 3px #D3E3E4"></textarea></label>
+</sc-if>
+</div>
+<div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 20px;flex-wrap:wrap">
+<button onClick="{{ closeDlg }}" autoFocus="{{ true }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #C9C5BD;background:#fff;color:#1F2328;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:{{ cf.ring }}" style-hover="background:#F3F1ED">Cancel</button>
+<sc-if value="{{ cf.danger }}"><button onClick="{{ cf.on }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #B3261E;background:#B3261E;color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#971F18">{{ cf.label }}</button></sc-if>
+<sc-if value="{{ cf.safe }}"><button onClick="{{ cf.on }}" style="height:36px;padding:0 16px;border-radius:6px;border:1px solid #2F5D62;background:#2F5D62;color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap" style-hover="background:#264C50">{{ cf.label }}</button></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ dlgDt }}">
+<div onClick="{{ closeDlg }}" style="position:absolute;inset:0;z-index:20;background:rgba(31,35,40,.25)"></div>
+<aside role="dialog" aria-modal="true" aria-label="Session details" style="position:absolute;top:0;right:0;bottom:0;z-index:21;width:100%;max-width:420px;background:#fff;border-left:1px solid #D6D2CA;box-shadow:-12px 0 40px rgba(31,35,40,.14);display:flex;flex-direction:column;animation:atfade .15s ease-out">
+<div style="display:flex;align-items:center;gap:12px;padding:16px 16px 14px 20px;border-bottom:1px solid #EDEBE6">
+<span aria-hidden="true" style="flex:none;width:32px;height:32px;border-radius:6px;background:{{ dt.bg }};color:{{ dt.fg }};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;font-family:ui-monospace,Menlo,monospace">{{ dt.mono }}</span>
+<h2 style="margin:0;flex:1;min-width:0;font-size:17px;font-weight:650;line-height:1.3;text-wrap:pretty">{{ dt.name }}</h2>
+<button onClick="{{ closeDlg }}" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:6px;background:none;font-size:22px;color:#5B6169;cursor:pointer">×</button>
+</div>
+<dl style="margin:0;padding:16px 20px;display:grid;grid-template-columns:110px minmax(0,1fr);row-gap:12px;column-gap:12px;font-size:14px">
+<sc-for list="{{ dt.rows }}" as="x"><dt style="color:#5B6169">{{ x.k }}</dt><dd style="margin:0;text-wrap:pretty">{{ x.v }}</dd></sc-for>
+<dt style="color:#5B6169">Session link</dt><dd style="margin:0;display:flex;flex-direction:column;gap:6px"><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:#F3F1ED;padding:4px 6px;border-radius:4px;word-break:break-all">{{ dt.link }}</code><button style="align-self:flex-start;height:28px;padding:0 10px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;font-size:12.5px;cursor:pointer">Copy link</button></dd>
+</dl>
+</aside>
+</sc-if>
+<sc-if value="{{ hasToast }}">
+<div role="status" aria-live="polite" style="position:absolute;left:24px;bottom:24px;z-index:40;background:#1F2328;color:#fff;border-radius:8px;padding:12px 12px 12px 16px;display:flex;align-items:center;gap:12px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2);animation:atfade .15s ease-out;max-width:calc(100% - 48px)"><span aria-hidden="true" style="color:#8FD3A8;font-weight:700">✓</span><span>{{ toast }}</span><button onClick="{{ closeToast }}" aria-label="Dismiss" style="width:28px;height:28px;border:0;background:none;color:#C9CDD2;cursor:pointer;font-size:17px">×</button></div>
+</sc-if>
+</div>
+</div>
+</div>
+<sc-if value="{{ showNotes }}">
+<aside aria-label="Review notes" style="width:300px;flex:none;background:#F1EFEA;border-left:1px solid #D6D2CA;overflow:auto;padding:20px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5B6169">Review notes · {{ noteN }}</div>
+<div style="font-size:17px;font-weight:650;line-height:1.3">{{ noteT }}</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:#30353B;text-wrap:pretty">
+<sc-for list="{{ notes }}" as="n"><li>{{ n }}</li></sc-for>
+</ul>
+<div style="margin-top:auto;font-size:12px;color:#5B6169;border-top:1px solid #DAD6CE;padding-top:12px">The grey strip above each screen shows which browser tab you're in. It's there to help with review and isn't part of the product. Everything inside the frame can be clicked.</div>
+</aside>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;rowButtons&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Outlined&quot;,&quot;Filled&quot;],&quot;default&quot;:&quot;Outlined&quot;,&quot;tsType&quot;:&quot;'Outlined'|'Filled'&quot;,&quot;section&quot;:&quot;Proposals&quot;},&quot;rstudioRestoreVerified&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Proposals&quot;},&quot;showNotes&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Review&quot;}}">
+const MONO='ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+const IDES={rstudio:{name:'RStudio',mono:'R',bg:'#E3EBF1',fg:'#2A4A63'},vscode:{name:'VS Code',mono:'{ }',bg:'#EBE7F2',fg:'#483D66'},jupyter:{name:'JupyterLab',mono:'J',bg:'#F3E9DD',fg:'#6A4420'}};
+const IMAGES=[
+{key:'rpy',id:'r-py',name:'R 4.5 + Python 3.12',desc:'Recommended for most work',ref:'registry.fjordvik.example/atelier/r-py:2026.11',ides:['rstudio','vscode','jupyter'],st:'ready',digest:'sha256:7c1e…',pulled:'28 Nov 09:14',run:21,sus:9},
+{key:'geo',id:'r-geo',name:'R 4.5 geospatial',desc:'GDAL, PROJ, sf, terra',ref:'registry.fjordvik.example/atelier/r-geo:2026.11',ides:['rstudio','vscode'],st:'ready',digest:'sha256:a41d…',pulled:'28 Nov 09:15',run:5,sus:3},
+{key:'pyds',id:'py-ds',name:'Python 3.13 data science',desc:'pandas, polars, scikit-learn',ref:'registry.fjordvik.example/atelier/py-ds:2026.11',ides:['vscode','jupyter'],st:'ready',digest:'sha256:19b8…',pulled:'28 Nov 09:15',run:9,sus:6},
+{key:'bioc',id:'bioc',name:'Bioconductor 3.22',desc:'R 4.5 with Bioconductor',ref:'registry.fjordvik.example/atelier/bioc:3.22',ides:['rstudio'],st:'pulling'},
+{key:'r46',id:'r46-preview',name:'R 4.6 preview',desc:'For testing only',ref:'registry.fjordvik.example/atelier/r-py:2026.12-rc1',ides:['rstudio','vscode'],st:'failed'},
+{key:'r44',id:'r44-legacy',name:'R 4.4 (legacy)',desc:'For projects pinned to R 4.4',ref:'registry.fjordvik.example/atelier/r-py:2025.10',ides:['rstudio'],st:'retired',digest:'sha256:e03a…',pulled:'14 Oct 2025',run:0,sus:2}];
+const IMG={};IMAGES.forEach(i=>IMG[i.key]=i);
+const PROF={Small:{cpu:2,mem:8},Medium:{cpu:4,mem:16},Large:{cpu:8,mem:64},'X-Large':{cpu:16,mem:128}};
+const pt=p=>`${p} (${PROF[p].cpu} CPUs, ${PROF[p].mem} GB)`;
+const COL={run:'#2E7D4F',busy:'#8A6D1A',susp:'#5B6169',prob:'#B3261E',ready:'#2E7D4F',retired:'#5B6169'};
+const B=(k,text)=>({text,color:COL[k],kRun:k==='run',kBusy:k==='busy',kSusp:k==='susp',kProb:k==='prob',kReady:k==='ready',kRetired:k==='retired'});
+const USERS={isolberg:{cap:4,profiles:['Small','Medium','Large'],admin:false},tberg:{cap:3,profiles:['Small','Medium'],admin:false},knilsen:{cap:3,profiles:['Small','Medium'],admin:true}};
+const HEX={s1:'5f2a9c1e',s2:'8b03d4a7',s3:'c41e7702',s4:'2d9f6b10',s5:'93ae51c8',s6:'5b21e0f4',k1:'e7c2a019',a1:'0c8e3f21',a2:'5f2a9c1e',a3:'71bd0a3c',a4:'a90f2e64',a5:'3e6c18d2',a6:'d2047b9e',a7:'8b03d4a7',a8:'4f91c3a0',a9:'b6e2d815',a10:'e7c2a019'};
+const hex=id=>HEX[id]||('9'+String(id).replace(/\D/g,'').padStart(7,'0').slice(-7));
+const SESS={
+isolberg:()=>[
+{id:'s3',name:'Spatial mortality by municipality, 2015–2025',ide:'rstudio',image:'geo',profile:'Large',folder:'~/projects/spatial-mortality',state:'starting',el:4,started:'14:16'},
+{id:'s2',name:'Registry linkage QA',ide:'vscode',image:'rpy',profile:'Small',folder:'~/projects/registry-linkage',state:'running',started:'10:02',used:'25 min ago'},
+{id:'s1',name:'Cohort survival models',ide:'rstudio',image:'rpy',profile:'Medium',folder:'~/projects/cohort-2026',state:'running',started:'09:14',used:'2 min ago'},
+{id:'s5',name:'Exploratory notebook',ide:'jupyter',image:'pyds',profile:'Medium',folder:'~',state:'suspended',when:'yesterday',why:'by you',started:'27 Nov 13:40'},
+{id:'s4',name:'Thesis figures',ide:'rstudio',image:'r44',profile:'Small',folder:'~/thesis',state:'suspended',when:'2 days ago',why:'idle',started:'26 Nov 10:03'},
+{id:'s6',name:'Bayesian hierarchical fit',ide:'rstudio',image:'rpy',profile:'Large',folder:'~/projects/cohort-2026',state:'ended',endKind:'failed',when:'today 08:51',started:'08:50'}],
+tberg:()=>[],
+knilsen:()=>[{id:'k1',name:'Config review',ide:'vscode',image:'pyds',profile:'Small',folder:'~/src/atelier-config',state:'running',started:'14:06',used:'just now'}]};
+const ADMIN=()=>[
+{id:'a1',owner:'ofarah',name:'GWAS imputation chr1–22',ide:'rstudio',state:'running',dur:'6 h',image:'rpy',profile:'X-Large',cpu:15.2,mem:121,age:360,ageT:'6 h'},
+{id:'a2',owner:'isolberg',name:'Cohort survival models',ide:'rstudio',state:'running',dur:'2 h',image:'rpy',profile:'Medium',cpu:1.2,mem:9.8,age:120,ageT:'2 h'},
+{id:'a3',owner:'tberg',name:'Churn features',ide:'jupyter',state:'running',dur:'40 min',image:'pyds',profile:'Medium',cpu:0.3,mem:6.1,age:40,ageT:'40 min'},
+{id:'a4',owner:'amehta',name:'Air quality dashboard',ide:'vscode',state:'running',dur:'3 h',image:'geo',profile:'Small',cpu:0.1,mem:2.4,age:180,ageT:'3 h'},
+{id:'a5',owner:'jlarsen',name:'Teaching: Intro to R wk 12',ide:'rstudio',state:'running',dur:'15 min',image:'rpy',profile:'Small',cpu:0.4,mem:1.9,age:15,ageT:'15 min'},
+{id:'a6',owner:'pwu',name:'Single-cell QC',ide:'rstudio',state:'starting',dur:'5 s',image:'rpy',profile:'Large',cpu:null,mem:null,age:0.1,ageT:'5 s'},
+{id:'a7',owner:'isolberg',name:'Registry linkage QA',ide:'vscode',state:'running',dur:'1 h',image:'rpy',profile:'Small',cpu:0,mem:1.1,age:60,ageT:'1 h'},
+{id:'a8',owner:'ehaugen',name:'Survey weighting',ide:'rstudio',state:'suspended',dur:'3 days',image:'r44',profile:'Small',cpu:null,mem:null,age:12960,ageT:'9 days'},
+{id:'a9',owner:'mdahl',name:'Untitled · home',ide:'jupyter',state:'suspended',dur:'41 days',image:'pyds',profile:'Medium',cpu:null,mem:null,age:63360,ageT:'44 days'},
+{id:'a10',owner:'knilsen',name:'Config review',ide:'vscode',state:'running',dur:'10 min',image:'pyds',profile:'Small',cpu:0.1,mem:0.8,age:10,ageT:'10 min'}];
+const ACCT={isolberg:'1873400215',ofarah:'1873400044',tberg:'1873400388',amehta:'1873400127',jlarsen:'1873400302',pwu:'1873400511',ehaugen:'1873400096',mdahl:'1873400173',knilsen:'1873400009'};
+const FOLDERS=['','projects','projects/cohort-2026','projects/registry-linkage','projects/spatial-mortality','thesis','src','src/atelier-config'];
+const NF=o=>({ide:'rstudio',image:'rpy',profile:'Medium',name:'',folder:'',err:null,...o});
+const SI={variant:'both',error:null,expired:false,user:'',pw:'',busy:false};
+const SCEN=[
+{h:'User side'},
+{k:'signin-pw',n:'1a',t:'Sign-in · password only',notes:['Only the controls for enabled sign-in methods render. The password variant puts focus in User name.','Messages reuse the copy that is already built.']},
+{k:'signin-pw-err',n:'1a′',t:'… wrong user name or password',notes:['The same message appears for an unknown account and a wrong password. This is built and deliberate.','The user name is kept and the password is cleared. The error is linked to the form and receives focus.']},
+{k:'signin-sso',n:'1b',t:'Sign-in · single sign-on only',notes:['No form. “Fjordvik ID” comes from auth.oidc.displayName.']},
+{k:'signin-both',n:'1c',t:'Sign-in · both + expired',notes:['Fjordvik ID is the filled primary button. The password form uses a secondary button.','The expired notice shows when someone arrives with next=/open/<id>. After signing in they go back to that session, not to the dashboard.','Nothing gets focus on load because the two paths are equal. The first Tab reaches the Fjordvik ID button.']},
+{k:'dash',n:'2',t:'Session dashboard',notes:['Sessions are list rows, not cards. State and action sit in fixed columns, so ten sessions scan like a table. Ten live sessions fit on 1440 × 900.','Open and Resume are outlined. New session is the only filled button, so six teal blocks don’t compete for attention. You can switch this with the Row buttons tweak.','Each section lists the newest-started session first, following the spec rule. The brief’s sample table puts Cohort first.','The cap counter includes sessions that are starting, suspending or quitting until they finish.','To try it: open ⋯ on a running row and choose Suspend, Quit or Rename, or click Resume on a suspended row.']},
+{k:'dash-ended',n:'2′',t:'… recently ended open, retired tag',notes:['Recently ended is collapsed by default. It holds only sessions from the last 24 h that ended without the person’s own action.','“Image retired” is a neutral tag, not a warning, because nothing is wrong for her today. The tooltip also appears on keyboard focus.','The failed start from screen 5 appears here with Start again.']},
+{k:'new',n:'3',t:'New session',notes:['Only ready images for the chosen IDE are listed. Bioconductor (pulling), R 4.6 preview (failed) and R 4.4 (retired) are left out without explanation, because users don’t need the reason.','A focus ring is shown on the RStudio card. Each radio group is one tab stop, and the arrow keys move within it.','The Name placeholder updates as the IDE and folder change.']},
+{k:'new-err',n:'3′',t:'… folder error',notes:['The folder is checked only when the form is submitted. The message repeats the exact path, so typos are easy to spot.']},
+{k:'new-cap',n:'3″',t:'… at the session cap',notes:['All choices stay visible so people can see what they would get. Only Start session is disabled.','The dashboard behind the dialog shows the same limit as a notice.']},
+{k:'gw-start',n:'4',t:'Start progress (session tab)',notes:['This page is what a new session tab shows before the IDE is ready. In the prototype the tab moves into the IDE on its own once the steps finish.','The elapsed time is shown on the current step only.']},
+{k:'gw-slow',n:'4′',t:'… taking longer (20 s)',notes:['The notice is a warning, not a problem. Nothing is wrong yet.']},
+{k:'gw-failed',n:'5',t:'Failed start',notes:['Try again creates a new session with the same choices. A failed session can’t be restarted.','Technical details are the last lines of the session’s output and are visible only to the owner and admins. Screen 2′ shows the same failure on the dashboard.']},
+{k:'empty',n:'6',t:'Empty dashboard (Tomas)',notes:['The counter still shows (0 of 3 running), so people learn the limit before they reach it.','The only icon is a small line icon.']},
+{k:'sus-confirm',n:'7',t:'Suspend · confirmation',notes:['The RStudio dialog uses the safe line “Save your work first.” The dashed box marks where the stronger restore line will go once the live test passes. The “RStudio restore verified” tweak shows that version.','For VS Code and JupyterLab the dialog says variables and kernels are not kept.']},
+{k:'sus-busy',n:'7′',t:'… suspending',notes:['The busy verb replaces the button text and the button keeps its width. The rest of the page stays usable.','After 10 s, “Still working…” appears under the state. See the component sheet.']},
+{k:'sus-done',n:'7″',t:'… suspended + toast',notes:['The row moves to Suspended with the reason “by you”. The toast stays for 5 s and pauses while hovered.']},
+{k:'quit-confirm',n:'8',t:'Quit · confirmation',notes:['Danger style. Cancel has focus when the dialog opens (ring shown). The commit button names the action.','There is no undo because none is possible.']},
+{k:'quit-busy',n:'8′',t:'… quitting',notes:['If quitting fails, the row comes back with a notice. Built behaviour: a failed quit puts the session back in the list.']},
+{k:'quit-done',n:'8″',t:'… quit + toast',notes:['The row is removed and the toast confirms that files are unchanged.']},
+{k:'adm-ended',n:'9',t:'Ended by an administrator',notes:['The notice stays for 24 h and can be dismissed. The row in Recently ended also carries the message, so the explanation survives dismissal.','Users read “ended”. “Terminate” is admin vocabulary.']},
+{k:'gw-susp',n:'10',t:'Suspended session link',notes:['A bookmarked link to a suspended session lands here instead of a bare 404. Resume opens the session in this same tab.']},
+{h:'Administrator side'},
+{k:'adm-sessions',n:'11',t:'Session overview',notes:['Memory reserved is the sum of running sessions’ limits and is labelled that way. It is the only aggregate on the page.','“Near limit” (90 % or more) uses an amber icon and words, not red, because it is not a failure.','Search and the Image chip filter the table. The other chips are drawn as menu buttons; their menus are not drawn.','The mock shows 10 rows of page 1 (50 per page). Click a session name to open its details.']},
+{k:'adm-detail',n:'12',t:'Session details',notes:['Nothing on this page opens or connects to the session, and the session URL is not shown as a link.','Timeline is newest first.','Thin bars always sit next to the numbers. There is no history chart.']},
+{k:'adm-term',n:'12′',t:'… terminate confirmation',notes:['The message is optional. It appears on the owner’s dashboard (screen 9).']},
+{k:'adm-images',n:'13',t:'Image catalogue',notes:['The page shows the Config badge, the source line and the notice. There are no add, edit or remove controls, not even disabled ones.','Proposal: Retry pull (D5). It appears only on the failed image.','In-use counts link to the session overview filtered by image.']},
+{k:'adm-image',n:'14',t:'Image details · failed pull',notes:['The config excerpt follows the schema’s camelCase style, but the schema has no images section yet, so the key names are a guess.','Retry pull adds an event and moves the image to Pulling.']},
+{k:'adm-access',n:'15',t:'Profiles & access',notes:['Everything is read-only. “Check a user” is the only input, and it only looks things up. Try isolberg or someone unknown.','In the result, groups that grant something are highlighted. Analytics grants nothing, so it stays plain.']},
+{k:'denied',n:'16',t:'Permission denied (Ingrid)',notes:['Non-admins never see the Administration link. This page is what a typed or shared admin URL shows them.']},
+{h:'Narrow · 390 px'},
+{k:'m-dash',n:'17',t:'Dashboard',notes:['Rows stack: name and ⋯ on one line, then the state, one line of metadata and a full-width button. All targets are at least 44 px.','The folder is dropped from the row on narrow screens and is still available in Details.','The top bar collapses into Menu.']},
+{k:'m-new',n:'18',t:'New session sheet',notes:['The dialog becomes a full-screen sheet. The footer with Start stays pinned to the bottom.']},
+{k:'m-admin',n:'19',t:'Admin overview cards',notes:['Each card shows owner and session, state, memory and age. The ⋯ menu keeps Suspend and Terminate.']},
+{h:'Reference'},
+{k:'components',n:'C',t:'Component sheet',notes:['Every component is defined once here and reused on every screen.']},
+{k:'notes',n:'N',t:'Design notes & questions',notes:['Consequential choices and open questions, gathered in one place.']}];
+const LOGS=`08:50:02  Setting up session 5b21e0f4 (RStudio · R 4.5 + Python 3.12 · Large)
+08:50:03  Home folder ready: /home/isolberg (projects/cohort-2026)
+08:50:04  rserver: starting, R 4.5.2
+08:50:06  rserver: listening; waiting for first answer
+08:50:31  rsession: loading site library /opt/R/4.5/site-library (212 packages)
+08:51:04  No answer from RStudio after 60 s; stopping session
+08:51:05  Session stopped. Home folder unchanged.`;
+const PULLERR=`pull registry.fjordvik.example/atelier/r-py:2026.12-rc1
+Error response from registry.fjordvik.example: manifest unknown
+  manifest for atelier/r-py:2026.12-rc1 not found
+  HTTP 404 Not Found (GET /v2/atelier/r-py/manifests/2026.12-rc1)
+attempt finished 28 Nov 2026 09:12:41 after 0.8 s`;
+const CHOICES=[
+['List rows, not cards, for sessions','State and the main action sit in fixed columns, so ten sessions read like a short table and still fit on 1440 × 900. Cards would double the height and scatter the state.'],
+['One filled button per page','New session is the only filled teal button on the dashboard. Open and Resume are outlined in teal. You can compare the filled version with the Row buttons tweak.'],
+['Cap counter beside New session','“3 of 4 running” is plain text next to the action it limits. At the cap it also becomes a notice under the title, and the dialog explains why Start is disabled. The counter is never just a red number.'],
+['Suspended is calm grey','Suspended uses a pause mark and neutral grey because it is a normal resting state. Red is reserved for failures and admin endings.'],
+['Retired images: tag on the user side, section on the admin side','Ingrid sees a neutral “Image retired” tag with a tooltip that reassures her. Kari sees retired images under their own “Retired, still in use” heading with counts.'],
+['How the Config badge reads','The indigo pill sits beside the page title, and the source line names the file, load time and revision. Together they say “this page mirrors a file”. There are no edit controls, disabled ones included, so nobody hunts for a Save button.'],
+['Same chrome on both sides','Admin pages use the same top bar, rows, badges and buttons as the user side. The only additions are the tab row and denser tables.'],
+['Confirmations say what is kept and what is lost','Each dialog lists what is kept first, then what is lost in bold, then one instruction. The commit button always names the action.'],
+['Busy states stay in place','A busy verb replaces the button text on that one row and the button keeps its width. Rows update without moving under the pointer.'],
+['Gateway is a calm checklist','The session tab shows three steps with the elapsed time on the current one. There is no progress bar, because a percentage would be invented.']];
+const QUESTIONS=[
+'The Medium profile conflicts in the brief. The profile list says 16 GB, but the session-details flag says it is “now 4 CPUs · 32 GB”. The access page uses 16 GB. Which is current?',
+'RStudio suspend: the dialog says “Running code stops” and “Save your work first.” Once restore is verified, should it still say code stops? A restored R environment doesn’t bring back a computation that was running.',
+'Retry pull is a proposal. Does Atelier ever retry a failed pull on its own, for example on restart? The attempts timeline here assumes pulls happen only on config load and on manual retry.',
+'Is it acceptable for an admin to see the last 50 lines of a user’s session output? It reveals file paths and possibly data. It may be at odds with “admins can’t look inside sessions”.',
+'Does “last used” measure activity in the IDE or only an open tab? Users will judge the 4-hour idle suspend by it.',
+'Recently ended keeps 24 h. Should admin terminations stay longer than failed starts, given the admin’s message lives there?',
+'Should Start again keep the failed session’s name (which creates a duplicate in history) or add a suffix?',
+'Should the narrow layout offer Resume at all? IDE use on a phone isn’t a goal, but resuming one so it’s ready on a laptop might be.',
+'When Ingrid at her cap clicks Resume, the gateway refuses. Should the dashboard instead disable Resume with an explanation?',
+'The admin sample data says “Running 2 h” for Cohort survival models, which was started 09:14 and resumed 13:41. Is admin duration measured since start or since last resume?',
+'The user menu: what should a password user see instead of “Signed in with Fjordvik ID”? “Signed in with your user name and password” is proposed here.',
+'Pagination: 55 live sessions at 50 per page means a two-page table. Is there an export or count-only view people will ask for? None is drawn here, because it isn’t in scope.'];
+class Component extends DCLogic {
+  seq=0;
+  state=this.mk('dash');
+  BASE(){return {page:'dash',user:'isolberg',sessions:SESS.isolberg(),admin:ADMIN(),dialog:null,menu:null,toast:null,endedOpen:false,gw:null,adminNotice:false,tip:null,si:{...SI},narrow:false,nav:false,userMenu:false,rename:null,form:null,q:'',imgFilter:null,sort:{k:'mem',d:-1},admId:'a2',imgKey:'r46',imgSt:{},retried:false,incEnded:false,lookup:'tberg',lookupRes:'tberg',annot:false,focusDemo:false,tdOpen:false,termMsg:'',showAll:false,live:false};}
+  mk(k){return {...this.BASE(),...this.preset(k),scenario:k};}
+  preset(k){
+    const S=SESS.isolberg(); const m=(id,p)=>S.map(s=>s.id===id?{...s,...p}:s);
+    const K={user:'knilsen',sessions:SESS.knilsen()};
+    switch(k){
+      case 'signin-pw':return {page:'signin',si:{...SI,variant:'pw'}};
+      case 'signin-pw-err':return {page:'signin',si:{...SI,variant:'pw',error:'Wrong user name or password.',user:'isolberg'}};
+      case 'signin-sso':return {page:'signin',si:{...SI,variant:'sso'}};
+      case 'signin-both':return {page:'signin',si:{...SI,variant:'both',expired:true}};
+      case 'dash-ended':return {endedOpen:true,tip:'s4'};
+      case 'new':return {dialog:{type:'new'},form:NF({folder:'projects/cohort-2026'}),focusDemo:true};
+      case 'new-err':return {dialog:{type:'new'},form:NF({folder:'projects/cohort-206',err:"There's no folder ~/projects/cohort-206 in your home folder."})};
+      case 'new-cap':return {sessions:m('s5',{state:'running',started:'11:20',used:'5 min ago'}),dialog:{type:'new'},form:NF({folder:'projects/cohort-2026'})};
+      case 'gw-start':return {page:'gw',gw:{id:'s3',mode:'start'},sessions:m('s3',{el:3})};
+      case 'gw-slow':return {page:'gw',gw:{id:'s3',mode:'start'},sessions:m('s3',{el:20})};
+      case 'gw-failed':return {page:'gw',gw:{id:'s6',mode:'failed'},tdOpen:true};
+      case 'empty':return {user:'tberg',sessions:[]};
+      case 'sus-confirm':return {dialog:{type:'suspend',id:'s1'},annot:true};
+      case 'sus-busy':return {sessions:m('s1',{state:'suspending'})};
+      case 'sus-done':return {sessions:S.filter(s=>s.id!=='s1').concat([]).map(s=>s).reduce((a,s)=>{a.push(s);if(s.id==='s5')a.splice(a.length-1,0,{...S.find(x=>x.id==='s1'),state:'suspended',when:'just now',why:'by you',started:'28 Nov 09:14'});return a;},[]),toast:'Suspended Cohort survival models.'};
+      case 'quit-confirm':return {dialog:{type:'quit',id:'s2'},focusDemo:true};
+      case 'quit-busy':return {sessions:m('s2',{state:'quitting'})};
+      case 'quit-done':return {sessions:S.filter(s=>s.id!=='s2'),toast:'Quit Registry linkage QA. Your files are unchanged.'};
+      case 'adm-ended':return {sessions:m('s4',{state:'ended',endKind:'admin',when:'today 14:02',msg:'Host maintenance tonight, please save your work.'}),adminNotice:true,endedOpen:true};
+      case 'gw-susp':return {page:'gw',gw:{id:'s4',mode:'suspended'}};
+      case 'adm-sessions':return {...K,page:'adm-sessions'};
+      case 'adm-detail':return {...K,page:'adm-detail'};
+      case 'adm-term':return {...K,page:'adm-detail',dialog:{type:'term',id:'a2'},termMsg:'Host maintenance tonight, please save your work.'};
+      case 'adm-images':return {...K,page:'adm-images'};
+      case 'adm-image':return {...K,page:'adm-image'};
+      case 'adm-access':return {...K,page:'adm-access'};
+      case 'denied':return {page:'adm-sessions'};
+      case 'm-dash':return {narrow:true};
+      case 'm-new':return {narrow:true,dialog:{type:'new'},form:NF({})};
+      case 'm-admin':return {...K,narrow:true,page:'adm-sessions'};
+      case 'components':return {page:'components'};
+      case 'notes':return {page:'notes'};
+    }
+    return {};
+  }
+  componentDidMount(){this.iv=setInterval(()=>this.tick(),1000);}
+  componentWillUnmount(){clearInterval(this.iv);clearTimeout(this.tt);}
+  tick(){
+    const s=this.state;let changed=false,page=s.page;
+    const sessions=s.sessions.map(x=>{
+      if(!x.auto||(x.state!=='starting'&&x.state!=='resuming'))return x;
+      changed=true;const el=(x.el||0)+1;
+      if(el>=6){if(s.page==='gw'&&s.gw&&s.gw.id===x.id)page='ide';return {...x,state:'running',auto:false,el,used:'just now',started:x.state==='starting'?'14:16':x.started};}
+      return {...x,el};
+    });
+    if(changed)this.setState({sessions,page});
+  }
+  toastMsg(t){this.setState({toast:t});clearTimeout(this.tt);this.tt=setTimeout(()=>this.setState({toast:null}),5000);}
+  sess(id){return this.state.sessions.find(x=>x.id===id);}
+  upd(id,p){this.setState(s=>({sessions:s.sessions.map(x=>x.id===id?{...x,...p}:x)}));}
+  liveN(){return this.state.sessions.filter(x=>['running','starting','resuming','suspending','quitting'].includes(x.state)).length;}
+  atCap(){return this.liveN()>=USERS[this.state.user].cap;}
+  go(k){clearTimeout(this.tt);this.setState(this.mk(k));const p=document.getElementById('pages');if(p)p.scrollTop=0;}
+  openIde(id){this.setState({page:'ide',gw:{id},menu:null});}
+  resume(id){
+    if(this.atCap()){this.setState({page:'gw',gw:{id,mode:'cap'},menu:null});return;}
+    this.setState(s=>({sessions:s.sessions.map(y=>y.id===id?{...y,state:'resuming',el:0,auto:true}:y),page:'gw',gw:{id,mode:'resume'},live:true,menu:null}));
+  }
+  startFrom(c){const id='n'+(++this.seq);this.setState(s=>({sessions:[{id,...c,state:'starting',el:0,auto:true,started:'14:16'},...s.sessions],dialog:null,page:'gw',gw:{id,mode:'start'},live:true,menu:null}));}
+  defName(ide,folder){const b=folder?folder.replace(/\/+$/,'').split('/').pop():'home';return `${IDES[ide].name} · ${b}`;}
+  submitNew(){
+    const f=this.state.form;if(this.atCap())return;
+    let folder=f.folder.trim();
+    if(folder.startsWith('/')||folder.includes('..')){this.setState({form:{...f,err:'Choose a folder inside your home folder.'}});return;}
+    folder=folder.replace(/^\/+|\/+$/g,'');
+    if(!FOLDERS.includes(folder)){this.setState({form:{...f,err:`There's no folder ~/${folder} in your home folder.`}});return;}
+    this.startFrom({name:f.name.trim()||this.defName(f.ide,folder),ide:f.ide,image:f.image,profile:f.profile,folder:folder?'~/'+folder:'~'});
+  }
+  doSuspend(id){const x=this.sess(id);this.setState({dialog:null});this.upd(id,{state:'suspending'});setTimeout(()=>{this.upd(id,{state:'suspended',when:'just now',why:'by you',started:x.started.includes(' ')?x.started:'28 Nov '+x.started});this.toastMsg(`Suspended ${x.name}.`);},1800);}
+  doQuit(id){const x=this.sess(id);this.setState({dialog:null});this.upd(id,{state:'quitting'});setTimeout(()=>{this.setState(s=>({sessions:s.sessions.filter(y=>y.id!==id)}));this.toastMsg(`Quit ${x.name}. Your files are unchanged.`);},1800);}
+  saveRename(){const r=this.state.rename;if(!r)return;const v=r.v.trim();if(v&&v.length<=80)this.upd(r.id,{name:v});this.setState({rename:null});}
+  startAgain(id){const x=this.sess(id);this.setState({dialog:{type:'new'},form:NF({ide:x.ide,image:x.image,profile:x.profile,name:x.name,folder:x.folder.replace(/^~\/?/,'')}),menu:null});}
+  updA(id,p){this.setState(s=>({admin:s.admin.map(x=>x.id===id?{...x,...p}:x)}));}
+  doAdm(type,id){
+    const a=this.state.admin.find(x=>x.id===id);const msg=this.state.termMsg.trim();this.setState({dialog:null});
+    if(type==='asus'){this.updA(id,{state:'suspending'});setTimeout(()=>{this.updA(id,{state:'suspended',dur:'just now',by:'admin',cpu:null,mem:null});this.toastMsg(`Suspended ${a.name} (${a.owner}).`);},1500);}
+    else{this.updA(id,{state:'quitting'});setTimeout(()=>{this.updA(id,{state:'ended',dur:'',cpu:null,mem:null,termMsg:msg});this.toastMsg(`Terminated ${a.name} (${a.owner}).${msg?` ${a.owner} will see your message.`:''}`);},1500);}
+  }
+  row(x,i){
+    const st=this.state,ide=IDES[x.ide],img=IMG[x.image];
+    const fill=(this.props.rowButtons??'Outlined')==='Filled';
+    let b,detail='',sub='',p=null,busy=null,items=[];
+    const I=(label,fn,danger)=>({label,fn:e=>{e&&e.stopPropagation&&e.stopPropagation();this.setState({menu:null});fn();},color:danger?'#B3261E':'#1F2328'});
+    const det=I('Details',()=>this.setState({dialog:{type:'details',id:x.id}}));
+    const ren=I('Rename',()=>this.setState({rename:{id:x.id,v:x.name}}));
+    const quit=I('Quit…',()=>this.setState({dialog:{type:'quit',id:x.id}}),true);
+    const times=`Started ${x.started} · last used ${x.used}`;
+    switch(x.state){
+      case 'running':b=B('run','Running');sub=times;p={l:'Open',fn:()=>this.openIde(x.id)};items=[I('Suspend…',()=>this.setState({dialog:{type:'suspend',id:x.id}})),ren,quit,det];break;
+      case 'starting':b=B('busy','Starting…');detail=`${x.el||0} s`;sub='Setting up your session';busy='Starting…';items=[det];break;
+      case 'resuming':b=B('busy','Resuming…');detail=`${x.el||0} s`;sub='Restoring your session';busy='Resuming…';items=[det];break;
+      case 'suspending':b=B('busy','Suspending…');sub=times;busy='Suspending…';items=[det];break;
+      case 'quitting':b=B('busy','Quitting…');sub=times;busy='Quitting…';items=[det];break;
+      case 'suspended':b=B('susp','Suspended');detail=`${x.when} · ${x.why}`;sub=`Started ${x.started}`;p={l:'Resume',fn:()=>this.resume(x.id)};items=[ren,quit,det];break;
+      default:
+        if(x.endKind==='admin'){b=B('prob','Ended by an administrator');detail=x.when;sub=`“${x.msg}” Files in your home folder are unchanged.`;}
+        else{b=B('prob',"Didn't start");detail=x.when;sub=`${ide.name} didn't respond within 60 seconds. Nothing in your home folder changed.`;}
+        p={l:'Start again',fn:()=>this.startAgain(x.id)};items=[det,I('Dismiss',()=>this.setState(s=>({sessions:s.sessions.filter(y=>y.id!==x.id)})))];
+    }
+    const rn=!!(st.rename&&st.rename.id===x.id);
+    return {id:x.id,name:x.name,mono:ide.mono,ideName:ide.name,tileBg:ide.bg,tileFg:ide.fg,imageName:img.name,profText:pt(x.profile),folder:x.folder,b,detail,sub,
+      pFill:!!p&&fill,pOut:!!p&&!fill,pLabel:p?p.l:'',onPrimary:p?p.fn:null,pBusy:!!busy,busyLabel:busy||'',still:!!x.still,
+      retired:img.st==='retired',tipOpen:st.tip===x.id,onTipOn:()=>this.setState({tip:x.id}),onTipOff:()=>this.setState({tip:null}),
+      items,menuOpen:st.menu===x.id,onMenu:()=>this.setState(s=>({menu:s.menu===x.id?null:x.id})),
+      renaming:rn,notRenaming:!rn,renameV:rn?st.rename.v:'',onRenameInput:e=>this.setState({rename:{id:x.id,v:e.target.value}}),
+      onRenameKey:e=>{if(e.key==='Enter')this.saveRename();if(e.key==='Escape')this.setState({rename:null});},onRenameBlur:()=>this.saveRename(),
+      bt:i===0?'none':'1px solid #EDEBE6',metaShort:`${ide.name} · ${x.profile} · ${img.name}`};
+  }
+  renderVals(){
+    const st=this.state,U=USERS[st.user],ss=st.sessions,narrow=st.narrow;
+    const LIVE=['running','starting','resuming','suspending','quitting'];
+    const runN=this.liveN(),atCap=runN>=U.cap;
+    const runL=ss.filter(x=>LIVE.includes(x.state)),susL=ss.filter(x=>x.state==='suspended'),endL=ss.filter(x=>x.state==='ended');
+    const rows=a=>a.map((x,i)=>this.row(x,i));
+    const sections=[];
+    if(runL.length)sections.push({key:'run',title:`Running · ${runL.length}`,rows:rows(runL),open:true,plain:true,collapsible:false});
+    if(susL.length){const more=susL.length>5&&!st.showAll;sections.push({key:'sus',title:`Suspended · ${susL.length}`,rows:rows(more?susL.slice(0,5):susL),open:true,plain:true,collapsible:false,more,moreLabel:`Show all ${susL.length}`,onMore:()=>this.setState({showAll:true})});}
+    if(endL.length)sections.push({key:'end',title:`Recently ended · ${endL.length}`,rows:rows(endL),open:st.endedOpen,plain:false,collapsible:true,caret:st.endedOpen?'▾':'▸',toggle:()=>this.setState(s=>({endedOpen:!s.endedOpen}))});
+    const rail=SCEN.map(s=>s.h?{isHead:true,isItem:false,t:s.h}:{isHead:false,isItem:true,n:s.n,t:s.t,go:()=>this.go(s.k),bg:st.scenario===s.k?'#3A4149':'transparent',fg:st.scenario===s.k?'#FFFFFF':'#C9CDD2'});
+    const sc=SCEN.find(s=>s.k===st.scenario)||{n:'',t:'',notes:[]};
+    const isAdminPage=st.page.startsWith('adm');
+    const denied=isAdminPage&&!U.admin;
+    const P=st.page;
+    // gateway
+    let gw={};
+    if(st.gw){const x=ss.find(y=>y.id===st.gw.id)||{};const ide=IDES[x.ide||'rstudio'];const mode=st.gw.mode||'';const el=x.el||0;const ph=el<1?0:el<4?1:2;
+      const lab=[mode==='resume'?'Restoring your session':'Setting up your session',`Starting ${ide.name}…`,'Opening'];
+      gw={name:x.name,ideName:ide.name,mono:ide.mono,bg:ide.bg,fg:ide.fg,profile:x.profile,label:mode==='resume'?'Resuming session':'Starting session',
+        isProgress:mode==='start'||mode==='resume',isFailed:mode==='failed',isSusp:mode==='suspended',isCap:mode==='cap',slow:el>=20,
+        steps:lab.map((l,i)=>({label:l,done:i<ph,active:i===ph,todo:i>ph,time:i===ph?`${el} s`:'',color:i>ph?'#5B6169':'#1F2328'})),
+        failHead:`${ide.name} didn't start in time.`,suspWhen:`Suspended ${x.when} (${x.why}).`,capText:`You're at your limit of ${U.cap} running sessions.`,
+        hex:hex(x.id),ideLine:`${ide.name} opened in this tab`};}
+    // chrome
+    let tabTitle='Your sessions — Atelier',url='https://atelier.fjordvik.example/';
+    if(P==='signin'){tabTitle='Sign in — Atelier';url='https://atelier.fjordvik.example/signin'+(st.si.expired?'?next=/open/5f2a9c1e':'');}
+    if(P==='gw'){tabTitle=`${gw.name} — Atelier`;url=`https://atelier.fjordvik.example/open/${gw.hex}`;}
+    if(P==='ide'){tabTitle=gw.name;url=`https://sessions.atelier.fjordvik.example/s/${gw.hex}/`;}
+    if(isAdminPage){tabTitle='Administration — Atelier';url='https://atelier.fjordvik.example/admin/'+({'adm-sessions':'sessions','adm-detail':'sessions/'+hex(st.admId),'adm-images':'images','adm-image':'images/'+(IMG[st.imgKey]||{}).id,'adm-access':'access'})[P];}
+    if(P==='components'||P==='notes'){tabTitle=P==='notes'?'Design notes':'Component sheet';url='review · not a product page';}
+    const frameStyle=narrow?'width:390px;height:844px;flex:none;margin:24px auto;border-radius:18px;overflow:hidden;border:1px solid #B8B3AA;box-shadow:0 12px 40px rgba(0,0,0,.18);display:flex;flex-direction:column;background:#FAF9F7':'flex:1;min-height:0;display:flex;flex-direction:column;background:#FAF9F7';
+    // new form
+    const f=st.form||NF({});
+    const ready=ide=>IMAGES.filter(i=>(st.imgSt[i.key]||i.st)==='ready'&&i.ides.includes(ide));
+    const setF=p=>this.setState(s=>({form:{...s.form,...p}}));
+    const fm={
+      atCap,counter:`${runN} of ${U.cap} running`,capNotice:`You're using ${runN} of ${U.cap} running sessions. Suspend or quit one to start another.`,
+      ides:Object.keys(IDES).map((k,i)=>{const d=IDES[k],sel=f.ide===k;return {name:d.name,mono:d.mono,bg:d.bg,fg:d.fg,sel,border:sel?'2px solid #2F5D62':'1px solid #D6D2CA',pad:sel?'9px 11px':'10px 12px',bgc:sel?'#EEF4F4':'#fff',ring:(st.focusDemo&&sel)?'0 0 0 2px #fff, 0 0 0 4px #2F5D62':'none',onClick:()=>{const imgs=ready(k);setF({ide:k,image:imgs.find(x=>x.key===f.image)?f.image:(imgs[0]||{}).key});}};}),
+      images:ready(f.ide).map(i=>({name:i.name,desc:i.desc,sel:f.image===i.key,dot:f.image===i.key,bc:f.image===i.key?'#2F5D62':'#D6D2CA',bgc:f.image===i.key?'#F4F8F8':'#fff',onClick:()=>setF({image:i.key})})),
+      profiles:U.profiles.map(p=>({name:p,spec:`${PROF[p].cpu} CPUs · ${PROF[p].mem} GB`,sel:f.profile===p,dot:f.profile===p,bc:f.profile===p?'#2F5D62':'#D6D2CA',bgc:f.profile===p?'#F4F8F8':'#fff',onClick:()=>setF({profile:p})})),
+      name:f.name,folder:f.folder,err:f.err,hasErr:!!f.err,folderBc:f.err?'#B3261E':'#C9C5BD',
+      namePh:this.defName(f.ide,f.folder.trim().replace(/^\/+|\/+$/g,'')),
+      canStart:!atCap,cantStart:atCap};
+    const ovStyle=narrow?'position:absolute;inset:0;z-index:20;background:#FAF9F7;display:flex':'position:absolute;inset:0;z-index:20;background:rgba(31,35,40,.42);display:flex;align-items:flex-start;justify-content:center;padding:48px 24px;overflow:auto';
+    const boxStyle=narrow?'background:#fff;width:100%;height:100%;display:flex;flex-direction:column;animation:atfade .15s ease-out':'background:#fff;width:100%;max-width:640px;border-radius:8px;border:1px solid #D6D2CA;box-shadow:0 18px 48px rgba(31,35,40,.22);display:flex;flex-direction:column;max-height:calc(100% - 16px);animation:atfade .15s ease-out';
+    const smallBox=narrow?'background:#fff;width:100%;margin-top:auto;border-radius:12px 12px 0 0;display:flex;flex-direction:column;animation:atfade .15s ease-out':'background:#fff;width:100%;max-width:520px;margin-top:64px;border-radius:8px;border:1px solid #D6D2CA;box-shadow:0 18px 48px rgba(31,35,40,.22);display:flex;flex-direction:column;animation:atfade .15s ease-out';
+    const smallOv=narrow?'position:absolute;inset:0;z-index:20;background:rgba(31,35,40,.42);display:flex;flex-direction:column':ovStyle;
+    // confirm
+    const d=st.dialog;let cf=null;
+    const verified=!!this.props.rstudioRestoreVerified;
+    if(d&&(d.type==='suspend'||d.type==='quit')){const x=this.sess(d.id);const ide=IDES[x.ide];
+      if(d.type==='suspend')cf={title:`Suspend “${x.name}”?`,lead:"Suspending frees this session's memory. You can resume it later; resuming takes a few seconds.",
+        items:[{b:'',t:'Files saved in your home folder are kept.'},{b:'Running code stops.',t:' Anything still computing is lost.'},x.ide==='rstudio'?(verified?{b:'',t:'Your R environment and open files are saved and restored.'}:{b:'Save your work first.',t:' Save open scripts in RStudio before you suspend.'}):{b:'Save your files first.',t:' Variables in memory and running kernels are not kept.'}],
+        annot:st.annot&&x.ide==='rstudio'&&!verified,label:'Suspend session',danger:false,on:()=>this.doSuspend(d.id)};
+      else cf={title:`Quit “${x.name}”?`,lead:"The session ends and can't be resumed.",items:[{b:'',t:'Files saved in your home folder are kept, including installed R and Python packages.'},{b:'Not kept:',t:" unsaved changes in editors, variables in memory, running code, and this session's open tabs and history."},{b:'',t:`Save your work in ${ide.name} before you quit. Atelier can't tell whether anything is unsaved.`}],label:'Quit session',danger:true,on:()=>this.doQuit(d.id)};}
+    if(d&&(d.type==='asus'||d.type==='term')){const a=st.admin.find(x=>x.id===d.id);
+      if(d.type==='asus')cf={title:`Suspend “${a.name}” (${a.owner})?`,lead:'Running code in it stops. The owner can resume it.',items:[],label:'Suspend session',danger:false,on:()=>this.doAdm('asus',d.id)};
+      else cf={title:`Terminate “${a.name}” (${a.owner})?`,lead:`The session ends and can't be resumed. Files in ${a.owner}'s home folder are kept; unsaved changes, variables in memory and running code are lost.`,items:[],msg:true,msgLabel:`Message to ${a.owner} (optional)`,label:'Terminate session',danger:true,on:()=>this.doAdm('term',d.id)};}
+    if(cf){cf.ring=st.focusDemo?'0 0 0 2px #fff, 0 0 0 4px #2F5D62':'none';cf.safe=!cf.danger;cf.hasItems=cf.items.length>0;}
+    // details
+    let dt=null;if(d&&d.type==='details'){const x=this.sess(d.id);const ide=IDES[x.ide],img=IMG[x.image];dt={name:x.name,mono:ide.mono,bg:ide.bg,fg:ide.fg,rows:[['IDE',ide.name],['Image',img.name],['Resources',`${x.profile} · ${PROF[x.profile].cpu} CPUs · ${PROF[x.profile].mem} GB`],['Folder',x.folder],['Started',x.started],['Last used',x.used||'—'],['Idle suspend',x.state==='running'?'Suspends after 4 h idle (at 18:14 if unused)':'—']].map(r=>({k:r[0],v:r[1]})),link:`https://sessions.atelier.fjordvik.example/s/${hex(x.id)}/`};}
+    // admin
+    const sk=st.sort;const q=st.q.trim().toLowerCase();
+    let arows=st.admin.filter(a=>(!q||a.owner.includes(q)||a.name.toLowerCase().includes(q))&&(!st.imgFilter||a.image===st.imgFilter)&&(st.incEnded||a.state!=='ended'));
+    const val=(a,k)=>k==='image'?IMG[a.image].name:k==='state'?a.state:a[k];
+    arows=[...arows].sort((x,y)=>{const A=val(x,sk.k),Bv=val(y,sk.k);if(A==null&&Bv==null)return 0;if(A==null)return 1;if(Bv==null)return -1;return (A>Bv?1:A<Bv?-1:0)*sk.d;});
+    const admRow=a=>{const ide=IDES[a.ide],img=IMG[a.image],pr=PROF[a.profile];let b,detail=a.dur;
+      if(a.state==='running')b=B('run','Running');else if(a.state==='starting'){b=B('busy','Starting…');}else if(a.state==='suspended'){b=B('susp','Suspended');detail=`${a.dur} (${a.by==='admin'?'by an administrator':'idle'})`;}else if(a.state==='ended'){b=B('prob','Ended');detail='terminated by knilsen';}else b=B('busy',a.state==='quitting'?'Quitting…':'Suspending…');
+      const near=a.mem!=null&&a.mem/pr.mem>=0.9;
+      const I=(label,fn,danger)=>({label,fn:()=>{this.setState({menu:null});fn();},color:danger?'#B3261E':'#1F2328'});
+      const items=[];if(a.state==='running')items.push(I('Suspend…',()=>this.setState({dialog:{type:'asus',id:a.id}})));if(['running','suspended','starting'].includes(a.state))items.push(I('Terminate…',()=>this.setState({dialog:{type:'term',id:a.id},termMsg:''}),true));
+      return {...a,b,detail,mono:ide.mono,ideName:ide.name,tileBg:ide.bg,tileFg:ide.fg,imageName:img.name,retired:img.st==='retired',cpuT:a.cpu==null?'—':`${a.cpu.toFixed(1)} of ${pr.cpu}`,memT:a.mem==null?'—':`${a.mem} of ${pr.mem} GB`,near,notNear:!near,items,hasItems:items.length>0,menuOpen:st.menu==='a:'+a.id,onMenu:()=>this.setState(s=>({menu:s.menu==='a:'+a.id?null:'a:'+a.id})),onOpen:()=>this.setState({page:'adm-detail',admId:a.id,menu:null})};};
+    const COLS=[['owner','Owner'],['name','Session'],['ide','IDE'],['state','State'],['image','Image'],['profile','Profile'],['cpu','CPU',1],['mem','Memory',1],['age','Age',1]];
+    const heads=COLS.map(c=>({label:c[1],align:c[2]?'right':'left',jc:c[2]?'flex-end':'flex-start',arrow:sk.k===c[0]?(sk.d<0?'↓':'↑'):'',aria:sk.k===c[0]?(sk.d<0?'descending':'ascending'):'none',onClick:()=>this.setState(s=>({sort:{k:c[0],d:s.sort.k===c[0]?-s.sort.d:(c[2]?-1:1)}}))}));
+    const ad=st.admin.find(x=>x.id===st.admId)||st.admin[1];
+    const adI=IDES[ad.ide],adImg=IMG[ad.image],adP=PROF[ad.profile],isA2=ad.id==='a2';
+    const tl=isA2?[['13:41','Resumed by isolberg'],['13:20','Suspended after 4 h idle'],['09:14','Started by isolberg']]:[[ad.ageT+' ago',`Started by ${ad.owner}`]];
+    if(ad.state==='ended')tl.unshift(['14:16',`Terminated by knilsen${ad.termMsg?`: “${ad.termMsg}”`:''}`]);
+    if(ad.state==='suspended'&&ad.by==='admin')tl.unshift(['14:16','Suspended by knilsen']);
+    const admB=admRow(ad);
+    const adm={name:ad.name,owner:ad.owner,acct:ACCT[ad.owner]||'—',b:admB.b,detail:admB.detail,mono:adI.mono,ideName:adI.name,tileBg:adI.bg,tileFg:adI.fg,imageName:adImg.name,ref:adImg.ref,digest:adImg.digest||'—',
+      profile:`${ad.profile} · ${adP.cpu} CPUs · ${adP.mem} GB`,changed:isA2,folder:isA2?'~/projects/cohort-2026':'~',created:isA2?'28 Nov 2026, 09:14':`${ad.ageT} ago`,lastActive:isA2?'14:14 · 2 min ago':'—',idle:ad.state==='running'?(isA2?'Suspends after idle at 18:14':'Suspends after 4 h idle'):'—',sid:hex(ad.id),
+      running:ad.state==='running',notRunning:ad.state!=='running',cpuT:admB.cpuT+' CPUs',memT:admB.memT,cpuW:ad.cpu!=null?`${Math.round(ad.cpu/adP.cpu*100)}%`:'0%',memW:ad.mem!=null?`${Math.round(ad.mem/adP.mem*100)}%`:'0%',near:admB.near,
+      canSus:ad.state==='running',canTerm:['running','suspended','starting'].includes(ad.state),ended:ad.state==='ended',tl:tl.map(t=>({t:t[0],e:t[1]})),
+      onSus:()=>this.setState({dialog:{type:'asus',id:ad.id}}),onTerm:()=>this.setState({dialog:{type:'term',id:ad.id},termMsg:''})};
+    // images
+    const imgRow=i=>{const s=st.imgSt[i.key]||i.st;let b,detail='';
+      if(s==='ready')b=B('ready','Ready');else if(s==='pulling'){b=B('busy','Pulling');detail=i.key==='r46'?'started just now':'started 3 min ago';}else if(s==='retrying'){b=B('busy','Retrying…');}else if(s==='failed'){b=B('prob','Pull failed');detail='manifest unknown';}else{b=B('retired','Retired');detail='removed from config, still used';}
+      return {...i,b,detail,ideList:i.ides.map(k=>({mono:IDES[k].mono,name:IDES[k].name,bg:IDES[k].bg,fg:IDES[k].fg})),pulled:i.pulled||'—',digest:i.digest||'',hasUse:i.run!=null,use:i.run!=null?`${i.run} running · ${i.sus} suspended`:'—',noUse:i.run==null,
+        onUse:()=>this.setState({page:'adm-sessions',imgFilter:i.key,q:''}),onOpen:()=>this.setState({page:'adm-image',imgKey:i.key}),canRetry:s==='failed',retrying:s==='retrying',onRetry:()=>this.retry(i.key)};};
+    const imgs=IMAGES.map(imgRow);
+    const ii=imgs.find(x=>x.key===st.imgKey)||imgs[4];const iiS=st.imgSt[ii.key]||ii.st;
+    const attempts=[];if(st.retried&&ii.key==='r46'){attempts.push({t:'28 Nov 14:16',e:'Retry requested by knilsen · pulling'});}
+    if(ii.key==='r46')attempts.push({t:'28 Nov 09:12',e:'Pull failed: manifest unknown (the registry answered 404)'});else if(ii.pulled!=='—')attempts.push({t:ii.pulled,e:`Pulled · ${ii.digest}`});else attempts.push({t:'28 Nov 14:13',e:'Pull started'});
+    attempts.push({t:'28 Nov 09:12',e:'Added by configuration revision 3f9a1c2'});
+    const yaml=`images:\n  # …\n  - id: ${ii.id}\n    displayName: ${ii.name}\n    description: ${ii.desc}\n    ref: ${ii.ref}\n    ides: [${ii.ides.join(', ')}]`;
+    // access
+    const LK={tberg:{groups:[{g:'fjordvik-research',rel:true},{g:'analytics',rel:false}],profiles:'Small, Medium',cap:'3 · from the default (no group sets a higher cap)',counts:'1 running · 0 suspended'},
+      isolberg:{groups:[{g:'fjordvik-research',rel:true},{g:'biostatistics',rel:true}],profiles:'Small, Medium, Large',cap:'4 · from biostatistics (highest applies)',counts:'3 running · 2 suspended'},
+      knilsen:{groups:[{g:'atelier-admins',rel:true},{g:'fjordvik-research',rel:true}],profiles:'Small, Medium',cap:'3 · from the default',counts:'1 running · 0 suspended'}};
+    const lr=LK[st.lookupRes];
+    const lk={found:!!lr,notFound:!lr&&!!st.lookupRes,name:st.lookupRes,groups:lr?lr.groups.map(g=>({g:g.g,bg:g.rel?'#EEF4F4':'#F3F1ED',bc:g.rel?'#B9D0D2':'#E3E0DA',fw:g.rel?'600':'400'})):[],profiles:lr?lr.profiles:'',cap:lr?lr.cap:'',counts:lr?lr.counts:''};
+    const userMenuItems=true;
+    const sampleRows=[
+      {id:'c1',name:'Cohort survival models',ide:'rstudio',image:'rpy',profile:'Medium',folder:'~/projects/cohort-2026',state:'running',started:'09:14',used:'2 min ago'},
+      {id:'c2',name:'Spatial mortality by municipality, 2015–2025',ide:'rstudio',image:'geo',profile:'Large',folder:'~/projects/spatial-mortality',state:'starting',el:4},
+      {id:'c3',name:'Registry linkage QA',ide:'vscode',image:'rpy',profile:'Small',folder:'~/projects/registry-linkage',state:'suspending',started:'10:02',used:'25 min ago',still:true},
+      {id:'c4',name:'Thesis figures',ide:'rstudio',image:'r44',profile:'Small',folder:'~/thesis',state:'suspended',when:'2 days ago',why:'idle',started:'26 Nov 10:03'},
+      {id:'c5',name:'Bayesian hierarchical fit',ide:'rstudio',image:'rpy',profile:'Large',folder:'~/projects/cohort-2026',state:'ended',endKind:'failed',when:'today 08:51'}].map((x,i)=>({...this.row(x,i),onPrimary:null,onMenu:null,menuOpen:false}));
+    const badges=[B('run','Running'),B('busy','Starting…'),B('busy','Resuming…'),B('busy','Suspending…'),B('busy','Quitting…'),B('busy','Pulling'),B('susp','Suspended'),B('prob',"Didn't start"),B('prob','Ended by an administrator'),B('prob','Pull failed'),B('ready','Ready'),B('retired','Retired')];
+    return {
+      rail,showNotes:this.props.showNotes??true,noteN:sc.n,noteT:sc.t,notes:sc.notes||[],
+      frameStyle,pageMin:narrow?'':'min-width:1040px',tabTitle,url,narrow,wide:!narrow,
+      pgSignin:P==='signin',pgDash:P==='dash',pgGw:P==='gw',pgIde:P==='ide',pgComp:P==='components',pgNotes:P==='notes',
+      pgAdmS:P==='adm-sessions'&&!denied,pgAdmD:P==='adm-detail'&&!denied,pgAdmI:P==='adm-images'&&!denied,pgAdmImg:P==='adm-image'&&!denied,pgAdmA:P==='adm-access'&&!denied,pgDenied:denied,
+      showTop:!['signin','ide','components','notes'].includes(P),
+      userName:st.user,isAdmin:U.admin,onSessions:!isAdminPage,onAdmin:isAdminPage&&!denied,
+      sessColor:!isAdminPage?'#1F2328':'#5B6169',sessBorder:!isAdminPage?'#2F5D62':'transparent',admColor:isAdminPage?'#1F2328':'#5B6169',admBorder:isAdminPage?'#2F5D62':'transparent',
+      userMenu:st.userMenu,toggleUserMenu:()=>this.setState(s=>({userMenu:!s.userMenu,nav:false})),nav:st.nav,toggleNav:()=>this.setState(s=>({nav:!s.nav,userMenu:false})),
+      signOut:()=>this.setState({page:'signin',si:{...SI},userMenu:false,nav:false}),
+      goDash:()=>this.setState({page:'dash',userMenu:false,nav:false,menu:null}),goAdmin:()=>this.setState({page:'adm-sessions',userMenu:false,nav:false,menu:null}),
+      admTabs:[['adm-sessions','Sessions'],['adm-images','Images'],['adm-access','Profiles & access']].map(t=>{const cur=P===t[0]||(t[0]==='adm-sessions'&&P==='adm-detail')||(t[0]==='adm-images'&&P==='adm-image');return {label:t[1],color:cur?'#1F2328':'#5B6169',border:cur?'#2F5D62':'transparent',fw:cur?'600':'500',onClick:()=>this.setState({page:t[0],menu:null})};}),
+      // signin
+      si:st.si,siPw:st.si.variant==='pw',siSso:st.si.variant==='sso',siBoth:st.si.variant==='both',siForm:st.si.variant!=='sso',siHasErr:!!st.si.error,siBusy:st.si.busy,siIdle:!st.si.busy,
+      siUser:e=>this.setState({si:{...st.si,user:e.target.value}}),siPwIn:e=>this.setState({si:{...st.si,pw:e.target.value}}),
+      siSubmit:e=>{e&&e.preventDefault&&e.preventDefault();const s=this.state.si;if(!s.user||!s.pw){this.setState({si:{...s,error:'Enter your user name and password.'}});return;}this.setState({si:{...s,busy:true,error:null}});setTimeout(()=>this.setState({page:'dash',si:{...SI}}),900);},
+      siSsoGo:()=>{this.setState({si:{...this.state.si,busy:true}});setTimeout(()=>this.setState({page:'dash',si:{...SI}}),900);},
+      // dash
+      sections,hasSessions:ss.length>0,noSessions:ss.length===0,counter:`${runN} of ${U.cap} running`,atCap,capText:`You're at your limit of ${U.cap} running sessions. Suspend or quit one to start another.`,
+      adminNotice:st.adminNotice,dismissNotice:()=>this.setState({adminNotice:false}),
+      openNew:()=>this.setState({dialog:{type:'new'},form:NF({}),focusDemo:false,userMenu:false}),
+      anyMenu:!!st.menu||st.userMenu,closeMenus:()=>this.setState({menu:null,userMenu:false}),
+      // dialogs
+      dlgNew:!!(d&&d.type==='new'),fm,ovStyle,boxStyle,smallBox,smallOv,
+      setName:e=>setF({name:e.target.value}),setFolder:e=>setF({folder:e.target.value,err:null}),
+      closeDlg:()=>this.setState({dialog:null}),submitNew:()=>this.submitNew(),
+      dlgCf:!!cf,cf:cf||{},termMsg:st.termMsg,setTermMsg:e=>this.setState({termMsg:e.target.value}),
+      dlgDt:!!dt,dt:dt||{rows:[]},
+      // gateway
+      gw,gwBack:()=>this.setState({page:'dash'}),gwTry:()=>{const x=this.sess(st.gw.id);this.startFrom({name:x.name,ide:x.ide,image:x.image,profile:x.profile,folder:x.folder});},
+      gwResume:()=>this.resume(st.gw.id),tdOpen:st.tdOpen,tdToggle:()=>this.setState(s=>({tdOpen:!s.tdOpen})),tdCaret:st.tdOpen?'▾':'▸',logs:LOGS,
+      // toast
+      hasToast:!!st.toast,toast:st.toast,closeToast:()=>this.setState({toast:null}),
+      // admin sessions
+      arows:arows.map(admRow),heads,q:st.q,setQ:e=>this.setState({q:e.target.value}),incEnded:st.incEnded,toggleEnded:()=>this.setState(s=>({incEnded:!s.incEnded})),
+      tgBg:st.incEnded?'#2F5D62':'#C9C5BD',tgX:st.incEnded?'translateX(14px)':'none',
+      imgChip:st.imgFilter?`Image: ${IMG[st.imgFilter].name}`:'Image',imgActive:!!st.imgFilter,imgInactive:!st.imgFilter,clearImg:()=>this.setState({imgFilter:null}),
+      noRows:arows.length===0,clearFilters:()=>this.setState({q:'',imgFilter:null}),
+      adm,
+      // images
+      imgsCfg:imgs.filter(i=>i.st!=='retired'),imgsRet:imgs.filter(i=>i.st==='retired'),ii,iiFailed:iiS==='failed',iiPulling:iiS==='pulling'||iiS==='retrying',iiRetrying:iiS==='retrying',iiCanRetry:iiS==='failed',attempts,yaml,pullErr:PULLERR,
+      iiUse:ii.run!=null?`${ii.run} running · ${ii.sus} suspended`:'No sessions use this image.',onRetryII:()=>this.retry(ii.key),goImages:()=>this.setState({page:'adm-images'}),goSessionsAdm:()=>this.setState({page:'adm-sessions'}),
+      // access
+      lookup:st.lookup,setLookup:e=>this.setState({lookup:e.target.value}),doLookup:()=>this.setState(s=>({lookupRes:s.lookup.trim()})),lookupKey:e=>{if(e.key==='Enter')this.setState(s=>({lookupRes:s.lookup.trim()}));},lk,
+      // comps
+      sampleRows,badges,choices:CHOICES.map(c=>({t:c[0],d:c[1]})),questions:QUESTIONS
+    };
+  }
+  retry(key){this.setState(s=>({imgSt:{...s.imgSt,[key]:'retrying'},retried:true}));setTimeout(()=>{this.setState(s=>({imgSt:{...s.imgSt,[key]:'pulling'}}));this.toastMsg('Retrying the pull of R 4.6 preview. Users will see it when it’s ready.');},1400);}
+}
+</script>
+</body>
+</html>
