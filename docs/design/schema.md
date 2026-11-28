@@ -1,7 +1,7 @@
 # Database schema — proposal (spine #3)
 
-**Status:** proposal, for the user's review. Nothing depends on it yet (WORKPLAN #3:
-"schema reviewed before anything depends on it").
+**Status:** accepted 2026-11-28. The user answered Q1–Q4 (see "Decisions" at the end);
+this is the plan migration 0001 implements.
 
 ## What the database holds, and what it doesn't
 
@@ -22,12 +22,10 @@ what neither can: **state that changes while Atelier runs** and **history**.
 `atelier.yaml`; a session row copies the profile *name and limits it was started with*,
 so history stays true after the file changes.
 
-> **Decision for the user (Q1).** WORKPLAN #3 lists "profiles, grants" tables, and
-> ADR-0018 says "objects the file declares are read-only in the admin UI", which could
-> mean admins may also create some in the UI. I recommend **config only** for v1: one
-> source of truth, every change reviewed in git, no merge rules between file and UI.
-> The admin UI shows them read-only. If you want UI-created profiles, they get their
-> own table later, additively.
+> **Decided (Q1, 2026-11-28): config only for v1.** `atelier.yaml` owns images,
+> profiles, grants and caps; the admin UI shows them read-only. One source of truth,
+> every change reviewed in git, no merge rules between file and UI. UI-created profiles,
+> if ever wanted, get their own table later, additively.
 
 ## Schema (migration 0001)
 
@@ -121,7 +119,7 @@ a database dump can't be replayed as sign-ins.
 - `schema_migrations(version, applied_at)`. A database newer than the binary (a version
   it doesn't know) refuses to start: never run old code on a newer schema.
 - Driver: `github.com/jackc/pgx/v5` (MIT), through `database/sql`'s `pgx/stdlib` or
-  pgx's own pool; forge uses it. **New dependency: needs your OK (Q2).**
+  pgx's own pool; forge uses it. Approved by the user (Q2, 2026-11-28).
 - PostgreSQL 14 or newer (Ubuntu 22.04's), tested against 16.
 
 ## Reconciling after a crash (the #3 done-criterion)
@@ -133,11 +131,20 @@ row → remove the container (`end_reason = 'orphan'` logged as an event). Rows 
 only after its row exists (`starting`), so a crash between the two leaves a row, never
 an unknown container.
 
-## Questions for the user
+## Retention
 
-- **Q1** Profiles, grants, images: config only (recommended), or also UI-created?
-- **Q2** pgx v5 (MIT) as the driver: OK?
-- **Q3** Retention: keep ended sessions and events forever, or prune after N days
-  (config `retention`)? Recommendation: keep 400 days by default, configurable.
-- **Q4** Persisting logins (so a restart doesn't sign everyone out): recommended; the
-  alternative keeps them in memory and makes HA harder later.
+Ended sessions (`state = 'ended'`, by `ended_at`) and events (by `at`) older than the
+configured retention are deleted by a periodic prune; the default is 400 days, set in
+`atelier.yaml`. Live and suspended sessions are never pruned, whatever their age, and
+nothing in users' home folders is touched. Accounts, image pulls and logins have their
+own lifetimes (logins expire as they do today) and aren't pruned by this setting.
+
+## Decisions (the user, 2026-11-28)
+
+- **Q1** Profiles, grants, images and caps: configuration only for v1; the UI displays
+  them read-only.
+- **Q2** pgx v5 as the PostgreSQL driver.
+- **Q3** Ended-session history and audit events are kept 400 days by default,
+  configurable. Active and suspended sessions and user files are unaffected.
+- **Q4** Sign-ins persist across restarts as token hashes, keeping normal expiry and
+  sign-out.

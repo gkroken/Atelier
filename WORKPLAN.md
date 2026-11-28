@@ -159,8 +159,10 @@ Dependency-ordered. Each item lists what "done" means.
   (`pw_name`), never what the user typed: a test signs in to one account under two
   spellings (`alice`, `ALICE` or `alice@corp`) and sees one session list
   (atelier-3b90b60-N3).
-- [ ] **#3 Schema.** (Proposal in `docs/design/schema.md`, waiting for the user's answers
-  to its questions Q1–Q4; no database code before that.) PostgreSQL schema for users, sessions, images, profiles, grants;
+- [~] **#3 Schema.** (Plan in `docs/design/schema.md`, accepted 2026-11-28: profiles,
+  grants, images and caps stay in `atelier.yaml`, read-only in the UI; pgx v5; ended
+  sessions and events kept 400 days by default, configurable; sign-ins persist as token
+  hashes.) PostgreSQL schema for accounts, sessions, image pulls, logins, events;
   migrations. *Done:* migrations run forward from empty; schema reviewed before anything
   depends on it. On startup Atelier reconciles containers labelled `atelier.session` with
   the stored sessions: it adopts the known ones and removes the rest, including a
@@ -171,7 +173,9 @@ Dependency-ordered. Each item lists what "done" means.
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the
-  RStudio or code-server images.) *Done:* a suspend hook in each
+  RStudio or code-server images. Idle, decided 2026-11-28: a session is idle only when
+  the proxy has carried no traffic for it AND its CPU stays under ~5%, so a long-running
+  job with the tab closed isn't suspended.) *Done:* a suspend hook in each
   definition saves the IDE's state before the container stops, and Stop doesn't wait out
   its timeout (today rserver as PID 1 ignores SIGTERM: Stop(10 s) ends in SIGKILL with no
   workspace saved, atelier-10f7686-N1); a live test suspends and resumes RStudio with the
