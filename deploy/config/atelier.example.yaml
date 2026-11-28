@@ -24,12 +24,16 @@ auth:
   # Windows/AD accounts through SSSD (ADR-0017). {} uses the service "atelier".
   pam:
     service: atelier
-  # Optional: OpenID Connect. Remove this block to sign in with PAM only.
+  # Optional: OpenID Connect. Remove this block to sign in with PAM only. Register
+  # https://<mainHost>/signin/oidc/callback as the client's redirect URI. The claim
+  # must name a host account; PAM's account stage (the pam service above, or
+  # "atelier" without a pam block) still decides whether it may sign in.
   oidc:
     issuer: https://login.example.org/realms/main
     clientId: atelier
     clientSecret: ${ATELIER_OIDC_CLIENT_SECRET}
     usernameClaim: preferred_username
+    displayName: Example ID
 
 docker:
   socket: /var/run/docker.sock

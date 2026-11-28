@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	goyaml "go.yaml.in/yaml/v2"
 	"sigs.k8s.io/yaml"
@@ -86,6 +88,9 @@ type OIDC struct {
 	ClientSecret string `json:"clientSecret" config:"required,secret"`
 	// UsernameClaim names the claim mapped to a host account. Default preferred_username.
 	UsernameClaim string `json:"usernameClaim,omitempty"`
+	// DisplayName is what the sign-in button calls the provider ("Sign in with …"),
+	// e.g. the organisation's name for it. Default "single sign-on".
+	DisplayName string `json:"displayName,omitempty"`
 }
 
 // Docker is how the launcher reaches Docker (ADR-0003, ADR-0015).
@@ -435,6 +440,9 @@ func (c *Config) validate() error {
 		}
 		if !claimRE.MatchString(o.UsernameClaim) {
 			bad("auth.oidc.usernameClaim", "want a claim name like %q, got %q", DefaultUsernameClaim, o.UsernameClaim)
+		}
+		if n := o.DisplayName; utf8.RuneCountInString(n) > 64 || strings.IndexFunc(n, unicode.IsControl) >= 0 || n != strings.TrimSpace(n) {
+			bad("auth.oidc.displayName", "want a short name on one line, at most 64 characters, got %q", n)
 		}
 	}
 

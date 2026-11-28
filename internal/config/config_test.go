@@ -64,7 +64,7 @@ func TestExampleLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Auth.OIDC == nil || c.Auth.OIDC.ClientSecret != "s3cret" || c.Auth.PAM == nil {
+	if c.Auth.OIDC == nil || c.Auth.OIDC.ClientSecret != "s3cret" || c.Auth.OIDC.DisplayName != "Example ID" || c.Auth.PAM == nil {
 		t.Errorf("example: %+v %+v", c.Auth.PAM, c.Auth.OIDC)
 	}
 }
@@ -133,6 +133,8 @@ func TestRefusals(t *testing.T) {
 		{"empty second document", minimal + "---\n", "more than one YAML document"},
 		{"no sign-in", strings.Replace(minimal, "  pam: {}", "  {}", 1), "auth: turn on at least one"},
 		{"http issuer", strings.Replace(oidc, "https://", "http://", 1), "auth.oidc.issuer: want an https URL"},
+		{"long display name", strings.Replace(oidc, "    clientId: atelier\n", "    clientId: atelier\n    displayName: "+strings.Repeat("x", 65)+"\n", 1), "auth.oidc.displayName: want a short name"},
+		{"display name on two lines", strings.Replace(oidc, "    clientId: atelier\n", "    clientId: atelier\n    displayName: \"a\\nb\"\n", 1), "auth.oidc.displayName: want a short name"},
 		{"bad pam service", strings.Replace(minimal, "pam: {}", "pam: {service: ../x}", 1), "auth.pam.service: want a PAM service name"},
 		{"tls without key", strings.Replace(minimal, "auth:", "  tls: {certFile: /etc/c.pem}\nauth:", 1), "server.tls.keyFile: required"},
 		{"relative tls cert", strings.Replace(minimal, "auth:", "  tls: {certFile: c.pem, keyFile: /etc/k.pem}\nauth:", 1), "server.tls.certFile: want an absolute"},

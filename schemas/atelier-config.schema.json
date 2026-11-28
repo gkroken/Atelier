@@ -49,7 +49,8 @@
             "issuer": {"type": "string", "pattern": "^https://", "description": "The provider's https issuer URL."},
             "clientId": {"type": "string"},
             "clientSecret": {"type": "string", "pattern": "^\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}$", "description": "A ${NAME} placeholder, read from the environment."},
-            "usernameClaim": {"type": "string", "default": "preferred_username", "description": "Claim mapped to a host account."}
+            "usernameClaim": {"type": "string", "default": "preferred_username", "description": "Claim mapped to a host account."},
+            "displayName": {"type": "string", "maxLength": 64, "description": "What the sign-in button calls the provider (\"Sign in with ...\"). Default \"single sign-on\"."}
           }
         },
         "dev": {

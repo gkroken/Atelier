@@ -104,6 +104,15 @@ reports "couldn't get the keys" and "the signature is wrong" as one error, and t
 is the provider's outage, not a refused sign-in. Signature and claim checks stay in
 go-oidc and go-jose.
 
+**Amended 2026-11-28 — the OIDC sign-in pages.** The sign-in page offers a button
+(`auth.oidc.displayName`) that links to `GET /signin/oidc`; the provider returns to
+`GET /signin/oidc/callback`, the redirect URI the admin registers. The flow's secrets
+travel in a per-flow `__Host-` cookie sealed with AES-GCM under a key made at startup, so
+the server holds nothing per flow and two tabs can sign in at once; it lasts 15 minutes
+and is used once. With OIDC on and passwords off, PAM's account stage runs through the
+service `atelier`, whose `/etc/pam.d` file must exist. Any new sign-in on a browser
+ends the sign-in already there, sessions host included.
+
 ---
 
 ## ADR-0006 — Home folders on the host or NFS, bind-mounted; only your own

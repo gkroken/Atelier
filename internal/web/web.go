@@ -15,6 +15,8 @@
 // called; a failure always takes at least MinFailure, so the time taken doesn't tell
 // an unknown name from a wrong password (atelier-7e6f55e-N1).
 //
+// OIDC sign-in is in oidc.go.
+//
 // Opening a session: the main host makes a single-use ticket and redirects to the
 // sessions host, which swaps it for its own cookie. The cookies are host-only
 // __Host- cookies, so neither host's reaches the other, and the proxy strips both
@@ -23,6 +25,7 @@ package web
 
 import (
 	"context"
+	"crypto/cipher"
 	"errors"
 	"html/template"
 	"log/slog"
@@ -77,9 +80,15 @@ type Options struct {
 	HTTPS                  bool   // the URLs Atelier builds start https://
 	Launcher               *launcher.Launcher
 	Logins                 *login.Store
-	Password               Checker
+	Password               Checker // nil: no password sign-in
 	Accounts               func(name string) (account.Account, error)
-	DevBanner              bool // say on every page that dev sign-in is on
+	// OIDC, if set, offers sign-in with that provider, called OIDCName on the page
+	// (default DefaultOIDCName). AccountCheck then decides whether an account the
+	// provider signed in may sign in now: pam.Checker.Account, returning pam's errors.
+	OIDC         OIDC
+	OIDCName     string
+	AccountCheck func(ctx context.Context, user string) error
+	DevBanner    bool // say on every page that dev sign-in is on
 	// IDEs and LookupIDE default to the ide registry (tests pass their own).
 	IDEs       func() []string
 	LookupIDE  func(name string) (ide.Definition, error)
@@ -95,6 +104,8 @@ type Front struct {
 	names, addrs   *ratelimit.Limiter
 	proxy          http.Handler
 	sleep          func(time.Duration)
+	now            func() time.Time
+	sealer         cipher.AEAD // OIDC flow cookies
 }
 
 // Identify is the launcher's way to learn who a sessions-host request is from: the
@@ -118,6 +129,9 @@ func New(o Options) *Front {
 	if o.MinFailure == 0 {
 		o.MinFailure = DefaultMinFailure
 	}
+	if o.OIDC != nil && o.AccountCheck == nil {
+		panic("web: Options.OIDC needs Options.AccountCheck")
+	}
 	if o.IDEs == nil {
 		o.IDEs, o.LookupIDE = ide.Names, ide.Lookup
 	}
@@ -133,6 +147,8 @@ func New(o Options) *Front {
 		addrs:          ratelimit.New(addrTries, tryWindow),
 		proxy:          proxy.New(o.Launcher, proxy.Options{Cookies: []string{MainCookie, SessionsCookie}, Logger: o.Logger}),
 		sleep:          time.Sleep,
+		now:            time.Now,
+		sealer:         newSealer(),
 	}
 }
 
@@ -164,6 +180,10 @@ func (f *Front) main(w http.ResponseWriter, r *http.Request) {
 		f.render(w, http.StatusOK, signinPage, map[string]any{"Next": safeNext(r.URL.Query().Get("next"))})
 	case r.URL.Path == "/signin" && r.Method == http.MethodPost:
 		f.signIn(w, r)
+	case r.URL.Path == oidcStartPath && r.Method == http.MethodGet:
+		f.oidcStart(w, r)
+	case r.URL.Path == oidcCallbackPath && r.Method == http.MethodGet:
+		f.oidcCallback(w, r)
 	case r.URL.Path == "/signout" && r.Method == http.MethodPost:
 		if l, ok := f.signedIn(r); ok {
 			f.o.Logins.End(l)
@@ -315,10 +335,20 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.names.Reset(nameKey)
-	token, _ := f.o.Logins.Create(acct, "password")
-	http.SetCookie(w, f.cookie(MainCookie, token, int(f.o.Logins.Max/time.Second)))
-	f.o.Logger.Info("signed in", "user", acct.Name, "addr", clientAddr(r))
+	f.startLogin(w, r, acct, "password")
+	f.o.Logger.Info("signed in", "user", acct.Name, "method", "password", "addr", clientAddr(r))
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// startLogin signs acct in on this browser. A sign-in already on it ends first, with
+// its sessions-host cookie: on a shared computer the next person's sign-in never
+// leaves the last person's sessions reachable.
+func (f *Front) startLogin(w http.ResponseWriter, r *http.Request, acct account.Account, method string) {
+	if old, ok := f.signedIn(r); ok {
+		f.o.Logins.End(old)
+	}
+	token, _ := f.o.Logins.Create(acct, method)
+	http.SetCookie(w, f.cookie(MainCookie, token, int(f.o.Logins.Max/time.Second)))
 }
 
 func (f *Front) signedIn(r *http.Request) (*login.Login, bool) {
@@ -413,6 +443,10 @@ func pageHeaders(w http.ResponseWriter) {
 
 func (f *Front) render(w http.ResponseWriter, status int, t *template.Template, data map[string]any) {
 	data["Dev"] = f.o.DevBanner
+	data["PasswordOn"] = f.o.Password != nil
+	if f.o.OIDC != nil {
+		data["OIDCName"] = f.oidcName()
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := t.Execute(w, data); err != nil {
@@ -422,7 +456,8 @@ func (f *Front) render(w http.ResponseWriter, status int, t *template.Template, 
 
 const style = `<style>body{font:16px system-ui,sans-serif;max-width:40em;margin:3em auto;padding:0 1em}
 .err{color:#a00}.dev{background:#fe9;padding:.5em}form.inline{display:inline}
-label{display:block;margin:.5em 0}input[type=text],input[type=password]{width:100%;padding:.3em}</style>`
+label{display:block;margin:.5em 0}input[type=text],input[type=password]{width:100%;padding:.3em}
+a.button{display:inline-block;padding:.4em 1em;border:1px solid #555;border-radius:4px;color:inherit;text-decoration:none}</style>`
 
 const devBanner = `{{if .Dev}}<p class="dev">Development sign-in is on: the password is in the terminal Atelier runs in.</p>{{end}}`
 
@@ -430,12 +465,14 @@ var signinPage = template.Must(template.New("signin").Parse(`<!doctype html><met
 <title>Sign in · Atelier</title>` + style + devBanner + `
 <h1>Atelier</h1>
 {{with .Error}}<p class="err">{{.}}</p>{{end}}
+{{with .OIDCName}}<p><a class="button" href="/signin/oidc?next={{$.Next}}">Sign in with {{.}}</a></p>{{end}}
+{{if .PasswordOn}}{{if .OIDCName}}<p>Or with your user name and password:</p>{{end}}
 <form method="post" action="/signin">
 <input type="hidden" name="next" value="{{.Next}}">
-<label>User name <input type="text" name="user" value="{{.User}}" autocomplete="username" autofocus required></label>
+<label>User name <input type="text" name="user" value="{{.User}}" autocomplete="username"{{if not .OIDCName}} autofocus{{end}} required></label>
 <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
 <button>Sign in</button>
-</form>`))
+</form>{{end}}`))
 
 var homePage = template.Must(template.New("home").Parse(`<!doctype html><meta charset="utf-8">
 <title>Atelier</title>` + style + devBanner + `

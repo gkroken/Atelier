@@ -3,8 +3,8 @@
 //	atelier -config atelier.yaml
 //	atelier -config-check -config atelier.yaml
 //
-// People sign in on the main host with their host (AD) password through PAM, start
-// sessions there, and use them on the sessions host (ADR-0016, ADR-0017). See
+// People sign in on the main host with their host (AD) password through PAM, or
+// through an OpenID Connect provider mapped to their host account; start sessions there, and use them on the sessions host (ADR-0016, ADR-0017). See
 // deploy/config/atelier.example.yaml, and atelier.dev.yaml for a development machine.
 //
 // Atelier listens beyond loopback only with server.tls set, so passwords never cross
@@ -28,6 +28,7 @@ import (
 
 	"github.com/gkroken/Atelier/internal/account"
 	"github.com/gkroken/Atelier/internal/auth/devauth"
+	"github.com/gkroken/Atelier/internal/auth/oidc"
 	"github.com/gkroken/Atelier/internal/auth/pam"
 	"github.com/gkroken/Atelier/internal/backend/docker"
 	"github.com/gkroken/Atelier/internal/config"
@@ -80,7 +81,7 @@ func run() error {
 			return err
 		}
 	}
-	checker, err := passwordChecker(cfg, me.Username, log)
+	auth, err := signInMethods(cfg, me.Username, certs != nil, log)
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,8 @@ func run() error {
 	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log})
 	front := web.New(web.Options{
 		MainHost: cfg.Server.MainHost, SessionsHost: cfg.Server.SessionsHost, HTTPS: certs != nil,
-		Launcher: l, Logins: logins, Password: checker, Accounts: account.Host.Resolve,
+		Launcher: l, Logins: logins, Password: auth.password, Accounts: account.Host.Resolve,
+		OIDC: auth.oidc, OIDCName: auth.oidcName, AccountCheck: auth.accountCheck,
 		DevBanner: cfg.Auth.Dev != nil, Logger: log,
 	})
 
@@ -141,25 +143,60 @@ func listenRule(cfg *config.Config) error {
 	return nil
 }
 
-// passwordChecker picks the sign-in the config turns on.
-func passwordChecker(cfg *config.Config, me string, log *slog.Logger) (web.Checker, error) {
-	if cfg.Auth.OIDC != nil {
-		if cfg.Auth.PAM == nil && cfg.Auth.Dev == nil {
-			return nil, errors.New("auth.oidc isn't supported yet (spine #2c); turn on auth.pam")
-		}
-		log.Warn("auth.oidc is set but isn't supported yet (spine #2c); ignoring it")
-	}
+// signIn is the sign-in the config turns on.
+type signIn struct {
+	password     web.Checker // nil when only OIDC is on
+	oidc         web.OIDC    // nil when OIDC is off
+	oidcName     string
+	accountCheck func(ctx context.Context, user string) error
+}
+
+// signInMethods builds the sign-in the config turns on. With OIDC, PAM's account stage
+// still decides whether the account the provider names may sign in (ADR-0005,
+// atelier-7e6f55e-N2), through the pam service, or "atelier" when passwords are off.
+func signInMethods(cfg *config.Config, me string, https bool, log *slog.Logger) (signIn, error) {
+	var s signIn
 	switch {
 	case cfg.Auth.Dev != nil:
 		c := devauth.New(me)
 		log.Warn("development sign-in is on; never use auth.dev on a server", "user", me)
 		// To the terminal only, never the log (it may be collected).
 		fmt.Printf("Development sign-in: user %s, password %s (new each start)\n", me, c.Password)
-		return c, nil
+		s.password = c
+		// Like the password, a provider may only sign in the account running Atelier.
+		s.accountCheck = func(_ context.Context, user string) error {
+			if user != me {
+				return pam.ErrAccount
+			}
+			return nil
+		}
 	case cfg.Auth.PAM != nil:
-		return pam.New(cfg.Auth.PAM.Service, "", pamConcurrency)
+		p, err := pam.New(cfg.Auth.PAM.Service, "", pamConcurrency)
+		if err != nil {
+			return s, err
+		}
+		s.password, s.accountCheck = p, p.Account
+	case cfg.Auth.OIDC != nil:
+		p, err := pam.New(config.DefaultPAMService, "", pamConcurrency)
+		if err != nil {
+			return s, fmt.Errorf("auth.oidc: PAM's account stage decides who may sign in: %w", err)
+		}
+		s.accountCheck = p.Account
+	default:
+		return s, errors.New("no sign-in method is on")
 	}
-	return nil, errors.New("no sign-in method is on")
+	if o := cfg.Auth.OIDC; o != nil {
+		redirect := web.OIDCCallback(cfg.Server.MainHost, https)
+		s.oidc = oidc.New(oidc.Config{
+			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret,
+			RedirectURL: redirect, UsernameClaim: o.UsernameClaim,
+		})
+		s.oidcName = o.DisplayName
+		// Discovery waits for the first sign-in, so Atelier starts while the provider is
+		// down; say where it is and what to register.
+		log.Info("OIDC sign-in on", "issuer", o.Issuer, "redirectURI", redirect)
+	}
+	return s, nil
 }
 
 // checkConfig is -config-check: load the file strictly, with the environment its
