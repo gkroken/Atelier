@@ -77,9 +77,13 @@ func (s *Sessions) Suspended(ctx context.Context, id string) error {
 	return s.move(ctx, id, launcher.StateRunning, launcher.StateSuspended, "")
 }
 
-// Resumed implements launcher.Store.
+// Resumed implements launcher.Store: from suspended, or from running when the
+// suspend couldn't be recorded (atelier-0740cf8-F1).
 func (s *Sessions) Resumed(ctx context.Context, id string) error {
-	return s.move(ctx, id, launcher.StateSuspended, launcher.StateRunning, "")
+	if err := s.move(ctx, id, launcher.StateSuspended, launcher.StateRunning, ""); err == nil {
+		return nil
+	}
+	return s.move(ctx, id, launcher.StateRunning, launcher.StateRunning, "")
 }
 
 // End implements launcher.Store. The row stays, as history (pruned after the

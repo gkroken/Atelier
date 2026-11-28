@@ -277,9 +277,11 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	if !ok {
 		return proxy.Route{}, proxy.ErrNoSession
 	}
+	// State, busy and Route change under l.mu (suspend, resume): read them under it
+	// too (atelier-0740cf8-F2).
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	s, found := l.sessions[id]
-	l.mu.Unlock()
 	if !found || s.Owner != user || s.State != StateRunning || s.busy {
 		return proxy.Route{}, proxy.ErrNoSession
 	}

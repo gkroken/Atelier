@@ -28,7 +28,8 @@ type Store interface {
 	Stopping(ctx context.Context, id string) error
 	Unstop(ctx context.Context, id, back string) error
 	// Suspended records that the session's container is stopped and kept (ADR-0010);
-	// Resumed that it runs again.
+	// Resumed that it runs again. Resumed also accepts a running row: a suspend whose
+	// write failed leaves one, and Resume must not be stuck on it (atelier-0740cf8-F1).
 	Suspended(ctx context.Context, id string) error
 	Resumed(ctx context.Context, id string) error
 	// End records that the session is over, and why (one of the End* reasons).
@@ -134,7 +135,10 @@ func (m *MemStore) Suspended(_ context.Context, id string) error {
 	return m.move(id, StateRunning, StateSuspended, nil)
 }
 func (m *MemStore) Resumed(_ context.Context, id string) error {
-	return m.move(id, StateSuspended, StateRunning, nil)
+	if err := m.move(id, StateSuspended, StateRunning, nil); err == nil {
+		return nil
+	}
+	return m.move(id, StateRunning, StateRunning, nil)
 }
 
 func (m *MemStore) End(_ context.Context, id, reason string) error {

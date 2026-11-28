@@ -20,6 +20,10 @@ const (
 // ErrBusy: a suspend, resume or quit of that session is already under way.
 var ErrBusy = errors.New("session busy: try again in a moment")
 
+// ErrNotSaved: the IDE's save step failed, so the session was left running rather
+// than stopped with its unsaved state lost.
+var ErrNotSaved = errors.New("the IDE could not save its state, so the session was left running; save your work and try again")
+
 // claim marks user's session id busy for one operation, if it is in state want.
 func (l *Launcher) claim(user, id, want string) (*Session, error) {
 	l.mu.Lock()
@@ -47,8 +51,10 @@ func (l *Launcher) release(s *Session, state string) {
 
 // Suspend runs the definition's Suspend step, stops the container and records the
 // session as suspended. Only its owner may (admins and the idle timer come later).
-// Once begun it finishes on its own time, like a quit. If the container can't be
-// stopped the session stays running.
+// Once begun it finishes on its own time, like a quit. If the save step fails
+// (ErrNotSaved) or the container can't be stopped, the session stays running: a
+// suspend the user asked for never throws away what is in memory
+// (atelier-0740cf8-N1).
 func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 	s, err := l.claim(user, id, StateRunning)
 	if err != nil {
@@ -60,7 +66,9 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 		code, err := l.be.Exec(hctx, s.ContainerID, def.Suspend)
 		cancel()
 		if err != nil || code != 0 {
-			l.log.Warn("session suspend step failed; stopping anyway", "session", id, "exit", code, "err", err)
+			l.log.Warn("session suspend step failed; left running", "session", id, "exit", code, "err", err)
+			l.release(s, StateRunning)
+			return fmt.Errorf("suspend session %s: %w", id, ErrNotSaved)
 		}
 	}
 	sctx, cancel := context.WithTimeout(ctx, stopTimeout+10*time.Second)
@@ -70,8 +78,8 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 		l.release(s, StateRunning)
 		return fmt.Errorf("suspend session %s: %w", id, err)
 	}
-	// Not fatal: if unrecorded, the next start finds the row running and the
-	// container stopped, and lists it suspended (Reconcile).
+	// Not fatal: if unrecorded, Resumed accepts the running row, and the next start
+	// finds it running with the container stopped and lists it suspended (Reconcile).
 	l.storeOp(ctx, "record suspend", id, func(c context.Context) error { return l.store.Suspended(c, id) })
 	l.release(s, StateSuspended)
 	l.log.Info("session suspended", "session", id, "owner", user)

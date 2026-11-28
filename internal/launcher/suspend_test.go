@@ -108,22 +108,100 @@ func TestSuspendThatCantStopStaysRunning(t *testing.T) {
 	}
 }
 
-// A failing save step is logged, and the suspend still happens: stopping loses the
-// same state either way.
-func TestSuspendGoesOnWhenTheSaveStepFails(t *testing.T) {
+// A save step that fails or can't run refuses the suspend: the session stays running
+// and routed, its memory kept, and the user is told (atelier-0740cf8-N1).
+func TestSuspendRefusedWhenTheSaveStepFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code int
+		err  error
+	}{
+		{"saved", 0, nil},
+		{"save exits 1", 1, nil},
+		{"save can't run", 0, errors.New("no such command")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			be, st := newFakeBackend(), NewMemStore()
+			def, _ := ideServer(t, 200)
+			def.Suspend = []string{"save"}
+			l := newLauncherWith(be, st)
+			l.lookup = func(string) (ide.Definition, error) { return def, nil }
+			s, _ := l.Start(context.Background(), alice, def)
+			be.execCode, be.execErr = tc.code, tc.err
+			err := l.Suspend(context.Background(), "alice", s.ID)
+			state, _ := be.Inspect(context.Background(), s.ContainerID)
+			r, _ := liveRecord(t, st, s.ID)
+			if tc.code == 0 && tc.err == nil {
+				if err != nil || state.Running || r.State != StateSuspended {
+					t.Fatalf("control: %v, running %v, row %s", err, state.Running, r.State)
+				}
+				return
+			}
+			if !errors.Is(err, ErrNotSaved) || !state.Running || !resolves(l, "alice", s.ID) || r.State != StateRunning {
+				t.Errorf("err %v, container running %v, routed %v, row %s", err, state.Running, resolves(l, "alice", s.ID), r.State)
+			}
+		})
+	}
+}
+
+// A suspend the store couldn't record doesn't block the resume once the store is back
+// (atelier-0740cf8-F1).
+func TestResumeAfterAnUnrecordedSuspend(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(map[bool]string{false: "recorded", true: "unrecorded"}[fail], func(t *testing.T) {
+			be, st := newFakeBackend(), NewMemStore()
+			def, _ := ideServer(t, 200)
+			l := newLauncherWith(be, st)
+			l.lookup = func(string) (ide.Definition, error) { return def, nil }
+			s, _ := l.Start(context.Background(), alice, def)
+			if fail {
+				st.Fail = errors.New("database restarting")
+			}
+			if err := l.Suspend(context.Background(), "alice", s.ID); err != nil {
+				t.Fatal(err)
+			}
+			st.Fail = nil
+			if _, err := l.Resume(context.Background(), "alice", s.ID); err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			if r, _ := liveRecord(t, st, s.ID); r.State != StateRunning || !resolves(l, "alice", s.ID) {
+				t.Errorf("row %s, routed %v", r.State, resolves(l, "alice", s.ID))
+			}
+		})
+	}
+}
+
+// Resolve, on every proxied request, runs while the owner suspends and resumes: run
+// with -race (atelier-0740cf8-F2).
+func TestResolveDuringSuspendAndResume(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
-	def.Suspend = []string{"save"}
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
 	s, _ := l.Start(context.Background(), alice, def)
-	be.execCode = 1
-	if err := l.Suspend(context.Background(), "alice", s.ID); err != nil {
-		t.Fatal(err)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				resolves(l, "alice", s.ID)
+				l.List("alice")
+			}
+		}
+	}()
+	for range 50 {
+		if err := l.Suspend(context.Background(), "alice", s.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.Resume(context.Background(), "alice", s.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if r, _ := liveRecord(t, st, s.ID); r.State != StateSuspended {
-		t.Errorf("row %s", r.State)
-	}
+	close(stop)
+	<-done
 }
 
 // A resume whose IDE doesn't come up stops the container again and stays suspended.

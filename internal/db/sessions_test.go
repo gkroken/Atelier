@@ -45,10 +45,12 @@ func TestSessionsLifecycle(t *testing.T) {
 		ok   bool
 	}{
 		{"stopping before running", func() error { return s.Stopping(c, sid) }, false},
+		{"resume while starting", func() error { return s.Resumed(c, sid) }, false},
 		{"started", func() error { return s.Started(c, sid, "c1", "sha256:img") }, true},
 		{"started twice", func() error { return s.Started(c, sid, "c2", "sha256:img") }, false},
 		{"unstop while running", func() error { return s.Unstop(c, sid, launcher.StateRunning) }, false},
-		{"resume while running", func() error { return s.Resumed(c, sid) }, false},
+		// A suspend whose write failed leaves the row running (atelier-0740cf8-F1).
+		{"resume while running", func() error { return s.Resumed(c, sid) }, true},
 		{"suspended", func() error { return s.Suspended(c, sid) }, true},
 		{"suspended twice", func() error { return s.Suspended(c, sid) }, false},
 		{"resumed", func() error { return s.Resumed(c, sid) }, true},
@@ -57,6 +59,7 @@ func TestSessionsLifecycle(t *testing.T) {
 		{"back to suspended", func() error { return s.Unstop(c, sid, launcher.StateSuspended) }, true},
 		{"resumed after", func() error { return s.Resumed(c, sid) }, true},
 		{"stopping", func() error { return s.Stopping(c, sid) }, true},
+		{"resume while stopping", func() error { return s.Resumed(c, sid) }, false},
 		{"back to an unknown state", func() error { return s.Unstop(c, sid, "ended") }, false},
 		{"back to running", func() error { return s.Unstop(c, sid, launcher.StateRunning) }, true},
 		{"stopping again", func() error { return s.Stopping(c, sid) }, true},
