@@ -26,3 +26,21 @@ github.com/go-jose/go-jose/v4 v4.1.9
 
 golang.org/x/oauth2 v0.38.0
   BSD-3-Clause, Copyright 2009 The Go Authors
+
+github.com/jackc/pgx/v5 v5.9.2
+  MIT License, Copyright (c) 2013-2021 Jack Christensen
+
+github.com/jackc/puddle/v2 v2.2.2
+  MIT License, Copyright (c) 2018 Jack Christensen
+
+github.com/jackc/pgpassfile v1.0.0
+  MIT License, Copyright (c) 2019 Jack Christensen
+
+github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+  MIT License, Copyright (c) 2020 Jack Christensen
+
+golang.org/x/sync v0.17.0
+  BSD-3-Clause, Copyright 2009 The Go Authors
+
+golang.org/x/text v0.29.0
+  BSD-3-Clause, Copyright 2009 The Go Authors
