@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -233,5 +234,46 @@ func TestLiveBridgeName(t *testing.T) {
 	other := New(DefaultSocket, "atelier-live-bridge-net", bridge+"x")
 	if err := other.ensureNetwork(context.Background()); !errors.Is(err, ErrNetworkNotIsolated) {
 		t.Errorf("a network on another bridge: %v", err)
+	}
+}
+
+// A session's processes run under an init: a stop signal reaches the IDE at once (no
+// waiting out the stop timeout), and orphaned processes are reaped.
+func TestLiveInitStopsPromptlyAndReaps(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	home := t.TempDir()
+	spec := backend.Spec{
+		Image: image, UID: os.Getuid(), GID: os.Getgid(),
+		Home: backend.Mount{Source: home, Target: "/home/tester"},
+		// sh as the "IDE": it leaves an orphan that exits after sh has become sleep (a
+		// zombie unless something reaps it), and sleep doesn't handle SIGTERM, as
+		// rserver doesn't.
+		Entrypoint: []string{"/bin/sh", "-c"},
+		Cmd:        []string{"(sleep 0.3 &) ; exec sleep 600"},
+	}
+	id, err := b.Create(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+	if err := b.Start(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	// docker top doesn't list zombies; the container's /proc does.
+	out, err := exec.Command("docker", "exec", id, "sh", "-c", `grep -l '^State:[[:space:]]*Z' /proc/[0-9]*/status || true`).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker exec: %v %s", err, out)
+	}
+	if z := strings.TrimSpace(string(out)); z != "" {
+		t.Errorf("zombies in the session: %s", z)
+	}
+	start := time.Now()
+	if err := b.Stop(context.Background(), id, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("Stop took %s: the stop signal didn't reach the process", d)
 	}
 }

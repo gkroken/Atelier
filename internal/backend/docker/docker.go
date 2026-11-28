@@ -100,6 +100,12 @@ type hostConfig struct {
 	// NetworkMode is always the isolated session network, never the default bridge
 	// (where containers reach each other) or "host".
 	NetworkMode string `json:"NetworkMode"`
+	// Init runs Docker's init (tini) as PID 1, with the IDE under it. An IDE server as
+	// PID 1 gets no default signal handling, so rserver ignores SIGTERM and every Stop
+	// waits out its timeout and ends in SIGKILL (atelier-10f7686-N1); and it reaps only
+	// its own children, so processes orphaned under it (a terminal's or R's system()
+	// children) stay zombies for the session's life. tini forwards signals and reaps.
+	Init bool `json:"Init"`
 }
 
 type mount struct {
@@ -159,6 +165,7 @@ func (b *Backend) Create(ctx context.Context, spec backend.Spec) (string, error)
 			CapDrop:     []string{"ALL"},
 			SecurityOpt: []string{"no-new-privileges"},
 			NetworkMode: b.network,
+			Init:        true,
 		},
 	}
 	q := ""

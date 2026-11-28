@@ -141,7 +141,10 @@ func TestCreateSendsOnlyTheHomeMountAndNoPrivileges(t *testing.T) {
 	// GroupAdd, PortBindings, Runtime, ...) fails here until this test is updated on purpose.
 	assertKeys(t, "body", got, "Image", "Entrypoint", "Cmd", "Env", "User", "WorkingDir", "Labels", "HostConfig")
 	hc := got["HostConfig"].(map[string]any)
-	assertKeys(t, "HostConfig", hc, "Mounts", "Privileged", "CapDrop", "SecurityOpt", "PublishAllPorts", "NetworkMode")
+	assertKeys(t, "HostConfig", hc, "Mounts", "Privileged", "CapDrop", "SecurityOpt", "PublishAllPorts", "NetworkMode", "Init")
+	if hc["Init"] != true {
+		t.Errorf("Init = %v, want true (an init as PID 1 forwards signals and reaps)", hc["Init"])
+	}
 	if hc["NetworkMode"] != "atelier-test-net" {
 		t.Errorf("NetworkMode = %v, want the session network", hc["NetworkMode"])
 	}

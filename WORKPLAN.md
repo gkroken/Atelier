@@ -167,7 +167,9 @@ Dependency-ordered. Each item lists what "done" means.
   container from a crash between create and registration. A live test kills and restarts
   Atelier and finds its sessions listed and no orphans (atelier-3b90b60-N2).
 - [ ] **#4 Home page and New Session dialog.**
-- [ ] **#5 Suspend and resume**, idle detection per IDE. *Done:* a suspend hook in each
+- [ ] **#5 Suspend and resume**, idle detection per IDE. (Started early while #3 waits
+  on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
+  orphans are reaped; not yet checked with RStudio's own image.) *Done:* a suspend hook in each
   definition saves the IDE's state before the container stops, and Stop doesn't wait out
   its timeout (today rserver as PID 1 ignores SIGTERM: Stop(10 s) ends in SIGKILL with no
   workspace saved, atelier-10f7686-N1); a live test suspends and resumes RStudio with the
