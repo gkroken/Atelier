@@ -136,6 +136,7 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go logins.Run(ctx, time.Minute)
 	errc := make(chan error, 1)
 	go func() {
 		if certs != nil {
@@ -156,6 +157,9 @@ func run() error {
 	// the next start's Reconcile finishes them.
 	if err := l.Drain(shutdown); err != nil {
 		log.Warn("shutdown: a quit didn't finish in time; the next start finishes it")
+	}
+	if n := logins.Flush(shutdown); n > 0 {
+		log.Error("shutdown: sign-outs not recorded in the database; those sign-ins will work again after the restart until they expire", "count", n)
 	}
 	return nil
 }

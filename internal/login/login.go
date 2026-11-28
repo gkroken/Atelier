@@ -168,6 +168,14 @@ func (s *Store) restore(ctx context.Context, p Persist, resolve Resolver, log *s
 		}
 		loaded++
 	}
+	// The per-account cap holds after a restart too (atelier-e3c5028-N1).
+	names := map[string]bool{}
+	for _, l := range s.main {
+		names[l.Account.Name] = true
+	}
+	for n := range names {
+		s.capAccount(n)
+	}
 	s.flushDeletes()
 	log.Info("sign-ins restored", "restored", loaded, "signed_out_account_changed", signedOut, "skipped", skipped)
 	return nil
@@ -221,9 +229,57 @@ func (s *Store) touch(l *Login) {
 		l.savedSeen = at
 	}
 	s.mu.Unlock()
-	if due {
-		s.do("last use", func(ctx context.Context) error { return s.persist.Seen(ctx, main, at) })
+	if due && s.do("last use", func(ctx context.Context) error { return s.persist.Seen(ctx, main, at) }) {
+		// The database answers: a good moment to retry a sign-out that didn't reach
+		// it (atelier-e3c5028-F1).
+		s.flushDeletes()
 	}
+}
+
+// Run retries pending sign-out deletes and ends expired sign-ins every interval
+// until ctx ends, so neither waits for someone to sign in or out. main runs it.
+func (s *Store) Run(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.mu.Lock()
+			s.sweep(s.now())
+			s.mu.Unlock()
+			s.flushDeletes()
+		}
+	}
+}
+
+// Flush makes a last attempt, bounded by ctx, at sign-out deletes that haven't
+// reached the database, and reports how many are still pending. main calls it at
+// shutdown: one still pending would be signed in again by the next start.
+func (s *Store) Flush(ctx context.Context) int {
+	if s.persist == nil {
+		return 0
+	}
+	s.mu.Lock()
+	mains := make([][32]byte, 0, len(s.deletes))
+	for h := range s.deletes {
+		mains = append(mains, h)
+	}
+	s.mu.Unlock()
+	if len(mains) == 0 {
+		return 0
+	}
+	if err := s.persist.Delete(ctx, mains); err != nil {
+		return len(mains)
+	}
+	s.mu.Lock()
+	for _, h := range mains {
+		delete(s.deletes, h)
+	}
+	n := len(s.deletes)
+	s.mu.Unlock()
+	return n
 }
 
 func newToken() (string, [32]byte) {

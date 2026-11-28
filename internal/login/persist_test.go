@@ -331,3 +331,109 @@ func TestExpiredOnLookupIsDeleted(t *testing.T) {
 		t.Errorf("%d rows left", p.count())
 	}
 }
+
+// The usual case: after a failed sign-out delete, nobody signs in or out, but someone
+// keeps working. Their last-use write finds the database back and retries the
+// delete (atelier-e3c5028-F1, the reviewer's probe).
+func TestFailedSignOutDeleteIsRetriedByOrdinaryUse(t *testing.T) {
+	p, clock := newMemPersist(), start()
+	alice, bob := acct("alice"), acct("bob")
+	s := persistent(t, p, accounts(alice, bob), clock)
+	aliceMain, la := s.Create(alice, "password")
+	bobMain, _ := s.Create(bob, "password")
+	p.failDel = 1
+	s.End(la)
+	for range 3 {
+		*clock = clock.Add(time.Minute)
+		s.Main(bobMain)
+	}
+	if _, ok := persistent(t, p, accounts(alice, bob), clock).Main(aliceMain); ok {
+		t.Error("alice's sign-out undone by a restart")
+	}
+}
+
+// With nobody using Atelier at all, Run retries it.
+func TestRunRetriesSignOutDeletes(t *testing.T) {
+	p, clock := newMemPersist(), start()
+	alice := acct("alice")
+	s := persistent(t, p, accounts(alice), clock)
+	_, la := s.Create(alice, "password")
+	p.failDel = 1
+	s.End(la)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx, time.Millisecond); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for p.count() != 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	if p.count() != 0 {
+		t.Error("Run didn't retry the delete")
+	}
+}
+
+// Run also ends sign-ins that expired with nobody presenting them.
+func TestRunEndsExpiredSignIns(t *testing.T) {
+	p, clock := newMemPersist(), start()
+	alice := acct("alice")
+	s := persistent(t, p, accounts(alice), clock)
+	s.Create(alice, "password")
+	*clock = clock.Add(DefaultIdle)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx, time.Millisecond); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for p.count() != 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	if p.count() != 0 {
+		t.Error("expired sign-in still stored")
+	}
+}
+
+// Shutdown's last attempt: it flushes what it can and reports what it can't.
+func TestFlushAtShutdown(t *testing.T) {
+	p, clock := newMemPersist(), start()
+	alice := acct("alice")
+	s := persistent(t, p, accounts(alice), clock)
+	_, la := s.Create(alice, "password")
+	p.failDel = 2 // End's attempt and Flush's first
+	s.End(la)
+	if n := s.Flush(context.Background()); n != 1 || p.count() != 1 {
+		t.Errorf("Flush with the database down = %d pending, %d rows", n, p.count())
+	}
+	if n := s.Flush(context.Background()); n != 0 || p.count() != 0 {
+		t.Errorf("Flush = %d pending, %d rows", n, p.count())
+	}
+	if n := New().Flush(context.Background()); n != 0 {
+		t.Errorf("in-memory Flush = %d", n)
+	}
+}
+
+// The per-account cap holds after a restart (atelier-e3c5028-N1).
+func TestCapHoldsAfterRestore(t *testing.T) {
+	p, clock := newMemPersist(), start()
+	alice := acct("alice")
+	s := persistent(t, p, accounts(alice), clock)
+	for range maxPerAccount {
+		*clock = clock.Add(time.Second)
+		s.Create(alice, "password")
+	}
+	// More stored than the cap, as a dormant sign-in coming back would make it.
+	extra := Saved{Main: hash("extra"), Account: "alice", UID: alice.UID, Method: "password", Created: start().Add(-time.Hour), Seen: *clock}
+	p.Save(context.Background(), extra)
+	r := persistent(t, p, accounts(alice), clock)
+	if n := len(r.main); n != maxPerAccount {
+		t.Errorf("%d sign-ins restored, cap %d", n, maxPerAccount)
+	}
+	if _, ok := r.main[extra.Main]; ok {
+		t.Error("the oldest sign-in survived the cap")
+	}
+	if p.count() != maxPerAccount {
+		t.Errorf("%d stored", p.count())
+	}
+}
