@@ -40,3 +40,16 @@ docker:
   network: atelier-sessions
   # The session network's bridge; deploy/firewall/atelier.nft names it.
   bridge: atelier0
+
+database:
+  # PostgreSQL 14 or newer. The default reaches a local server over its socket as
+  # Atelier's own account, with no password. Never put a password here: for a remote
+  # server, set PGPASSWORD in the service's environment or use a .pgpass file.
+  # For the default, once, on the server:
+  #   sudo -u postgres createuser atelier
+  #   sudo -u postgres createdb -O atelier atelier
+  # Atelier creates and upgrades its tables itself at startup.
+  url: postgres:///atelier?host=/var/run/postgresql
+  # Ended sessions and audit events older than this are deleted. Live and suspended
+  # sessions, and everything in home folders, are kept.
+  retentionDays: 400

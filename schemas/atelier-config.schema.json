@@ -69,6 +69,14 @@
         "network": {"type": "string", "default": "atelier-sessions", "description": "Session network (ADR-0015)."},
         "bridge": {"type": "string", "default": "atelier0", "pattern": "^[a-z][a-z0-9_-]{0,14}$", "description": "The session network's Linux bridge, which the host firewall names (deploy/firewall)."}
       }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "default": "postgres:///atelier?host=/var/run/postgresql", "description": "PostgreSQL URL (ADR-0009), with no password in it: use PGPASSWORD or a .pgpass file. The default reaches a local server over its socket as Atelier's own account."},
+        "retentionDays": {"type": "integer", "minimum": 1, "maximum": 36500, "default": 400, "description": "Days to keep ended sessions and audit events. Live and suspended sessions and home folders are never pruned."}
+      }
     }
   }
 }

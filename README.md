@@ -32,9 +32,11 @@ Browser ──► Atelier (Go) ──► Docker host
 
 ## Try it on a development machine
 
-Needs Go, gcc, `libpam0g-dev` and Docker (your account in the `docker` group).
+Needs Go, gcc, `libpam0g-dev`, Docker (your account in the `docker` group) and the
+`postgres:16` image.
 
 ```bash
+scripts/dev-db.sh        # PostgreSQL on 127.0.0.1:5433, data kept in a Docker volume
 go build -o atelier ./cmd/atelier
 ./atelier -config deploy/config/atelier.dev.yaml
 ```

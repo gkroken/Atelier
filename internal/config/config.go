@@ -39,6 +39,8 @@ type Config struct {
 	Server Server `json:"server" config:"required"`
 	Auth   Auth   `json:"auth" config:"required"`
 	Docker Docker `json:"docker,omitempty"`
+	// Database is Atelier's PostgreSQL (ADR-0009).
+	Database Database `json:"database,omitempty"`
 }
 
 // Server is where Atelier listens and the two hostnames it serves (ADR-0016).
@@ -104,6 +106,18 @@ type Docker struct {
 	Bridge string `json:"bridge,omitempty"`
 }
 
+// Database is where Atelier keeps sessions, sign-ins and history (docs/design/schema.md).
+type Database struct {
+	// URL is a postgres:// URL with no password in it: the default reaches a local
+	// PostgreSQL over its socket as Atelier's own account (peer authentication, no
+	// password at all); a remote one takes its password from PGPASSWORD or a .pgpass
+	// file, as every PostgreSQL client does.
+	URL string `json:"url,omitempty"`
+	// RetentionDays is how long ended sessions and audit events are kept. Default 400.
+	// Live and suspended sessions, and files in homes, are never pruned.
+	RetentionDays int `json:"retentionDays,omitempty"`
+}
+
 // Defaults for fields left out. The Docker ones match internal/backend/docker (a test).
 const (
 	DefaultPAMService    = "atelier"
@@ -111,6 +125,9 @@ const (
 	DefaultDockerSocket  = "/var/run/docker.sock"
 	DefaultDockerNetwork = "atelier-sessions"
 	DefaultDockerBridge  = "atelier0"
+	DefaultDatabaseURL   = "postgres:///atelier?host=/var/run/postgresql"
+	DefaultRetentionDays = 400
+	maxRetentionDays     = 36500
 )
 
 // LoadFile reads and loads the file at path, with the process environment.
@@ -357,6 +374,30 @@ func (c *Config) defaults() {
 	if c.Docker.Bridge == "" {
 		c.Docker.Bridge = DefaultDockerBridge
 	}
+	if c.Database.URL == "" {
+		c.Database.URL = DefaultDatabaseURL
+	}
+	if c.Database.RetentionDays == 0 {
+		c.Database.RetentionDays = DefaultRetentionDays
+	}
+}
+
+// databaseURLProblem says what's wrong with a database URL, without quoting it: a
+// refused URL may hold the very password it's refused for.
+func databaseURLProblem(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Opaque != "" {
+		return "want a postgres:// URL"
+	}
+	if _, ok := u.User.Password(); ok {
+		return "has a password in it; put it in PGPASSWORD or a .pgpass file instead, so it's never in the file"
+	}
+	for k := range u.Query() {
+		if k == "password" || k == "sslpassword" {
+			return "has a " + k + " parameter; put the password in PGPASSWORD or a .pgpass file instead, so it's never in the file"
+		}
+	}
+	return ""
 }
 
 var (
@@ -464,6 +505,12 @@ func (c *Config) validate() error {
 	}
 	if !bridgeRE.MatchString(c.Docker.Bridge) {
 		bad("docker.bridge", "want a network interface name of at most 15 lowercase letters, digits, - or _, got %q", c.Docker.Bridge)
+	}
+	if p := databaseURLProblem(c.Database.URL); p != "" {
+		bad("database.url", "%s", p)
+	}
+	if d := c.Database.RetentionDays; d < 1 || d > maxRetentionDays {
+		bad("database.retentionDays", "want 1-%d days, got %d", maxRetentionDays, d)
 	}
 	return errors.Join(errs...)
 }

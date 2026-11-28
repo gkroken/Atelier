@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -92,5 +93,24 @@ func TestSignInMethods(t *testing.T) {
 	// PAM needs /etc/pam.d/<service>: a service that can't exist is refused by pam.New.
 	if _, err := signInMethods(load(t, doc("127.0.0.1:8080", "", "  pam: {service: atelier-test-missing-zz9}")), "gakro", false, quiet); err == nil {
 		t.Error("PAM with a missing service file was accepted")
+	}
+}
+
+// Atelier doesn't start without its database, and says which URL it tried.
+func TestOpenDatabaseRefusesAnUnreachableServer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close() // nothing listens there now
+	url := "postgres://atelier@" + addr + "/atelier?sslmode=disable&connect_timeout=5"
+	pool, err := openDatabase(url, slog.New(slog.DiscardHandler))
+	if err == nil {
+		pool.Close()
+		t.Fatal("opened")
+	}
+	if !strings.Contains(err.Error(), "database.url is "+url) {
+		t.Errorf("error %q doesn't name the URL", err)
 	}
 }

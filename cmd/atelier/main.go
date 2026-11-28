@@ -32,10 +32,12 @@ import (
 	"github.com/gkroken/Atelier/internal/auth/pam"
 	"github.com/gkroken/Atelier/internal/backend/docker"
 	"github.com/gkroken/Atelier/internal/config"
+	"github.com/gkroken/Atelier/internal/db"
 	"github.com/gkroken/Atelier/internal/launcher"
 	"github.com/gkroken/Atelier/internal/login"
 	"github.com/gkroken/Atelier/internal/tlscert"
 	"github.com/gkroken/Atelier/internal/web"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
@@ -74,6 +76,12 @@ func run() error {
 		return errors.New("refusing to run as root: run Atelier as its own account in the docker group (ADR-0017)")
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	pool, err := openDatabase(cfg.Database.URL, log)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
 
 	var certs *tlscert.Source
 	if t := cfg.Server.TLS; t != nil {
@@ -132,6 +140,25 @@ func run() error {
 	_ = srv.Shutdown(shutdown)
 	l.QuitAll(shutdown)
 	return nil
+}
+
+// openDatabase connects and brings the schema up to date before anything is served:
+// Atelier doesn't start on a database it can't use. The URL holds no password
+// (config refuses one), so it can be logged.
+func openDatabase(dbURL string, log *slog.Logger) (*pgxpool.Pool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool, err := db.Open(ctx, dbURL)
+	if err != nil {
+		return nil, fmt.Errorf("%w (database.url is %s)", err, dbURL)
+	}
+	n, err := db.Migrate(ctx, pool)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	log.Info("database ready", "url", dbURL, "migrations_applied", n)
+	return pool, nil
 }
 
 // listenRule: beyond loopback only with TLS, so a password never crosses the network

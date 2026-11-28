@@ -30,9 +30,10 @@ func TestMinimalGetsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Config{
-		Server: Server{Listen: "127.0.0.1:8080", MainHost: "atelier.example.org", SessionsHost: "sessions.atelier.example.org"},
-		Auth:   Auth{PAM: &PAM{Service: "atelier"}},
-		Docker: Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions", Bridge: "atelier0"},
+		Server:   Server{Listen: "127.0.0.1:8080", MainHost: "atelier.example.org", SessionsHost: "sessions.atelier.example.org"},
+		Auth:     Auth{PAM: &PAM{Service: "atelier"}},
+		Docker:   Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions", Bridge: "atelier0"},
+		Database: Database{URL: "postgres:///atelier?host=/var/run/postgresql", RetentionDays: 400},
 	}
 	if !reflect.DeepEqual(*c, want) {
 		t.Errorf("got %+v\nwant %+v", *c, want)
@@ -149,6 +150,15 @@ func TestRefusals(t *testing.T) {
 		{"relative socket", minimal + "docker:\n  socket: docker.sock\n", "docker.socket: want an absolute"},
 		{"bad network", minimal + "docker:\n  network: -x\n", "docker.network: want a Docker network name"},
 		{"bridge name too long", minimal + "docker:\n  bridge: atelier-sessions0\n", "docker.bridge: want a network interface name"},
+		{"database url not postgres", minimal + "database:\n  url: mysql://db/atelier\n", "database.url: want a postgres:// URL"},
+		{"database url keyword form", minimal + "database:\n  url: host=db dbname=atelier\n", "database.url: want a postgres:// URL"},
+		{"database url with a password", minimal + "database:\n  url: postgres://atelier:s3cret-value@db/atelier\n", "database.url: has a password in it"},
+		{"database url with an empty password", minimal + "database:\n  url: postgres://atelier:@db/atelier\n", "database.url: has a password in it"},
+		{"database url, password parameter", minimal + "database:\n  url: postgresql://db/atelier?password=s3cret-value\n", "database.url: has a password parameter"},
+		{"database url, sslpassword parameter", minimal + "database:\n  url: postgres://db/atelier?sslmode=verify-full&sslpassword=s3cret-value\n", "database.url: has a sslpassword parameter"},
+		{"database url, password from a placeholder", minimal + "database:\n  url: postgres://atelier:${SECRET}@db/atelier\n", "database.url: has a password in it"},
+		{"retention negative", minimal + "database:\n  retentionDays: -1\n", "database.retentionDays: want 1-36500 days"},
+		{"retention too long", minimal + "database:\n  retentionDays: 36501\n", "database.retentionDays: want 1-36500 days"},
 		{"bridge name with a quote", minimal + "docker:\n  bridge: 'a\"b'\n", "docker.bridge: want a network interface name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

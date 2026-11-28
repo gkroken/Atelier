@@ -2,6 +2,7 @@
 #
 # A development machine: no AD, no sudo, no real password.
 #
+#   scripts/dev-db.sh    # PostgreSQL in Docker, once per boot
 #   go build -o atelier ./cmd/atelier && ./atelier -config deploy/config/atelier.dev.yaml
 #
 # Open http://localhost:8080/ and sign in as your own account with the password
@@ -15,3 +16,6 @@ server:
 
 auth:
   dev: {}
+
+database:
+  url: postgres://atelier@127.0.0.1:5433/atelier?sslmode=disable
