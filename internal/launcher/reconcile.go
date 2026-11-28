@@ -189,13 +189,13 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		strip = v
 	}
 	s := &Session{
-		ID: r.ID, Owner: r.Owner, IDE: r.IDE, ContainerID: r.ContainerID,
+		ID: r.ID, Owner: r.Owner, UID: r.UID, IDE: r.IDE, ContainerID: r.ContainerID,
 		Route:   proxy.Route{StripPrefix: strip},
 		Started: r.Created,
 		Since:   r.Since,
 		Profile: r.Profile, CPUs: r.CPUs, Memory: r.Memory,
 		Name: r.Name, SuspendedBy: r.SuspendedBy, Folder: r.Folder,
-		Image:   r.Image,
+		Image: r.Image, ImageID: r.ImageID,
 		State:   StateSuspended,
 		cleanup: def.Cleanup,
 		port:    port,

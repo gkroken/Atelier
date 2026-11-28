@@ -113,3 +113,41 @@ func TestPrune(t *testing.T) {
 		t.Errorf("%d events left, want 1", n)
 	}
 }
+
+// A session's events come back newest first (ties in insertion order, newest first),
+// only that session's, at most limit, with actor and detail; never the address.
+func TestEventsForSession(t *testing.T) {
+	pool, _ := freshDB(t)
+	if _, err := Migrate(ctx(t), pool); err != nil {
+		t.Fatal(err)
+	}
+	e := NewEvents(pool)
+	const a, b = "aaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbb"
+	t0 := time.Now().Truncate(time.Microsecond)
+	err := e.Write(ctx(t), []audit.Event{
+		{At: t0, Kind: audit.SessionStart, Account: "alice", Session: a, Addr: "10.0.0.1", Detail: map[string]string{"image": "r:1"}},
+		{At: t0.Add(time.Minute), Kind: audit.SessionStart, Account: "bob", Session: b},
+		{At: t0.Add(2 * time.Minute), Kind: audit.SessionSuspend, Account: "alice", Actor: "knut", Session: a, Detail: map[string]string{"by": "admin"}},
+		{At: t0.Add(2 * time.Minute), Kind: audit.SessionResume, Account: "alice", Session: a},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.ForSession(ctx(t), a, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Kind != audit.SessionResume || got[1].Kind != audit.SessionSuspend || got[2].Kind != audit.SessionStart {
+		t.Fatalf("got %+v", got)
+	}
+	if got[1].Actor != "knut" || got[1].Detail["by"] != "admin" || got[2].Detail["image"] != "r:1" || got[2].Addr != "" ||
+		!got[2].At.Equal(t0) || got[0].Account != "alice" || got[0].Session != a {
+		t.Errorf("fields: %+v", got)
+	}
+	if got, _ := e.ForSession(ctx(t), a, 1); len(got) != 1 || got[0].Kind != audit.SessionResume {
+		t.Errorf("limit 1: %+v", got)
+	}
+	if got, err := e.ForSession(ctx(t), "cccccccccccccccccccccccccc", 10); err != nil || len(got) != 0 {
+		t.Errorf("no events: %+v %v", got, err)
+	}
+}

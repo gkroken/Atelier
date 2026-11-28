@@ -220,8 +220,9 @@ Dependency-ordered. Each item lists what "done" means.
   atelier.yaml, pulled on publish at startup, sessions start only from ready images;
   the image choice in New Session; /admin/images with Retry pull (D5); /admin/access,
   read-only, with Check a user from the launcher's own Grant; the config source line.
-  Left: image details; session details with the timeline and the terminate message;
-  live CPU and memory figures; the idle line on /admin/access (with #5).)
+  Session details (/admin/sessions/<id>) with the timeline from the events table.
+  Left: the terminate message and the owner's notice; image details; live CPU and
+  memory figures and the last output lines; the idle line on /admin/access (with #5).)
 - [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
 
 ## 6. Non-goals for v1

@@ -42,6 +42,25 @@ func (e *Events) Write(ctx context.Context, events []audit.Event) error {
 	return nil
 }
 
+// ForSession is session id's events, newest first, at most limit of them: an admin
+// page's timeline (ui-spec §6.2). Addresses aren't read; the timeline doesn't show them.
+func (e *Events) ForSession(ctx context.Context, id string, limit int) ([]audit.Event, error) {
+	rows, err := e.pool.Query(ctx, `SELECT at, kind, coalesce(account, ''), coalesce(actor, ''), detail
+		FROM events WHERE session = $1 ORDER BY at DESC, id DESC LIMIT $2`, id, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read events of session %s: %w", id, err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (audit.Event, error) {
+		ev := audit.Event{Session: id}
+		err := r.Scan(&ev.At, &ev.Kind, &ev.Account, &ev.Actor, &ev.Detail)
+		return ev, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read events of session %s: %w", id, err)
+	}
+	return out, nil
+}
+
 func nullable(s string) *string {
 	if s == "" {
 		return nil

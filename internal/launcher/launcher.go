@@ -37,6 +37,7 @@ type Account struct {
 type Session struct {
 	ID          string
 	Owner       string // Account.Name
+	UID         int    // the account ID it runs as, fixed at start
 	IDE         string
 	ContainerID string
 	Route       proxy.Route
@@ -57,8 +58,10 @@ type Session struct {
 	// SuspendedBy says, while suspended, who suspended it (SuspendedBy*); empty if
 	// not known, as for a session found stopped at startup.
 	SuspendedBy string
-	// Image is the reference of the image it was started from, as configured then.
-	Image string
+	// Image is the reference of the image it was started from, as configured then,
+	// and ImageID the image that actually ran ("sha256:…").
+	Image   string
+	ImageID string
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
@@ -95,6 +98,8 @@ type Options struct {
 	// Images is the image catalogue sessions start from (ADR-0014). Nil: each IDE's
 	// own image (tests; cmd/atelier always sets one).
 	Images *Catalogue
+	// History reads a session's recorded events for the admin timeline; nil: none.
+	History History
 }
 
 // Launcher manages sessions on one backend.
@@ -316,14 +321,14 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		return fail(fmt.Errorf("record it: %w", err))
 	}
 	s := &Session{
-		ID: id, Owner: acct.Name, IDE: def.Name, ContainerID: cid,
+		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, ContainerID: cid,
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: now,
 		Since:   now,
 		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
-		Name:    name,
-		Folder:  folder,
-		Image:   image,
+		Name:   name,
+		Folder: folder,
+		Image:  image, ImageID: st.Image,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,

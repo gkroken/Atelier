@@ -3,6 +3,7 @@ package launcher
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/gkroken/Atelier/internal/audit"
@@ -47,6 +48,7 @@ func TestAdminDenied(t *testing.T) {
 	calls := map[string]func(actor string) error{
 		"images":        func(a string) error { _, _, err := l.AdminImages(ctx, a); return err },
 		"check user":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, "bob"); return err },
+		"timeline":      func(a string) error { _, err := l.AdminTimeline(ctx, a, bobID); return err },
 		"check self":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, a); return err },
 		"retry image":   func(a string) error { return l.RetryImage(ctx, a, "r") },
 		"list":          func(a string) error { _, err := l.AdminList(ctx, a); return err },
@@ -153,6 +155,42 @@ func TestAdminCheckUser(t *testing.T) {
 	pol.err = errors.New("sssd down")
 	if _, err := l.AdminCheckUser(ctx, "knut", "bob"); err == nil {
 		t.Error("a failing grant lookup gave an answer")
+	}
+}
+
+// fakeHistory is a History with fixed events.
+type fakeHistory struct {
+	got []string // "id limit" per call
+	evs []audit.Event
+	err error
+}
+
+func (h *fakeHistory) ForSession(_ context.Context, id string, limit int) ([]audit.Event, error) {
+	h.got = append(h.got, id+" "+strconv.Itoa(limit))
+	return h.evs, h.err
+}
+
+// An admin reads a session's timeline from the History, at most TimelineLimit events;
+// with no History it is empty; a failing read is an error. A denied caller never
+// reaches the History (TestAdminDenied).
+func TestAdminTimeline(t *testing.T) {
+	l, _, _, _, _, _, bobID := adminLauncher(t)
+	ctx := context.Background()
+	if evs, err := l.AdminTimeline(ctx, "knut", bobID); err != nil || evs != nil {
+		t.Errorf("no history: %v %v", evs, err)
+	}
+	h := &fakeHistory{evs: []audit.Event{{Kind: audit.SessionStart, Session: bobID}}}
+	l.opts.History = h
+	if _, err := l.AdminTimeline(ctx, "bob", bobID); !errors.Is(err, ErrForbidden) || len(h.got) != 0 {
+		t.Errorf("denied: %v, history read %v", err, h.got)
+	}
+	evs, err := l.AdminTimeline(ctx, "knut", bobID)
+	if err != nil || len(evs) != 1 || len(h.got) != 1 || h.got[0] != bobID+" "+strconv.Itoa(TimelineLimit) {
+		t.Errorf("timeline %v %v, reads %v", evs, err, h.got)
+	}
+	h.err = errors.New("db down")
+	if _, err := l.AdminTimeline(ctx, "knut", bobID); err == nil {
+		t.Error("a failing read gave a timeline")
 	}
 }
 

@@ -118,15 +118,16 @@ func (b *runningBackend) Inspect(context.Context, string) (backend.State, error)
 }
 
 type env struct {
-	t      *testing.T
-	front  *Front
-	pam    *fakePAM
-	be     *runningBackend
-	l      *launcher.Launcher
-	slept  []time.Duration
-	ideGot []string // Cookie headers the IDE received
-	audit  *recorder
-	policy *policy
+	t       *testing.T
+	front   *Front
+	pam     *fakePAM
+	be      *runningBackend
+	l       *launcher.Launcher
+	slept   []time.Duration
+	ideGot  []string // Cookie headers the IDE received
+	audit   *recorder
+	policy  *policy
+	history *history
 }
 
 // policy grants each user what grants says; no entry, no limits.
@@ -177,7 +178,7 @@ func newEnv(t *testing.T) *env {
 // definition's own image).
 func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
 	t.Helper()
-	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}, policy: &policy{grants: map[string]launcher.Grant{}}}
+	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}, policy: &policy{grants: map[string]launcher.Grant{}}, history: &history{}}
 	var mu sync.Mutex
 	ideSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
@@ -203,7 +204,7 @@ func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
 		}
 		return ide.Definition{}, errors.New("unknown")
 	}
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images, History: e.history})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,

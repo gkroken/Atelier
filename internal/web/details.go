@@ -1,0 +1,141 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gkroken/Atelier/internal/audit"
+	"github.com/gkroken/Atelier/internal/config"
+	"github.com/gkroken/Atelier/internal/launcher"
+)
+
+// timelineEntry is one line of a session's timeline (ui-spec §6.2).
+type timelineEntry struct {
+	When, Text, Detail string
+	Problem            bool
+}
+
+// detailsView is the session details page's overview.
+type detailsView struct {
+	adminRow
+	UID                   int
+	ImageTitle, Reference string
+	ImageID, ImageIDShort string
+	Created, Since        string
+	ProfileNote           string
+	ShortID, ContainerID  string
+	Timeline              []timelineEntry
+	TimelineErr           bool
+}
+
+// adminSession renders /admin/sessions/<id> (ui-spec §6.2): one session, its timeline
+// and the actions open to it now. Nothing on it opens the IDE or links to the
+// session's URL (acceptance 3).
+func (f *Front) adminSession(w http.ResponseWriter, r *http.Request, actor, id string) {
+	s, err := f.o.Launcher.AdminGet(r.Context(), actor, id)
+	if err != nil {
+		f.adminDone(w, r, actor, "show", err)
+		return
+	}
+	now := f.now()
+	v := detailsView{
+		adminRow: f.adminRowFor(s, now), UID: s.UID, Reference: s.Image, ImageID: s.ImageID,
+		Created: f.when(s.Started), Since: f.when(s.Since), ShortID: s.ID[:min(8, len(s.ID))], ContainerID: s.ContainerID,
+	}
+	if d := strings.TrimPrefix(s.ImageID, "sha256:"); d != "" {
+		v.ImageIDShort = "sha256:" + d[:min(12, len(d))] + "…"
+	}
+	v.ImageTitle = f.imageTitle(r, actor, s.Image)
+	v.ProfileNote = profileNote(f.o.Settings.Limits, s)
+	evs, err := f.o.Launcher.AdminTimeline(r.Context(), actor, id)
+	if err != nil {
+		f.o.Logger.Error("admin: session timeline", "session", id, "err", err)
+		v.TimelineErr = true
+	}
+	for _, ev := range evs {
+		e := timelineText(ev)
+		e.When = f.when(ev.At)
+		v.Timeline = append(v.Timeline, e)
+	}
+	f.render(w, http.StatusOK, adminSessionPage, map[string]any{"User": actor, "Admin": true, "Tab": "sessions", "S": v})
+}
+
+// imageTitle is the catalogue's display name for a reference; empty if the catalogue
+// has none (built-in images, or retired).
+func (f *Front) imageTitle(r *http.Request, actor, ref string) string {
+	images, _, err := f.o.Launcher.AdminImages(r.Context(), actor)
+	if err != nil {
+		return ""
+	}
+	for _, im := range images {
+		if im.Reference == ref {
+			return im.Title
+		}
+	}
+	return ""
+}
+
+// profileNote flags a profile changed in atelier.yaml since the session started
+// (acceptance 4): the session keeps the limits it started with.
+func profileNote(lim config.Limits, s launcher.Session) string {
+	if s.Profile == "" {
+		return ""
+	}
+	for _, p := range lim.Profiles {
+		if p.Name != s.Profile {
+			continue
+		}
+		mem, err := config.MemoryBytes(p.Memory)
+		if err != nil || (p.CPUs == s.CPUs && mem == s.Memory) {
+			return ""
+		}
+		return "Profile has changed since this session started (now " + sizeText(launcher.Profile{CPUs: p.CPUs, Memory: mem}) + ")."
+	}
+	return "This profile is no longer in atelier.yaml."
+}
+
+// timelineText is an event as a sentence for the timeline, with a detail line where one
+// helps. Kinds it doesn't know show as they are stored.
+func timelineText(ev audit.Event) timelineEntry {
+	by := func(who string) string {
+		if who == "" {
+			return ""
+		}
+		return " by " + who
+	}
+	d := ev.Detail
+	switch ev.Kind {
+	case audit.SessionStart:
+		e := timelineEntry{Text: "Started" + by(ev.Account)}
+		if d["image"] != "" {
+			e.Detail = d["image"]
+		}
+		return e
+	case audit.SessionStartFailed:
+		return timelineEntry{Text: "Start failed", Detail: d["error"], Problem: true}
+	case audit.SessionSuspend:
+		switch d["by"] {
+		case "idle":
+			return timelineEntry{Text: "Suspended after being idle"}
+		case "admin":
+			return timelineEntry{Text: "Suspended" + by(ev.Actor) + " (administrator)"}
+		}
+		return timelineEntry{Text: "Suspended" + by(ev.Account)}
+	case audit.SessionResume:
+		return timelineEntry{Text: "Resumed" + by(ev.Account)}
+	case audit.SessionQuit:
+		if d["finished_at_startup"] == "true" {
+			return timelineEntry{Text: "Quit, finished when Atelier started"}
+		}
+		return timelineEntry{Text: "Quit" + by(ev.Account)}
+	case audit.SessionTerminate:
+		return timelineEntry{Text: "Terminated" + by(ev.Actor) + " (administrator)", Problem: true}
+	case audit.SessionAdopted:
+		return timelineEntry{Text: "Listed again after Atelier restarted"}
+	case audit.SessionEnded:
+		return timelineEntry{Text: "Ended when Atelier started", Detail: d["reason"], Problem: true}
+	case audit.ContainerRemoved:
+		return timelineEntry{Text: "Container removed", Detail: d["why"]}
+	}
+	return timelineEntry{Text: ev.Kind}
+}

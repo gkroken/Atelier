@@ -83,6 +83,16 @@ with sync_playwright() as p:
     pg.click("a:has-text('Administration')")
     check("the admin overview lists the session", pg.locator(f"#a-{sid}").count() == 1 and "1 running" in pg.content(), pg.url)
     check("no CSP violation on the admin pages", not csp_errors(), str(csp_errors()))
+    pg.click(f"#a-{sid} a.rowlink")
+    for _ in range(20):  # events are written in the background
+        if "Started by" in pg.content():
+            break
+        pg.wait_for_timeout(500)
+        pg.reload()
+    check("the session details show its timeline from the database", pg.url.endswith("/admin/sessions/" + sid) and "Started by " + user in pg.inner_text("ol.timeline"), pg.content()[-2000:])
+    check("the session details have no way into the IDE", pg.locator(f"main a[href*='/open/'], main a[href*='/s/{sid}']").count() == 0)
+    check("no CSP violation on the session details", not csp_errors(), str(csp_errors()))
+    pg.click("nav.crumbs a:has-text('Sessions')")
     pg.click("nav.tabs a:has-text('Images')")
     for _ in range(60):
         if "Pull failed" in pg.content():

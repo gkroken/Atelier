@@ -153,7 +153,7 @@ func run() error {
 	defer catStop()
 	catDone := make(chan struct{})
 	go func() { catalogue.Run(catCtx); close(catDone) }()
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue})
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue, History: db.NewEvents(pool)})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

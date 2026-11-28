@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/gkroken/Atelier/internal/audit"
 )
 
 // ErrForbidden: the caller isn't an administrator. The admin pages answer 403.
@@ -99,6 +101,30 @@ func (l *Launcher) AdminImages(ctx context.Context, actor string) (images []Imag
 		return nil, false, nil
 	}
 	return l.opts.Images.List(), l.opts.Images.BuiltIn(), nil
+}
+
+// History reads back recorded events (the events table; db.Events).
+type History interface {
+	ForSession(ctx context.Context, id string, limit int) ([]audit.Event, error)
+}
+
+// TimelineLimit is how many events a session's timeline shows.
+const TimelineLimit = 50
+
+// AdminTimeline is session id's events, newest first, for an administrator (ui-spec
+// §6.2). Without a History it is empty.
+func (l *Launcher) AdminTimeline(ctx context.Context, actor, id string) ([]audit.Event, error) {
+	if err := l.authorize(ctx, actor); err != nil {
+		return nil, err
+	}
+	if l.opts.History == nil {
+		return nil, nil
+	}
+	evs, err := l.opts.History.ForSession(ctx, id, TimelineLimit)
+	if err != nil {
+		return nil, fmt.Errorf("timeline of session %s: %w", id, err)
+	}
+	return evs, nil
 }
 
 // UserCheck is what the access page's lookup shows for one user (ui-spec §6.4): what

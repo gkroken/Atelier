@@ -34,6 +34,8 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 		http.Redirect(w, r, "/admin/sessions", http.StatusSeeOther)
 	case r.URL.Path == "/admin/sessions" && get:
 		f.adminSessions(w, r, user)
+	case strings.HasPrefix(r.URL.Path, "/admin/sessions/") && get:
+		f.adminSession(w, r, user, strings.TrimPrefix(r.URL.Path, "/admin/sessions/"))
 	case r.URL.Path == "/admin/access" && get:
 		f.adminAccess(w, r, user)
 	case r.URL.Path == "/admin/images" && get:
@@ -66,6 +68,42 @@ type adminRow struct {
 	Running, Suspended                bool
 }
 
+// adminSuspendedBy is the end of a suspended session's state on the admin pages:
+// "by you" on the owner's dashboard would read as the admin there.
+var adminSuspendedBy = map[string]string{
+	launcher.SuspendedByUser:  " by the owner",
+	launcher.SuspendedByIdle:  " after being idle",
+	launcher.SuspendedByAdmin: " by an administrator",
+}
+
+// adminRowFor is session s as the admin pages show it.
+func (f *Front) adminRowFor(s launcher.Session, now time.Time) adminRow {
+	d := f.definition(s.IDE)
+	row := adminRow{ID: s.ID, Owner: s.Owner, Name: d.Title, Mark: d.Mark, Tint: d.Tint, IDE: d.Title, Profile: "—", Limits: "no limits", Age: span(now.Sub(s.Started))}
+	if s.Name != "" {
+		row.Name = s.Name
+	}
+	if s.Folder != "" {
+		row.Folder = "~/" + s.Folder
+	}
+	if s.Profile != "" {
+		row.Profile = s.Profile
+		row.Limits = sizeText(launcher.Profile{CPUs: s.CPUs, Memory: s.Memory})
+	}
+	switch {
+	case s.Doing != "":
+		row.Class = "busy"
+		row.StateText = map[string]string{launcher.DoingSuspend: "Suspending…", launcher.DoingResume: "Resuming…"}[s.Doing]
+	case s.State == launcher.StateSuspended:
+		row.Suspended, row.Class = true, "suspended"
+		row.StateText = "Suspended " + span(now.Sub(s.Since)) + adminSuspendedBy[s.SuspendedBy]
+	default:
+		row.Running, row.Class = true, "running"
+		row.StateText = "Running " + span(now.Sub(s.Since))
+	}
+	return row
+}
+
 func (f *Front) adminSessions(w http.ResponseWriter, r *http.Request, user string) {
 	sessions, err := f.o.Launcher.AdminList(r.Context(), user)
 	if err != nil {
@@ -77,31 +115,13 @@ func (f *Front) adminSessions(w http.ResponseWriter, r *http.Request, user strin
 	var running, suspended int
 	var reserved int64
 	for _, s := range sessions {
-		d := f.definition(s.IDE)
-		row := adminRow{ID: s.ID, Owner: s.Owner, Name: d.Title, Mark: d.Mark, Tint: d.Tint, IDE: d.Title, Profile: "—", Limits: "no limits", Age: span(now.Sub(s.Started))}
-		if s.Name != "" {
-			row.Name = s.Name
-		}
-		if s.Folder != "" {
-			row.Folder = "~/" + s.Folder
-		}
-		if s.Profile != "" {
-			row.Profile = s.Profile
-			row.Limits = sizeText(launcher.Profile{CPUs: s.CPUs, Memory: s.Memory})
-		}
+		row := f.adminRowFor(s, now)
 		switch {
-		case s.Doing != "":
-			row.Class = "busy"
-			row.StateText = map[string]string{launcher.DoingSuspend: "Suspending…", launcher.DoingResume: "Resuming…"}[s.Doing]
-		case s.State == launcher.StateSuspended:
+		case row.Suspended:
 			suspended++
-			row.Suspended, row.Class = true, "suspended"
-			row.StateText = "Suspended " + span(now.Sub(s.Since)) + suspendedBy[s.SuspendedBy]
-		default:
+		case row.Running:
 			running++
 			reserved += s.Memory
-			row.Running, row.Class = true, "running"
-			row.StateText = "Running " + span(now.Sub(s.Since))
 		}
 		rows = append(rows, row)
 	}

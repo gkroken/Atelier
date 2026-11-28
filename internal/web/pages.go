@@ -119,6 +119,18 @@ dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 24px
 dl.kv dt{color:var(--muted)}dl.kv dd{margin:0}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-top:32px}
 .cols .panel{padding:20px 24px}.cols h2{margin:0 0 14px}
+a.rowlink{color:inherit;text-decoration:none}a.rowlink:hover{color:var(--accent);text-decoration:underline}
+.crumbs{display:flex;gap:8px;font-size:13px;color:var(--muted);margin:0 0 14px}.crumbs a{color:var(--muted)}
+.head .acts{display:flex;gap:8px}
+.note{display:flex;gap:6px;align-items:flex-start;margin-top:6px;font-size:13px}.note.warn{color:var(--busy)}
+details.tech{margin-top:18px;border-top:1px solid var(--border);padding-top:12px}details.tech summary{cursor:pointer;color:var(--muted);font-size:13px}
+details.tech dl{margin-top:12px}details.tech code{font-size:12px;word-break:break-all}
+ol.timeline{list-style:none;margin:0;padding:0}
+ol.timeline li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--border)}
+ol.timeline li:last-child{border-bottom:0}
+ol.timeline .when{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+ol.timeline .what .meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ol.timeline li.problem .what{color:var(--problem)}
 .err{color:var(--problem)}
 
 /* Dashboard rows */
@@ -373,11 +385,35 @@ var adminSessionsPage = page("admin-sessions", "Sessions · Administration · At
 <p class="sub">{{.Summary}}</p>
 {{if not .Rows}}<div class="panel empty"><h2>No sessions</h2><p>No sessions are running or suspended.</p></div>{{else}}
 <div class="table"><table class="data"><thead><tr><th scope="col">Owner</th><th scope="col">Session</th><th scope="col">IDE</th><th scope="col">State</th><th scope="col">Profile</th><th scope="col">Limits</th><th scope="col">Age</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Rows}}<tr id="a-{{.ID}}"><td>{{.Owner}}</td><td><span class="strong">{{.Name}}</span>{{with .Folder}}<div class="meta mono">{{.}}</div>{{end}}</td>
+{{range .Rows}}<tr id="a-{{.ID}}"><td>{{.Owner}}</td><td><a class="strong rowlink" href="/admin/sessions/{{.ID}}">{{.Name}}</a>{{with .Folder}}<div class="meta mono">{{.}}</div>{{end}}</td>
 <td><span class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>{{.IDE}}</span></td>
 <td><span class="st {{.Class}}">{{.StateText}}</span></td><td>{{.Profile}}</td><td>{{.Limits}}</td><td>{{.Age}}</td>
 <td class="acts">{{if .Running}}<a class="button quiet" href="/admin/suspend?id={{.ID}}">Suspend</a>{{end}}{{if or .Running .Suspended}}<a class="button quiet danger" href="/admin/terminate?id={{.ID}}">Terminate</a>{{end}}</td></tr>
 {{end}}</tbody></table></div>{{end}}
+</main>`)
+
+// adminSessionPage is one session's details (ui-spec §6.2): overview, timeline, and
+// the actions open to it now. No control opens the IDE or links to its URL.
+var adminSessionPage = page("admin-session", "Session · Administration · Atelier", bar+`<main class="wide">
+`+adminTabs+`
+{{with .S}}<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/sessions">Sessions</a><span aria-hidden="true">/</span><span>{{.Name}}</span></nav>
+<div class="head"><div class="title"><span class="mark" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span><div><h1>{{.Name}}</h1>
+<div class="meta">{{.Owner}} <span class="mono">(account ID {{.UID}})</span></div></div></div>
+<span class="st {{.Class}}">{{.StateText}}</span>
+<div class="acts">{{if .Running}}<a class="button" href="/admin/suspend?id={{.ID}}">Suspend</a>{{end}}{{if or .Running .Suspended}}<a class="button{{if .Suspended}} primary{{end}} danger" href="/admin/terminate?id={{.ID}}">Terminate</a>{{end}}</div></div>
+<div class="cols"><section class="panel" aria-labelledby="ov-h"><h2 id="ov-h">Overview</h2><dl class="kv">
+<dt>IDE</dt><dd><span class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>{{.IDE}}</span></dd>
+<dt>Image</dt><dd>{{with .ImageTitle}}<div>{{.}}</div>{{end}}<code class="ref" title="{{.Reference}}"><bdi>{{.Reference}}</bdi></code>{{with .ImageIDShort}}<div class="meta mono" title="{{$.S.ImageID}}">{{.}}</div>{{end}}</dd>
+<dt>Profile</dt><dd>{{.Profile}} <span class="muted">· {{.Limits}}</span>{{with .ProfileNote}}<div class="note warn" id="profile-note">`+iconAlert+`<span>{{.}}</span></div>{{end}}</dd>
+<dt>Folder</dt><dd>{{if .Folder}}<span class="mono">{{.Folder}}</span>{{else}}Home folder{{end}}</dd>
+<dt>Started</dt><dd>{{.Created}} <span class="muted">· {{.Age}} ago</span></dd>
+<dt>Session ID</dt><dd><code title="{{.ID}}">{{.ShortID}}</code></dd></dl>
+<details class="tech"><summary>Technical details</summary><dl class="kv"><dt>Session ID</dt><dd><code>{{.ID}}</code></dd><dt>Container</dt><dd><code>{{.ContainerID}}</code></dd>{{with .ImageID}}<dt>Image ID</dt><dd><code>{{.}}</code></dd>{{end}}</dl></details></section>
+<section class="panel" aria-labelledby="tl-h"><h2 id="tl-h">Timeline</h2>
+{{if .TimelineErr}}<p class="notice warn">`+iconAlert+`<span>The timeline couldn't be loaded. Try again in a moment.</span></p>
+{{else if not .Timeline}}<p class="muted">No events recorded for this session.</p>
+{{else}}<ol class="timeline">{{range .Timeline}}<li{{if .Problem}} class="problem"{{end}}><span class="when">{{.When}}</span><span class="what">{{.Text}}{{with .Detail}}<span class="meta" title="{{.}}">{{.}}</span>{{end}}</span></li>{{end}}</ol>{{end}}
+</section></div>{{end}}
 </main>`)
 
 // adminImagesPage is the image catalogue (ui-spec §6.3): read-only, configuration
