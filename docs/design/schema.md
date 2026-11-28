@@ -156,6 +156,19 @@ Migration 0002 makes `image_digest` null until the container exists (required fr
 `running` on) and `profile`, `cpus`, `memory_bytes` null, all or none, until spine #6
 gives sessions profiles.
 
+## Sign-ins across restarts (Q4)
+
+`login.Store` stays the in-memory lookup; `db.Logins` persists it: a sign-in (main
+token hash, account name and the account ID it was made with, migration 0003),
+each sessions-host cookie hash, last use (written at most once a minute) and every
+sign-out. Tickets (one minute) aren't stored. On startup each stored sign-in is
+re-checked as a sign-in would be: expired ones are deleted; an account the OS no
+longer has, refuses, or now gives another ID is signed out; one whose lookup fails
+for now is left stored but not loaded (that person signs in again). Writes never
+block a request: a failed save leaves the sign-in working until the next restart,
+and a failed sign-out delete is ended in memory at once and retried at every later
+write.
+
 ## Retention
 
 Ended sessions (`state = 'ended'`, by `ended_at`) and events (by `at`) older than the

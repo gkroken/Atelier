@@ -273,8 +273,10 @@ func TestSchemaChecks(t *testing.T) {
 		"live with an end time":  session("hbcdefghijklmnopqrstuvwxyz", 3000000000, "running", time.Now(), nil),
 		"unknown end reason":     session("ibcdefghijklmnopqrstuvwxyz", 3000000000, "ended", time.Now(), "bored"),
 		"zero cpus":              exec(`INSERT INTO sessions (id, account, uid, ide, image, image_digest, profile, cpus, memory_bytes, state) VALUES ('jbcdefghijklmnopqrstuvwxyz', 'alice', 3000000000, 'r', 'i', 'd', 'p', 0, 1, 'running')`),
-		"login hash length":      exec(`INSERT INTO logins (main_hash, account, method) VALUES ('\x00', 'alice', 'password')`),
-		"login method":           exec(`INSERT INTO logins (main_hash, account, method) VALUES (decode(repeat('00', 32), 'hex'), 'alice', 'kerberos')`),
+		"login hash length":      exec(`INSERT INTO logins (main_hash, account, uid, method) VALUES ('\x00', 'alice', 3000000000, 'password')`),
+		"login uid nobody":       exec(`INSERT INTO logins (main_hash, account, uid, method) VALUES (decode(repeat('33', 32), 'hex'), 'alice', 65534, 'oidc')`),
+		"login without a uid":    exec(`INSERT INTO logins (main_hash, account, method) VALUES (decode(repeat('44', 32), 'hex'), 'alice', 'oidc')`),
+		"login method":           exec(`INSERT INTO logins (main_hash, account, uid, method) VALUES (decode(repeat('00', 32), 'hex'), 'alice', 3000000000, 'kerberos')`),
 	}
 	for name, err := range bad {
 		if err == nil {
@@ -282,7 +284,7 @@ func TestSchemaChecks(t *testing.T) {
 		}
 	}
 	// A login's sessions-host cookies go with it.
-	if err := exec(`INSERT INTO logins (main_hash, account, method) VALUES (decode(repeat('11', 32), 'hex'), 'alice', 'oidc')`); err != nil {
+	if err := exec(`INSERT INTO logins (main_hash, account, uid, method) VALUES (decode(repeat('11', 32), 'hex'), 'alice', 3000000000, 'oidc')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := exec(`INSERT INTO login_cookies (hash, login) VALUES (decode(repeat('22', 32), 'hex'), decode(repeat('11', 32), 'hex'))`); err != nil {

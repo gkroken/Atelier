@@ -163,8 +163,9 @@ Dependency-ordered. Each item lists what "done" means.
   grants, images and caps stay in `atelier.yaml`, read-only in the UI; pgx v5; ended
   sessions and events kept 400 days by default, configurable; sign-ins persist as token
   hashes. Done: migrations, the database config, sessions stored and reconciled on
-  startup with a live restart test; shutdown leaves sessions running. Left: persisted
-  sign-ins, the events writer and the retention prune.) PostgreSQL schema for accounts, sessions, image pulls, logins, events;
+  startup with a live restart test; shutdown leaves sessions running; sign-ins persisted
+  as hashes and re-checked against the OS on restart. Left: the events writer and the
+  retention prune.) PostgreSQL schema for accounts, sessions, image pulls, logins, events;
   migrations. *Done:* migrations run forward from empty; schema reviewed before anything
   depends on it. On startup Atelier reconciles containers labelled `atelier.session` with
   the stored sessions: it adopts the known ones and removes the rest, including a

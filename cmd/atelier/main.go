@@ -95,7 +95,13 @@ func run() error {
 	}
 
 	be := docker.New(cfg.Docker.Socket, cfg.Docker.Network, cfg.Docker.Bridge)
-	logins := login.New()
+	// Sign-ins survive restarts (the user's Q4); each is checked against the OS again.
+	lctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	logins, err := login.NewPersistent(lctx, db.NewLogins(pool), account.Host.Resolve, log)
+	cancel()
+	if err != nil {
+		return err
+	}
 	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool)})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
