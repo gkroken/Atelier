@@ -41,6 +41,8 @@ type Config struct {
 	Docker Docker `json:"docker,omitempty"`
 	// Database is Atelier's PostgreSQL (ADR-0009).
 	Database Database `json:"database,omitempty"`
+	// Limits are session sizes, who may use them, and the session cap (ADR-0013).
+	Limits Limits `json:"limits,omitempty"`
 }
 
 // Server is where Atelier listens and the two hostnames it serves (ADR-0016).
@@ -380,6 +382,7 @@ func (c *Config) defaults() {
 	if c.Database.RetentionDays == 0 {
 		c.Database.RetentionDays = DefaultRetentionDays
 	}
+	c.Limits.defaults()
 }
 
 // databaseURLProblem says what's wrong with a database URL, without quoting it: a
@@ -530,5 +533,6 @@ func (c *Config) validate() error {
 	if d := c.Database.RetentionDays; d < 1 || d > maxRetentionDays {
 		bad("database.retentionDays", "want 1-%d days, got %d", maxRetentionDays, d)
 	}
+	c.Limits.validate(bad)
 	return errors.Join(errs...)
 }

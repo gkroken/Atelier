@@ -53,3 +53,30 @@ database:
   # Ended sessions and audit events older than this are deleted. Live and suspended
   # sessions, and everything in home folders, are kept.
   retentionDays: 400
+
+limits:
+  # How many sessions one person may have running at once. Starting and resuming
+  # sessions count; suspended ones hold no memory and don't.
+  sessions: 4
+  # Higher caps for some groups; someone in several gets the highest.
+  groupSessions:
+    - group: research-hpc
+      sessions: 8
+  # Session sizes, offered smallest first. Each is granted to everyone or to groups
+  # (exactly one of the two). With no profiles, sessions run without limits.
+  profiles:
+    - name: small
+      title: Small
+      cpus: 2
+      memory: 8GiB
+      everyone: true
+    - name: medium
+      title: Medium
+      cpus: 4
+      memory: 16GiB
+      everyone: true
+    - name: large
+      title: Large
+      cpus: 8
+      memory: 64GiB
+      groups: [research-hpc]

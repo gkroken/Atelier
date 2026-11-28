@@ -77,6 +77,44 @@
         "url": {"type": "string", "default": "postgres:///atelier?host=/var/run/postgresql", "description": "PostgreSQL URL (ADR-0009), with no password in it: use PGPASSWORD or a .pgpass file. The default reaches a local server over its socket as Atelier's own account."},
         "retentionDays": {"type": "integer", "minimum": 1, "maximum": 36500, "default": 400, "description": "Days to keep ended sessions and audit events. Live and suspended sessions and home folders are never pruned."}
       }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session sizes, who may use each, and how many sessions one person may run at once (ADR-0013). Configuration only: the admin pages show them read-only.",
+      "properties": {
+        "sessions": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 4, "description": "Sessions one person may have running at once. Starting and resuming sessions count; suspended ones don't."},
+        "groupSessions": {
+          "type": "array",
+          "description": "Higher caps for members of a group; someone in several gets the highest.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "sessions"],
+            "properties": {
+              "group": {"type": "string", "minLength": 1, "maxLength": 256, "description": "An OS group name (an AD group through SSSD), as getent group shows it."},
+              "sessions": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "More than limits.sessions."}
+            }
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "description": "Session sizes, offered smallest first. With none, sessions run without CPU or memory limits.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "title", "cpus", "memory"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Stable identifier stored with each session."},
+              "title": {"type": "string", "minLength": 1, "maxLength": 40, "description": "What users see, e.g. Small."},
+              "cpus": {"type": "integer", "minimum": 1, "maximum": 1024, "description": "CPU limit, in whole CPUs."},
+              "memory": {"type": "string", "pattern": "^[1-9][0-9]{0,6}(MiB|GiB|TiB)$", "description": "Memory limit, e.g. 8GiB; at least 256MiB."},
+              "everyone": {"type": "boolean", "description": "Granted to everyone who can sign in. Give this or groups, not both."},
+              "groups": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256, "description": "An OS group name (an AD group through SSSD), as getent group shows it."}, "description": "Granted to members of these groups. Give this or everyone, not both."}
+            }
+          }
+        }
+      }
     }
   }
 }

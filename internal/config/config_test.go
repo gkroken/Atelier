@@ -34,6 +34,7 @@ func TestMinimalGetsDefaults(t *testing.T) {
 		Auth:     Auth{PAM: &PAM{Service: "atelier"}},
 		Docker:   Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions", Bridge: "atelier0"},
 		Database: Database{URL: "postgres:///atelier?host=/var/run/postgresql", RetentionDays: 400},
+		Limits:   Limits{Sessions: 4},
 	}
 	if !reflect.DeepEqual(*c, want) {
 		t.Errorf("got %+v\nwant %+v", *c, want)
@@ -231,6 +232,14 @@ func compareSchema(t *testing.T, path string, s map[string]any, typ reflect.Type
 	}
 	if secret && s["pattern"] != placeholderOnly.String() {
 		t.Errorf("%s: secret, so the schema pattern should be %q, got %v", path, placeholderOnly, s["pattern"])
+	}
+	if typ.Kind() == reflect.Slice {
+		if items, ok := s["items"].(map[string]any); ok {
+			compareSchema(t, path+"[]", items, typ.Elem(), secret)
+		} else {
+			t.Errorf("%s: schema array without items", path)
+		}
+		return
 	}
 	if typ.Kind() != reflect.Struct {
 		return
