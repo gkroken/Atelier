@@ -46,6 +46,14 @@ sessions unprotected for up to a minute: don't flush the ruleset on an Atelier h
 reload what you changed instead. The check does nothing while you've stopped
 `atelier-firewall` on purpose.
 
+**Restarting `nftables.service` also wipes Docker's rules.** Debian's and Ubuntu's
+`/etc/nftables.conf` starts with `flush ruleset`, which removes Docker's own NAT and
+forwarding rules along with everything else. Atelier's table comes back (above), but
+Docker's don't until Docker restarts: containers can't publish ports or reach the
+network. After restarting nftables, run `systemctl restart docker` (running sessions
+stop; Atelier adopts none of them, as their containers stop). Prefer `systemctl
+reload nftables` with a config that doesn't flush the whole ruleset.
+
 ## Check it (as root, after Atelier has started a session once)
 
 ```sh
