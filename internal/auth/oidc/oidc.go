@@ -9,9 +9,11 @@
 //     caller, bound to the browser (web keeps them in a sealed cookie);
 //   - the code is exchanged at the token endpoint with the client secret and the
 //     verifier;
-//   - the ID token's signature (keys from the provider's JWKS, rotated as it rotates
-//     them), issuer, audience, expiry and nonce are checked, and azp when the token
-//     names more than one audience.
+//   - the ID token's signature (keys from the provider's JWKS, fetched again when a
+//     token names a key not yet seen, as the provider rotates them), issuer, audience,
+//     expiry and nonce are checked, and azp when the token names more than one
+//     audience. Not getting the keys is ErrUnavailable, a token that doesn't verify
+//     is ErrInvalid (keys.go).
 //
 // Discovery is lazy: Atelier starts, and password sign-in works, while the provider is
 // down. A failed discovery is retried at most every RetryAfter, so a dead provider
@@ -33,6 +35,7 @@ import (
 	"unicode/utf8"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
+	jose "github.com/go-jose/go-jose/v4"
 	"golang.org/x/oauth2"
 )
 
@@ -75,9 +78,16 @@ type Provider struct {
 	now func() time.Time
 
 	mu       sync.Mutex
-	p        *gooidc.Provider // nil until discovery succeeds
+	d        *discovered // nil until discovery succeeds
 	lastFail time.Time
 	lastErr  error
+}
+
+// discovered is what discovery found.
+type discovered struct {
+	p    *gooidc.Provider
+	algs []string // ID token algorithms: the provider's, limited to supportedAlgs
+	keys *keys
 }
 
 // New returns a Provider. It makes no network call.
@@ -122,11 +132,11 @@ func (p *Provider) ctx(ctx context.Context) context.Context {
 }
 
 // provider discovers the provider once, retrying a failure at most every RetryAfter.
-func (p *Provider) provider(ctx context.Context) (*gooidc.Provider, error) {
+func (p *Provider) provider(ctx context.Context) (*discovered, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.p != nil {
-		return p.p, nil
+	if p.d != nil {
+		return p.d, nil
 	}
 	if !p.lastFail.IsZero() && p.now().Sub(p.lastFail) < p.cfg.RetryAfter {
 		return nil, fmt.Errorf("%w: discovery failed %s ago: %v", ErrUnavailable, p.now().Sub(p.lastFail).Round(time.Second), p.lastErr)
@@ -136,21 +146,53 @@ func (p *Provider) provider(ctx context.Context) (*gooidc.Provider, error) {
 	// mustn't fail discovery for everyone.
 	dctx, cancel := context.WithTimeout(p.ctx(context.WithoutCancel(ctx)), requestTimeout)
 	defer cancel()
-	gp, err := gooidc.NewProvider(dctx, p.cfg.Issuer)
+	d, err := p.discover(dctx)
 	if err != nil {
 		p.lastFail, p.lastErr = p.now(), err
 		return nil, fmt.Errorf("%w: discovery at %s: %v", ErrUnavailable, p.cfg.Issuer, err)
 	}
-	p.p = gp
-	return gp, nil
+	p.d = d
+	return d, nil
 }
 
-func (p *Provider) oauth2(gp *gooidc.Provider) *oauth2.Config {
+func (p *Provider) discover(ctx context.Context) (*discovered, error) {
+	gp, err := gooidc.NewProvider(ctx, p.cfg.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	var meta struct {
+		JWKS string   `json:"jwks_uri"`
+		Algs []string `json:"id_token_signing_alg_values_supported"`
+	}
+	if err := gp.Claims(&meta); err != nil {
+		return nil, err
+	}
+	if meta.JWKS == "" {
+		return nil, errors.New("no jwks_uri in the discovery document")
+	}
+	if len(meta.Algs) == 0 {
+		meta.Algs = []string{"RS256"} // OIDC Discovery's default
+	}
+	var algs []string
+	for _, a := range meta.Algs {
+		if supportedAlgs[a] {
+			algs = append(algs, a)
+		}
+	}
+	if len(algs) == 0 {
+		return nil, fmt.Errorf("none of the provider's ID token algorithms %v is supported", meta.Algs)
+	}
+	return &discovered{p: gp, algs: algs, keys: &keys{
+		url: meta.JWKS, client: p.cfg.HTTPClient, retryAfter: p.cfg.RetryAfter, now: p.now,
+	}}, nil
+}
+
+func (p *Provider) oauth2(d *discovered) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     p.cfg.ClientID,
 		ClientSecret: p.cfg.ClientSecret,
 		RedirectURL:  p.cfg.RedirectURL,
-		Endpoint:     gp.Endpoint(),
+		Endpoint:     d.p.Endpoint(),
 		// profile carries preferred_username. Nothing else is asked for.
 		Scopes: []string{gooidc.ScopeOpenID, "profile"},
 	}
@@ -158,11 +200,11 @@ func (p *Provider) oauth2(gp *gooidc.Provider) *oauth2.Config {
 
 // AuthURL is where to send the browser to sign in.
 func (p *Provider) AuthURL(ctx context.Context, f Flow) (string, error) {
-	gp, err := p.provider(ctx)
+	d, err := p.provider(ctx)
 	if err != nil {
 		return "", err
 	}
-	return p.oauth2(gp).AuthCodeURL(f.State, gooidc.Nonce(f.Nonce), oauth2.S256ChallengeOption(f.Verifier)), nil
+	return p.oauth2(d).AuthCodeURL(f.State, gooidc.Nonce(f.Nonce), oauth2.S256ChallengeOption(f.Verifier)), nil
 }
 
 // Exchange trades the callback's code for a verified ID token and returns who signed
@@ -171,12 +213,12 @@ func (p *Provider) Exchange(ctx context.Context, code string, f Flow) (Identity,
 	if code == "" {
 		return Identity{}, fmt.Errorf("%w: no code", ErrInvalid)
 	}
-	gp, err := p.provider(ctx)
+	d, err := p.provider(ctx)
 	if err != nil {
 		return Identity{}, err
 	}
 	ctx = p.ctx(ctx)
-	tok, err := p.oauth2(gp).Exchange(ctx, code, oauth2.VerifierOption(f.Verifier))
+	tok, err := p.oauth2(d).Exchange(ctx, code, oauth2.VerifierOption(f.Verifier))
 	if err != nil {
 		var re *oauth2.RetrieveError
 		if errors.As(err, &re) && re.Response != nil && re.Response.StatusCode < 500 {
@@ -190,11 +232,39 @@ func (p *Provider) Exchange(ctx context.Context, code string, f Flow) (Identity,
 	if raw == "" {
 		return Identity{}, fmt.Errorf("%w: no id_token in the token response", ErrInvalid)
 	}
-	idt, err := gp.Verifier(&gooidc.Config{ClientID: p.cfg.ClientID}).Verify(ctx, raw)
+	idt, err := p.verify(ctx, d, raw)
 	if err != nil {
-		return Identity{}, fmt.Errorf("%w: id_token: %v", ErrInvalid, err)
+		return Identity{}, err
 	}
 	return p.identity(idt, f.Nonce)
+}
+
+// verify checks the ID token: first that the provider's keys can be had (ErrUnavailable
+// if not), then everything else through go-oidc (ErrInvalid).
+func (p *Provider) verify(ctx context.Context, d *discovered, raw string) (*gooidc.IDToken, error) {
+	algs := make([]jose.SignatureAlgorithm, len(d.algs))
+	for i, a := range d.algs {
+		algs[i] = jose.SignatureAlgorithm(a)
+	}
+	jws, err := jose.ParseSigned(raw, algs)
+	if err != nil || len(jws.Signatures) != 1 {
+		return nil, fmt.Errorf("%w: id_token: not a JWS signed once with %v: %v", ErrInvalid, d.algs, err)
+	}
+	kid := jws.Signatures[0].Header.KeyID
+	pub, err := d.keys.forToken(ctx, kid)
+	if err != nil {
+		return nil, err
+	}
+	if len(pub) == 0 {
+		return nil, fmt.Errorf("%w: id_token: signed with key %q, which the provider doesn't publish", ErrInvalid, kid)
+	}
+	v := gooidc.NewVerifier(p.cfg.Issuer, &gooidc.StaticKeySet{PublicKeys: pub},
+		&gooidc.Config{ClientID: p.cfg.ClientID, SupportedSigningAlgs: d.algs})
+	idt, err := v.Verify(ctx, raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: id_token: %v", ErrInvalid, err)
+	}
+	return idt, nil
 }
 
 // identity checks what go-oidc's Verify leaves to the caller (nonce, azp) and reads

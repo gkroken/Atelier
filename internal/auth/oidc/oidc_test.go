@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/gkroken/Atelier/internal/auth/oidc/oidctest"
 )
@@ -225,5 +228,165 @@ func TestDiscoveryIgnoresCallerCancel(t *testing.T) {
 	cancel()
 	if _, err := p.AuthURL(ctx, NewFlow()); err != nil {
 		t.Fatalf("canceled caller: %v", err)
+	}
+}
+
+// failJWKS fails every request for the JWKS at the connection, as an unreachable
+// endpoint does; everything else goes through (the reviewer's probe for
+// atelier-a1d2526-F1).
+type failJWKS struct{ fail *bool }
+
+func (f failJWKS) RoundTrip(r *http.Request) (*http.Response, error) {
+	if *f.fail && strings.HasSuffix(r.URL.Path, "/jwks") {
+		return nil, errors.New("simulated JWKS connection outage")
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Not getting the signing keys is the provider's trouble (ErrUnavailable), whatever
+// the way it fails, and sign-in works again once the keys can be had
+// (atelier-a1d2526-F1).
+func TestKeysUnavailable(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name string
+		set  func(*oidctest.Provider)
+	}{
+		{"JWKS answers 503", func(p *oidctest.Provider) { p.JWKSStatus = http.StatusServiceUnavailable }},
+		{"JWKS answers 404", func(p *oidctest.Provider) { p.JWKSStatus = http.StatusNotFound }},
+		{"JWKS isn't JSON", func(p *oidctest.Provider) { p.JWKSBody = "<html>maintenance</html>" }},
+		{"JWKS has no signing keys", func(p *oidctest.Provider) { p.JWKSBody = `{"keys":[]}` }},
+		{"JWKS has only an encryption key", func(p *oidctest.Provider) {
+			b, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &p.Key.PublicKey, KeyID: p.KeyID, Use: "enc"}}})
+			if err != nil {
+				panic(err)
+			}
+			p.JWKSBody = string(b)
+		}},
+		{"JWKS publishes a private key", func(p *oidctest.Provider) {
+			b, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: p.Key, KeyID: p.KeyID, Use: "sig", Algorithm: "RS256"}}})
+			if err != nil {
+				panic(err)
+			}
+			p.JWKSBody = string(b)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			idp := oidctest.New(t)
+			p := newProvider(t, idp)
+			now := time.Unix(1_000_000, 0)
+			p.now = func() time.Time { return now }
+			idp.Set(tc.set)
+			f := NewFlow()
+			if _, err := p.Exchange(ctx, idp.Code(redirect, f.Nonce, f.Verifier), f); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("got %v, want ErrUnavailable", err)
+			}
+			// Within the retry interval: no new fetch, still unavailable.
+			before := idp.JWKSFetches
+			f = NewFlow()
+			if _, err := p.Exchange(ctx, idp.Code(redirect, f.Nonce, f.Verifier), f); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("again: %v", err)
+			}
+			if idp.JWKSFetches != before {
+				t.Errorf("fetched the JWKS again within the retry interval")
+			}
+			// The provider recovers; after the interval sign-in works.
+			idp.Set(func(p *oidctest.Provider) { p.JWKSStatus, p.JWKSBody = 0, "" })
+			now = now.Add(DefaultRetryAfter)
+			if _, err := signIn(t, p, NewFlow()); err != nil {
+				t.Fatalf("after recovery: %v", err)
+			}
+		})
+	}
+
+	t.Run("JWKS unreachable", func(t *testing.T) {
+		idp := oidctest.New(t)
+		fail := true
+		p := New(Config{
+			Issuer: idp.Issuer(), ClientID: oidctest.ClientID, ClientSecret: oidctest.ClientSecret,
+			RedirectURL: redirect, UsernameClaim: "preferred_username",
+			HTTPClient: &http.Client{Transport: failJWKS{&fail}},
+		})
+		now := time.Unix(1_000_000, 0)
+		p.now = func() time.Time { return now }
+		f := NewFlow()
+		if _, err := p.Exchange(ctx, idp.Code(redirect, f.Nonce, f.Verifier), f); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("got %v, want ErrUnavailable", err)
+		}
+		fail = false
+		now = now.Add(DefaultRetryAfter)
+		f = NewFlow()
+		if _, err := p.Exchange(ctx, idp.Code(redirect, f.Nonce, f.Verifier), f); err != nil {
+			t.Fatalf("after recovery: %v", err)
+		}
+	})
+}
+
+// A rotated key is fetched when a token first names it; the old one is no longer
+// trusted once the provider stops publishing it.
+func TestKeyRotation(t *testing.T) {
+	idp := oidctest.New(t)
+	p := newProvider(t, idp)
+	now := time.Unix(1_000_000, 0)
+	p.now = func() time.Time { return now }
+	if _, err := signIn(t, p, NewFlow()); err != nil {
+		t.Fatal(err)
+	}
+	if idp.JWKSFetches != 1 {
+		t.Fatalf("%d JWKS fetches for the first sign-in", idp.JWKSFetches)
+	}
+	if _, err := signIn(t, p, NewFlow()); err != nil || idp.JWKSFetches != 1 {
+		t.Fatalf("second sign-in: %v, %d fetches (want the cached key)", err, idp.JWKSFetches)
+	}
+	old := idp.Key
+	idp.Rotate(t)
+	now = now.Add(minRefresh)
+	if _, err := signIn(t, p, NewFlow()); err != nil {
+		t.Fatalf("after rotation: %v", err)
+	}
+	if idp.JWKSFetches != 2 {
+		t.Errorf("%d JWKS fetches after rotation, want 2", idp.JWKSFetches)
+	}
+	// A token still signed with the retired key under its old kid: refused.
+	idp.Set(func(q *oidctest.Provider) { q.SignWith, q.TokenKeyID = old, "k1" })
+	now = now.Add(minRefresh)
+	if _, err := signIn(t, p, NewFlow()); !errors.Is(err, ErrInvalid) {
+		t.Errorf("retired key: %v, want ErrInvalid", err)
+	}
+}
+
+// Tokens naming keys the provider doesn't publish are refused, and can't make
+// Atelier fetch the JWKS more than once per minRefresh.
+func TestForgedKeyIDs(t *testing.T) {
+	idp := oidctest.New(t)
+	p := newProvider(t, idp)
+	now := time.Unix(1_000_000, 0)
+	p.now = func() time.Time { return now }
+	if _, err := signIn(t, p, NewFlow()); err != nil {
+		t.Fatal(err)
+	}
+	idp.Set(func(q *oidctest.Provider) { q.TokenKeyID = "made-up" })
+	for range 5 {
+		if _, err := signIn(t, p, NewFlow()); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("forged kid: %v, want ErrInvalid", err)
+		}
+	}
+	if idp.JWKSFetches != 1 {
+		t.Errorf("%d JWKS fetches for 5 forged kids within minRefresh, want 1", idp.JWKSFetches)
+	}
+	now = now.Add(minRefresh)
+	if _, err := signIn(t, p, NewFlow()); !errors.Is(err, ErrInvalid) || idp.JWKSFetches != 2 {
+		t.Errorf("after minRefresh: %v, %d fetches (want one more)", err, idp.JWKSFetches)
+	}
+}
+
+// An ID token signed HS256 with the client secret (the algorithm-confusion attack) is
+// refused: only the provider's asymmetric algorithms are accepted.
+func TestHMACTokenRefused(t *testing.T) {
+	idp := oidctest.New(t)
+	idp.Set(func(q *oidctest.Provider) { q.HMAC = true })
+	if _, err := signIn(t, newProvider(t, idp), NewFlow()); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("HS256 token: %v, want ErrInvalid", err)
 	}
 }

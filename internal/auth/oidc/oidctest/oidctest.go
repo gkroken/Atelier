@@ -46,6 +46,18 @@ type Provider struct {
 	DiscoveryDown bool
 	// Discoveries counts discovery requests.
 	Discoveries int
+	// KeyID is the kid of Key in the JWKS and on ID tokens. Default "k1".
+	KeyID string
+	// TokenKeyID, if set, is the kid put on ID tokens instead of KeyID.
+	TokenKeyID string
+	// HMAC signs ID tokens HS256 with the client secret, the classic downgrade.
+	HMAC bool
+	// JWKSStatus, if set, makes the JWKS endpoint answer with this status;
+	// JWKSBody, if set, is its body instead of the key set.
+	JWKSStatus int
+	JWKSBody   string
+	// JWKSFetches counts JWKS requests.
+	JWKSFetches int
 
 	codes map[string]grant
 }
@@ -62,7 +74,7 @@ func New(t testing.TB) *Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Provider{Key: key, codes: map[string]grant{}, User: map[string]any{"preferred_username": "alice"}}
+	p := &Provider{Key: key, KeyID: "k1", codes: map[string]grant{}, User: map[string]any{"preferred_username": "alice"}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", p.discovery)
 	mux.HandleFunc("GET /jwks", p.jwks)
@@ -105,7 +117,30 @@ func (p *Provider) discovery(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Provider) jwks(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &p.Key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.JWKSFetches++
+	if p.JWKSStatus != 0 {
+		http.Error(w, "jwks trouble", p.JWKSStatus)
+		return
+	}
+	if p.JWKSBody != "" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(p.JWKSBody))
+		return
+	}
+	writeJSON(w, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &p.Key.PublicKey, KeyID: p.KeyID, Algorithm: "RS256", Use: "sig"}}})
+}
+
+// Rotate replaces the signing key with a new one under a new kid, as a provider's
+// key rotation does; the JWKS then publishes only the new key.
+func (p *Provider) Rotate(t testing.TB) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Set(func(p *Provider) { p.Key, p.KeyID = key, p.KeyID+"-next" })
 }
 
 // authorize signs in p.User at once and redirects back with a code, as a provider
@@ -196,11 +231,19 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	if p.Tweak != nil {
 		p.Tweak(claims)
 	}
-	key := p.Key
+	var key any = p.Key
 	if p.SignWith != nil {
 		key = p.SignWith
 	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: "k1"}}, nil)
+	kid := p.KeyID
+	if p.TokenKeyID != "" {
+		kid = p.TokenKeyID
+	}
+	alg := jose.RS256
+	if p.HMAC {
+		key, alg = []byte(ClientSecret+ClientSecret+ClientSecret), jose.HS256 // HS256 wants 32+ bytes
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: jose.JSONWebKey{Key: key, KeyID: kid}}, nil)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

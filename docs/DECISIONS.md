@@ -98,6 +98,11 @@ PAM's account check (`pam.Checker.Account`), so an IdP name that matches a local
 system account, or an AD account that is disabled or locked, can't sign in. Discovery is
 lazy and retried: Atelier starts, and password sign-in works, while the provider is down.
 `internal/auth/oidc`; a fake provider for tests in `internal/auth/oidc/oidctest`.
+Correction (atelier-a1d2526-F1): Atelier fetches and caches the provider's JWKS itself
+(`keys.go`) and hands the keys to go-oidc's verifier, because go-oidc's own key fetching
+reports "couldn't get the keys" and "the signature is wrong" as one error, and the first
+is the provider's outage, not a refused sign-in. Signature and claim checks stay in
+go-oidc and go-jose.
 
 ---
 
