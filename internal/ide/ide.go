@@ -47,6 +47,12 @@ type Definition struct {
 	// folder keyed on $ATELIER_SESSION_ID). A fixed command, like Cmd. A failure is
 	// logged and doesn't stop the quit.
 	Cleanup []string
+	// Suspend, if set, runs in the session's container, as its account, before the
+	// container is stopped to suspend the session (ADR-0010): it saves what the IDE
+	// would lose (RStudio: the R workspace) and returns once that is on disk. Bounded;
+	// a failure is logged and the suspend goes on, as stopping the container would
+	// lose the same state either way.
+	Suspend []string
 }
 
 // Health is an HTTP check against the IDE's port. Path is relative to the session's root,

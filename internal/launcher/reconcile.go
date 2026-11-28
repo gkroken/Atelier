@@ -75,7 +75,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		// Its own container: the ID the row stored, and the owner it was labelled with.
 		mine := ok && r.ContainerID == c.ID && c.Labels[OwnerLabel] == r.Owner && !settled[sid]
 		switch {
-		case mine && r.State == StateRunning:
+		case mine && (r.State == StateRunning || r.State == StateSuspended):
 			s, err := l.adopt(ctx, r, c.Labels)
 			if err != nil && !errors.Is(err, errNotResumable) {
 				// Couldn't tell: leave everything as it is and fail startup, so it's
@@ -84,13 +84,18 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 				return fmt.Errorf("reconcile: session %s: Docker can't report on its container %s (%w); Atelier starts once it can, or once it's removed (docker rm -f %s), which ends that session", sid, short(c.ID), err, c.ID)
 			}
 			if err == nil {
+				if s.State == StateSuspended && r.State == StateRunning {
+					// Its container stopped (a crash mid-suspend, or the IDE died): kept
+					// as suspended, files and saved state intact, rather than removed.
+					l.storeOp(ctx, "record suspend", sid, func(c context.Context) error { return l.store.Suspended(c, sid) })
+				}
 				l.mu.Lock()
 				l.sessions[s.ID] = s
 				l.mu.Unlock()
 				settled[sid] = true
 				adopted++
-				l.log.Info("session adopted", "session", sid, "owner", r.Owner, "ide", r.IDE)
-				l.record(audit.SessionAdopted, r.Owner, sid, "ide", r.IDE, "container", c.ID)
+				l.log.Info("session adopted", "session", sid, "owner", r.Owner, "ide", r.IDE, "state", s.State)
+				l.record(audit.SessionAdopted, r.Owner, sid, "ide", r.IDE, "container", c.ID, "state", s.State)
 				continue
 			}
 			l.log.Warn("session can't be resumed; removing its container", "session", sid, "err", err)
@@ -143,7 +148,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		switch {
 		case r.State == StateStopping:
 			reason = EndQuit // its container is gone: the quit is done
-		case r.State == StateRunning && hadContainer[r.ID]:
+		case (r.State == StateRunning || r.State == StateSuspended) && hadContainer[r.ID]:
 			reason = EndOrphan // found, but not resumable
 		}
 		id := r.ID
@@ -155,9 +160,11 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 	return nil
 }
 
-// adopt rebuilds a running session from its row and its container. Its error wraps
-// errNotResumable when the container can't carry the session on; any other error
-// means Atelier couldn't find out.
+// adopt rebuilds a session from its row and its container: running if the row is
+// running and the container runs with an address, otherwise suspended (a running
+// container of a suspended row is stopped again). Its error wraps errNotResumable
+// when the container can't carry the session on (gone, or an IDE this Atelier doesn't
+// know); any other error means Atelier couldn't find out.
 func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string) (*Session, error) {
 	def, err := l.lookup(r.IDE)
 	if err != nil {
@@ -170,9 +177,6 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 	if err != nil {
 		return nil, err
 	}
-	if !st.Running || st.IP == "" {
-		return nil, fmt.Errorf("%w: container %s isn't running", errNotResumable, r.ContainerID)
-	}
 	// As it was started; containers from before these labels use the definition.
 	port, strip := def.Port, def.StripPrefix
 	if p, err := strconv.Atoi(labels[PortLabel]); err == nil && p > 0 && p < 65536 {
@@ -181,13 +185,27 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 	if v, err := strconv.ParseBool(labels[StripPrefixLabel]); err == nil {
 		strip = v
 	}
-	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(st.IP, strconv.Itoa(port))}
-	return &Session{
+	s := &Session{
 		ID: r.ID, Owner: r.Owner, IDE: r.IDE, ContainerID: r.ContainerID,
-		Route:   proxy.Route{Target: target, StripPrefix: strip},
+		Route:   proxy.Route{StripPrefix: strip},
 		Started: r.Created,
+		State:   StateSuspended,
 		cleanup: def.Cleanup,
-	}, nil
+		port:    port,
+	}
+	if r.State == StateRunning && st.Running && st.IP != "" {
+		s.Route.Target = &url.URL{Scheme: "http", Host: net.JoinHostPort(st.IP, strconv.Itoa(port))}
+		s.State = StateRunning
+		return s, nil
+	}
+	if st.Running {
+		sctx, cancel := context.WithTimeout(ctx, stopTimeout+10*time.Second)
+		if err := l.be.Stop(sctx, r.ContainerID, stopTimeout); err != nil {
+			l.log.Warn("stop a suspended session's running container", "session", r.ID, "err", err)
+		}
+		cancel()
+	}
+	return s, nil
 }
 
 // inspect is Inspect with a few retries for errors other than not-found.

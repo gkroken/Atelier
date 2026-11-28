@@ -1,0 +1,129 @@
+package launcher
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/gkroken/Atelier/internal/audit"
+	"github.com/gkroken/Atelier/internal/proxy"
+)
+
+// Suspending stops a session's container and keeps it (ADR-0010): its memory is
+// freed, its files stay, and Resume starts it again, at about the cost of a start.
+const (
+	suspendHookTimeout = 60 * time.Second // the definition's Suspend (RStudio saving R)
+	stopTimeout        = 30 * time.Second // then SIGTERM, then SIGKILL
+)
+
+// ErrBusy: a suspend, resume or quit of that session is already under way.
+var ErrBusy = errors.New("session busy: try again in a moment")
+
+// claim marks user's session id busy for one operation, if it is in state want.
+func (l *Launcher) claim(user, id, want string) (*Session, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, ok := l.sessions[id]
+	if !ok || s.Owner != user {
+		return nil, ErrNotFound
+	}
+	if s.busy {
+		return nil, ErrBusy
+	}
+	if s.State != want {
+		return nil, fmt.Errorf("session %s is %s, not %s", id, s.State, want)
+	}
+	s.busy = true
+	return s, nil
+}
+
+// release ends the operation claim began, leaving the session in state.
+func (l *Launcher) release(s *Session, state string) {
+	l.mu.Lock()
+	s.State, s.busy = state, false
+	l.mu.Unlock()
+}
+
+// Suspend runs the definition's Suspend step, stops the container and records the
+// session as suspended. Only its owner may (admins and the idle timer come later).
+// Once begun it finishes on its own time, like a quit. If the container can't be
+// stopped the session stays running.
+func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
+	s, err := l.claim(user, id, StateRunning)
+	if err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if def, err := l.lookup(s.IDE); err == nil && len(def.Suspend) > 0 {
+		hctx, cancel := context.WithTimeout(ctx, suspendHookTimeout)
+		code, err := l.be.Exec(hctx, s.ContainerID, def.Suspend)
+		cancel()
+		if err != nil || code != 0 {
+			l.log.Warn("session suspend step failed; stopping anyway", "session", id, "exit", code, "err", err)
+		}
+	}
+	sctx, cancel := context.WithTimeout(ctx, stopTimeout+10*time.Second)
+	err = l.be.Stop(sctx, s.ContainerID, stopTimeout)
+	cancel()
+	if err != nil {
+		l.release(s, StateRunning)
+		return fmt.Errorf("suspend session %s: %w", id, err)
+	}
+	// Not fatal: if unrecorded, the next start finds the row running and the
+	// container stopped, and lists it suspended (Reconcile).
+	l.storeOp(ctx, "record suspend", id, func(c context.Context) error { return l.store.Suspended(c, id) })
+	l.release(s, StateSuspended)
+	l.log.Info("session suspended", "session", id, "owner", user)
+	l.record(audit.SessionSuspend, user, id)
+	return nil
+}
+
+// Resume starts a suspended session's container again and waits for its IDE, as a
+// start does. On failure the container is stopped again and the session stays
+// suspended, its files untouched.
+func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error) {
+	s, err := l.claim(user, id, StateSuspended)
+	if err != nil {
+		return nil, err
+	}
+	def, err := l.lookup(s.IDE)
+	if err != nil {
+		l.release(s, StateSuspended)
+		return nil, fmt.Errorf("resume session %s: %w", id, err)
+	}
+	fail := func(err error) (*Session, error) {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout+10*time.Second)
+		defer cancel()
+		if serr := l.be.Stop(sctx, s.ContainerID, stopTimeout); serr != nil {
+			l.log.Warn("stop session after failed resume", "session", id, "err", serr)
+		}
+		l.release(s, StateSuspended)
+		return nil, fmt.Errorf("resume session %s: %w", id, err)
+	}
+	if err := l.be.Start(ctx, s.ContainerID); err != nil {
+		return fail(err)
+	}
+	// Routed as started (the port and prefix handling it was created with); the
+	// address can change across a stop.
+	strip := s.Route.StripPrefix
+	def.Port, def.StripPrefix = s.port, strip
+	target, err := l.waitHealthy(ctx, s.ContainerID, def, proxy.Prefix+id)
+	if err != nil {
+		return fail(err)
+	}
+	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	err = l.store.Resumed(sctx, id)
+	cancel()
+	if err != nil {
+		return fail(fmt.Errorf("record it: %w", err))
+	}
+	l.mu.Lock()
+	s.Route = proxy.Route{Target: target, StripPrefix: strip}
+	s.State, s.busy = StateRunning, false
+	out := *s
+	l.mu.Unlock()
+	l.log.Info("session resumed", "session", id, "owner", user)
+	l.record(audit.SessionResume, user, id)
+	return &out, nil
+}

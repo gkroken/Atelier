@@ -23,10 +23,14 @@ type Store interface {
 	// Started records that the session's container runs and its IDE answered: state
 	// "running", with the container and the image it was created from.
 	Started(ctx context.Context, id, containerID, imageID string) error
-	// Stopping records that a quit has begun; Running undoes it when the container
-	// couldn't be removed.
+	// Stopping records that a quit has begun, from running or suspended; Unstop undoes
+	// it, back to the state it came from, when the container couldn't be removed.
 	Stopping(ctx context.Context, id string) error
-	Running(ctx context.Context, id string) error
+	Unstop(ctx context.Context, id, back string) error
+	// Suspended records that the session's container is stopped and kept (ADR-0010);
+	// Resumed that it runs again.
+	Suspended(ctx context.Context, id string) error
+	Resumed(ctx context.Context, id string) error
 	// End records that the session is over, and why (one of the End* reasons).
 	End(ctx context.Context, id, reason string) error
 	// Live returns every session not yet ended, oldest first.
@@ -42,9 +46,10 @@ const (
 
 // Session states as stored (sessions.state).
 const (
-	StateStarting = "starting"
-	StateRunning  = "running"
-	StateStopping = "stopping"
+	StateStarting  = "starting"
+	StateRunning   = "running"
+	StateSuspended = "suspended"
+	StateStopping  = "stopping"
 )
 
 // Record is a session as stored.
@@ -113,10 +118,23 @@ func (m *MemStore) Started(_ context.Context, id, containerID, imageID string) e
 	return m.move(id, StateStarting, StateRunning, func(r *Record) { r.ContainerID, r.ImageID = containerID, imageID })
 }
 func (m *MemStore) Stopping(_ context.Context, id string) error {
-	return m.move(id, StateRunning, StateStopping, nil)
+	if err := m.move(id, StateRunning, StateStopping, nil); err == nil {
+		return nil
+	}
+	return m.move(id, StateSuspended, StateStopping, nil)
 }
-func (m *MemStore) Running(_ context.Context, id string) error {
-	return m.move(id, StateStopping, StateRunning, nil)
+func (m *MemStore) Unstop(_ context.Context, id, back string) error {
+	if back != StateRunning && back != StateSuspended {
+		return fmt.Errorf("session %s: can't go back to %q", id, back)
+	}
+	return m.move(id, StateStopping, back, nil)
+}
+
+func (m *MemStore) Suspended(_ context.Context, id string) error {
+	return m.move(id, StateRunning, StateSuspended, nil)
+}
+func (m *MemStore) Resumed(_ context.Context, id string) error {
+	return m.move(id, StateSuspended, StateRunning, nil)
 }
 
 func (m *MemStore) End(_ context.Context, id, reason string) error {

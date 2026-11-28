@@ -23,6 +23,8 @@ const (
 	SessionStart       = "session_start"
 	SessionStartFailed = "session_start_failed"
 	SessionQuit        = "session_quit"
+	SessionSuspend     = "session_suspend"
+	SessionResume      = "session_resume"
 	SessionAdopted     = "session_adopted" // listed again after a restart
 	SessionEnded       = "session_ended"   // ended by Atelier at startup (detail: reason)
 	ContainerRemoved   = "container_removed"

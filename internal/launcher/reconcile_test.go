@@ -336,8 +336,9 @@ func TestReconcileAdoptsOnlyTheStoredContainer(t *testing.T) {
 }
 
 // Running is what decides, not just having an address (a paused or restarting
-// container can keep one; atelier-ded8461-N1).
-func TestReconcileDoesntAdoptANonRunningContainerWithAnAddress(t *testing.T) {
+// container can keep one; atelier-ded8461-N1): such a session isn't routed; it's kept
+// as suspended.
+func TestReconcileDoesntRouteANonRunningContainerWithAnAddress(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
@@ -346,13 +347,13 @@ func TestReconcileDoesntAdoptANonRunningContainerWithAnAddress(t *testing.T) {
 	if err := l.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(l.List("alice")) != 0 || st.EndReason(s.ID) != EndOrphan {
-		t.Errorf("listed %d, ended %q", len(l.List("alice")), st.EndReason(s.ID))
-	}
+	assertKeptSuspended(t, l, be, st, s)
 }
 
-// A container that no longer runs isn't adopted: suspend/resume is spine #5.
-func TestReconcileDoesntAdoptAStoppedContainer(t *testing.T) {
+// A running session whose container stopped (a crash mid-suspend, or the IDE died)
+// is kept as suspended, files and saved state intact, not removed: Resume brings it
+// back.
+func TestReconcileKeepsAStoppedContainerAsSuspended(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
@@ -361,8 +362,26 @@ func TestReconcileDoesntAdoptAStoppedContainer(t *testing.T) {
 	if err := l.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(l.List("alice")) != 0 || be.live() != 0 || st.EndReason(s.ID) != EndOrphan {
-		t.Errorf("listed %d, %d containers, ended %q", len(l.List("alice")), be.live(), st.EndReason(s.ID))
+	assertKeptSuspended(t, l, be, st, s)
+}
+
+// assertKeptSuspended: listed as suspended, not routed, container kept, row suspended.
+func assertKeptSuspended(t *testing.T, l *Launcher, be *fakeBackend, st *MemStore, s *Session) {
+	t.Helper()
+	got := l.List("alice")
+	if len(got) != 1 || got[0].ID != s.ID || got[0].State != StateSuspended {
+		t.Fatalf("listed %+v; want %s suspended", got, s.ID)
+	}
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Test-User", "alice")
+	if _, err := l.Resolve(req, s.ID); err == nil {
+		t.Error("a suspended session is routed")
+	}
+	if be.wasRemoved(s.ContainerID) {
+		t.Error("its container was removed")
+	}
+	if r, ok := liveRecord(t, st, s.ID); !ok || r.State != StateSuspended {
+		t.Errorf("row %+v, %v; want suspended", r, ok)
 	}
 }
 
@@ -406,9 +425,10 @@ func TestReconcileLeavesARowLiveWhenItCantRemove(t *testing.T) {
 	be, st := newFakeBackend(), NewMemStore()
 	def, _ := ideServer(t, 200)
 	s, _ := newLauncherWith(be, st).Start(context.Background(), alice, def)
-	be.exitCode = 1 // not resumable
 	be.removeErr = errors.New("daemon busy")
-	l := restarted(be, st, def)
+	other := def
+	other.Name = "renamed" // not resumable: removed, which fails
+	l := restarted(be, st, other)
 	if err := l.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +436,6 @@ func TestReconcileLeavesARowLiveWhenItCantRemove(t *testing.T) {
 		t.Errorf("row live %v, listed %d; want live and not listed", ok, len(l.List("alice")))
 	}
 }
-
 func TestReconcileFailsWhenTheStoreIsDown(t *testing.T) {
 	st := NewMemStore()
 	st.Fail = errStoreDown

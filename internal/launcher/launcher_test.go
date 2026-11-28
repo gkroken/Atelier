@@ -39,7 +39,13 @@ type fakeBackend struct {
 	// newestFirst makes List return the most recently created container first
 	// (otherwise oldest first).
 	newestFirst bool
-	n           int
+	// stopped containers report not running; stopErr and startErr make Stop and
+	// Start fail.
+	stopped           map[string]bool
+	stopErr, startErr error
+	// lifecycle records Start and Stop calls ("start <id>", "stop <id>").
+	lifecycle []string
+	n         int
 	// execs records Exec calls ("<container> <cmd...>") in order with removals
 	// ("remove <container>"); execCode and execErr are what Exec returns.
 	execs    []string
@@ -110,8 +116,24 @@ func (f *fakeBackend) Create(_ context.Context, s backend.Spec) (string, error) 
 	f.specs[id] = s
 	return id, nil
 }
-func (f *fakeBackend) Start(context.Context, string) error { return nil }
-func (f *fakeBackend) Stop(context.Context, string, time.Duration) error {
+func (f *fakeBackend) Start(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lifecycle = append(f.lifecycle, "start "+id)
+	delete(f.stopped, id)
+	return f.startErr
+}
+func (f *fakeBackend) Stop(_ context.Context, id string, _ time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.lifecycle = append(f.lifecycle, "stop "+id)
+	if f.stopped == nil {
+		f.stopped = map[string]bool{}
+	}
+	f.stopped[id] = true
 	return nil
 }
 func (f *fakeBackend) Remove(ctx context.Context, id string) error {
@@ -145,7 +167,7 @@ func (f *fakeBackend) Inspect(_ context.Context, id string) (backend.State, erro
 	if f.inspect != nil {
 		return *f.inspect, nil
 	}
-	if f.exitCode != 0 {
+	if f.exitCode != 0 || f.stopped[id] {
 		return backend.State{Running: false, ExitCode: f.exitCode}, nil
 	}
 	return backend.State{Running: true, IP: "127.0.0.1", Image: "sha256:" + f.specs[id].Image}, nil

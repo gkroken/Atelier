@@ -174,7 +174,10 @@ Dependency-ordered. Each item lists what "done" means.
   container from a crash between create and registration. A live test kills and restarts
   Atelier and finds its sessions listed and no orphans (atelier-3b90b60-N2).
 - [ ] **#4 Home page and New Session dialog.**
-- [ ] **#5 Suspend and resume**, idle detection per IDE. (Started early while #3 waits
+- [~] **#5 Suspend and resume**, idle detection per IDE. (2026-11-28: launcher Suspend/
+  Resume, suspended sessions kept across restarts, RStudio's suspend step; the live
+  test keeps an R variable through suspend and resume. Left: the web buttons, the
+  code-server/Jupyter steps, idle detection. Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

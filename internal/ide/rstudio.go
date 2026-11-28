@@ -53,6 +53,17 @@ exec /usr/lib/rstudio-server/bin/rserver \
 	Cleanup: []string{"/bin/sh", "-c", `set -eu
 : "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
 rm -rf -- "$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"`},
+	// Suspend asks rserver to suspend its R sessions (each saves its workspace,
+	// history and open documents under RSTUDIO_DATA_HOME, in the user's home) and
+	// waits until they have exited, at most 50 s; resuming the container and opening
+	// the IDE restores them (ADR-0010).
+	Suspend: []string{"/bin/sh", "-c", `set -u
+/usr/lib/rstudio-server/bin/rstudio-server suspend-all || exit 1
+i=0
+while pgrep -u "$(id -u)" -x rsession >/dev/null; do
+  i=$((i+1)); [ "$i" -ge 50 ] && exit 1
+  sleep 1
+done`},
 }
 
 func init() { register(RStudio) }

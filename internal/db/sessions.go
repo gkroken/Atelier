@@ -56,14 +56,30 @@ func (s *Sessions) Started(ctx context.Context, id, containerID, imageID string)
 	return s.move(ctx, id, launcher.StateStarting, launcher.StateRunning, `, container_id = $2, image_digest = $3`, containerID, imageID)
 }
 
-// Stopping implements launcher.Store.
+// Stopping implements launcher.Store: from running or suspended.
 func (s *Sessions) Stopping(ctx context.Context, id string) error {
-	return s.move(ctx, id, launcher.StateRunning, launcher.StateStopping, "")
+	if err := s.move(ctx, id, launcher.StateRunning, launcher.StateStopping, ""); err == nil {
+		return nil
+	}
+	return s.move(ctx, id, launcher.StateSuspended, launcher.StateStopping, "")
 }
 
-// Running implements launcher.Store.
-func (s *Sessions) Running(ctx context.Context, id string) error {
-	return s.move(ctx, id, launcher.StateStopping, launcher.StateRunning, "")
+// Unstop implements launcher.Store.
+func (s *Sessions) Unstop(ctx context.Context, id, back string) error {
+	if back != launcher.StateRunning && back != launcher.StateSuspended {
+		return fmt.Errorf("session %s: can't go back to %q", id, back)
+	}
+	return s.move(ctx, id, launcher.StateStopping, back, "")
+}
+
+// Suspended implements launcher.Store.
+func (s *Sessions) Suspended(ctx context.Context, id string) error {
+	return s.move(ctx, id, launcher.StateRunning, launcher.StateSuspended, "")
+}
+
+// Resumed implements launcher.Store.
+func (s *Sessions) Resumed(ctx context.Context, id string) error {
+	return s.move(ctx, id, launcher.StateSuspended, launcher.StateRunning, "")
 }
 
 // End implements launcher.Store. The row stays, as history (pruned after the

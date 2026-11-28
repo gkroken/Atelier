@@ -41,8 +41,13 @@ type Session struct {
 	ContainerID string
 	Route       proxy.Route
 	Started     time.Time
+	// State is StateRunning or StateSuspended. Only a running session is routed.
+	State string
 
 	cleanup []string // the definition's Cleanup
+	port    int      // the IDE's port in the container, as started
+	// busy is set while a suspend, resume or quit is under way, so they don't overlap.
+	busy bool
 }
 
 // Identify returns who is making a request, or false if nobody is signed in.
@@ -208,7 +213,9 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 		ID: id, Owner: acct.Name, IDE: def.Name, ContainerID: cid,
 		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
 		Started: now,
+		State:   StateRunning,
 		cleanup: def.Cleanup,
+		port:    def.Port,
 	}
 	l.mu.Lock()
 	l.sessions[id] = s
@@ -273,7 +280,7 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	l.mu.Lock()
 	s, found := l.sessions[id]
 	l.mu.Unlock()
-	if !found || s.Owner != user {
+	if !found || s.Owner != user || s.State != StateRunning || s.busy {
 		return proxy.Route{}, proxy.ErrNoSession
 	}
 	return s.Route, nil
@@ -300,8 +307,13 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 		l.mu.Unlock()
 		return ErrNotFound
 	}
+	if s.busy {
+		l.mu.Unlock()
+		return ErrBusy
+	}
 	delete(l.sessions, id)
 	l.quitting++
+	was := s.State
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
@@ -318,6 +330,15 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	// Not fatal: if it can't be recorded, the row stays "running" and the next
 	// startup, finding no container, ends it.
 	l.storeOp(ctx, "record quit begun", id, func(c context.Context) error { return l.store.Stopping(c, id) })
+	if len(s.cleanup) > 0 && was == StateSuspended {
+		// The cleanup runs in the container: start it for that (the IDE needn't come
+		// up), or the per-session folder would stay in the home.
+		sctx, cancel := context.WithTimeout(ctx, removeTimeout)
+		if err := l.be.Start(sctx, s.ContainerID); err != nil {
+			l.log.Warn("start suspended session for its cleanup", "session", id, "err", err)
+		}
+		cancel()
+	}
 	if len(s.cleanup) > 0 {
 		// In the container, as the user: Atelier's account can't delete their files.
 		cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
@@ -331,7 +352,15 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	defer cancel()
 	if err := l.be.Remove(rctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
 		// Still there: list it again, so its owner can quit it again.
-		l.storeOp(ctx, "record quit undone", id, func(c context.Context) error { return l.store.Running(c, id) })
+		if was == StateSuspended {
+			// It was started for the cleanup: stop it again, it stays suspended.
+			sctx, cancel := context.WithTimeout(ctx, stopTimeout+10*time.Second)
+			if serr := l.be.Stop(sctx, s.ContainerID, stopTimeout); serr != nil {
+				l.log.Warn("stop suspended session after failed quit", "session", id, "err", serr)
+			}
+			cancel()
+		}
+		l.storeOp(ctx, "record quit undone", id, func(c context.Context) error { return l.store.Unstop(c, id, was) })
 		l.mu.Lock()
 		l.sessions[id] = s
 		l.mu.Unlock()
