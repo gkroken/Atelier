@@ -258,7 +258,7 @@ func TestQuitASuspendedSession(t *testing.T) {
 	if strings.Join(be.lifecycle, "|") != "start "+s.ContainerID+"|stop "+s.ContainerID+"|start "+s.ContainerID {
 		t.Errorf("lifecycle %v", be.lifecycle)
 	}
-	if strings.Join(be.execs, "|") != s.ContainerID+" rm it|remove "+s.ContainerID {
+	if strings.Join(be.execs, "|") != cleanupExec(t, s.ContainerID, "rm", "it")+"|remove "+s.ContainerID {
 		t.Errorf("execs %v", be.execs)
 	}
 	if st.EndReason(s.ID) != EndQuit || len(l.List("alice")) != 0 {

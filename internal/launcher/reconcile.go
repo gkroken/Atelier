@@ -107,7 +107,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			if def, err := l.lookup(r.IDE); err == nil && len(def.Cleanup) > 0 {
 				if st, err := l.inspect(ctx, c.ID); err == nil && st.Running {
 					cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
-					if code, err := l.be.Exec(cctx, c.ID, def.Cleanup); err != nil || code != 0 {
+					if code, err := l.be.Exec(cctx, c.ID, frozen(def.Cleanup)); err != nil || code != 0 {
 						l.log.Warn("session cleanup failed; its per-session folder stays in the home", "session", sid, "exit", code, "err", err)
 					}
 					cancel()

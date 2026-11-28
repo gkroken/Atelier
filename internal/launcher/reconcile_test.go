@@ -414,7 +414,7 @@ func TestReconcileFinishesAQuitWithItsCleanup(t *testing.T) {
 	if err := restarted(be, st, def).Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{s.ContainerID + " rm it", "remove " + s.ContainerID}
+	want := []string{cleanupExec(t, s.ContainerID, "rm", "it"), "remove " + s.ContainerID}
 	if strings.Join(be.execs, "|") != strings.Join(want, "|") {
 		t.Errorf("execs %v, want %v", be.execs, want)
 	}

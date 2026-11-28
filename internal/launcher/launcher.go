@@ -407,6 +407,30 @@ func (l *Launcher) Resolve(r *http.Request, id string) (proxy.Route, error) {
 	return s.Route, nil
 }
 
+// frozen wraps a definition's cleanup so that it runs with the session's other
+// processes stopped (SIGSTOP), and they stay stopped until the container goes. An IDE
+// in use keeps writing to its per-session folder (a connected RStudio, to monitored/)
+// and would recreate it between the cleanup's rm and the container's removal, leaving
+// it in the home (atelier-bd91334-N1). A second pass catches a child forked during the
+// first. Spared: PID 1, the container's init, and the wrapper itself (exec keeps its
+// PID for the cleanup). Processes of another account can't be signalled and are left.
+// Generic: it knows no IDE, so ADR-0008 holds.
+func frozen(cleanup []string) []string {
+	return append([]string{"/bin/sh", "-c", freezeScript, "atelier-cleanup"}, cleanup...)
+}
+
+const freezeScript = `for pass in 1 2; do
+  for d in /proc/[0-9]*; do
+    p=${d#/proc/}
+    [ "$p" = 1 ] || [ "$p" = "$$" ] || kill -STOP "$p" 2>/dev/null || :
+  done
+done
+exec "$@"`
+
+// thaw resumes every process in a container frozen for a cleanup, when the quit fails
+// and the session is listed again.
+var thaw = []string{"/bin/sh", "-c", `for d in /proc/[0-9]*; do kill -CONT "${d#/proc/}" 2>/dev/null || :; done`}
+
 // Bounds on the steps of a quit: a definition's cleanup (best effort), then removing
 // the container (essential).
 const (
@@ -473,7 +497,7 @@ func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) err
 	if len(s.cleanup) > 0 {
 		// In the container, as the user: Atelier's account can't delete their files.
 		cctx, cancel := context.WithTimeout(ctx, l.cleanupTimeout)
-		code, err := l.be.Exec(cctx, s.ContainerID, s.cleanup)
+		code, err := l.be.Exec(cctx, s.ContainerID, frozen(s.cleanup))
 		cancel()
 		if err != nil || code != 0 {
 			l.log.Warn("session cleanup failed; its per-session folder stays in the home", "session", id, "owner", user, "exit", code, "err", err)
@@ -483,6 +507,14 @@ func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) err
 	defer cancel()
 	if err := l.be.Remove(rctx, s.ContainerID); err != nil && !errors.Is(err, backend.ErrNotFound) {
 		// Still there: list it again, so its owner can quit it again.
+		if len(s.cleanup) > 0 {
+			// The cleanup froze the IDE: let it run again, for its owner or for the stop.
+			tctx, cancel := context.WithTimeout(ctx, removeTimeout)
+			if code, terr := l.be.Exec(tctx, s.ContainerID, thaw); terr != nil || code != 0 {
+				l.log.Warn("resume the session's processes after a failed quit", "session", id, "exit", code, "err", terr)
+			}
+			cancel()
+		}
 		if was == StateSuspended {
 			// It was started for the cleanup: stop it again, it stays suspended.
 			sctx, cancel := context.WithTimeout(ctx, stopTimeout+10*time.Second)

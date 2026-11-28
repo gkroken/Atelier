@@ -517,7 +517,7 @@ func TestQuitRunsTheCleanupFirst(t *testing.T) {
 			if err := l.Quit(context.Background(), "alice", s.ID); err != nil {
 				t.Fatalf("Quit: %v", err)
 			}
-			want := []string{s.ContainerID + " /bin/sh -c rm -rf it", "remove " + s.ContainerID}
+			want := []string{cleanupExec(t, s.ContainerID, "/bin/sh", "-c", "rm -rf it"), "remove " + s.ContainerID}
 			if !slices.Equal(be.execs, want) {
 				t.Errorf("calls %q, want %q", be.execs, want)
 			}
@@ -531,6 +531,42 @@ func TestQuitRunsTheCleanupFirst(t *testing.T) {
 	_ = l.Quit(context.Background(), "alice", s.ID)
 	if want := []string{"remove " + s.ContainerID}; !slices.Equal(be.execs, want) {
 		t.Errorf("calls %q, want %q", be.execs, want)
+	}
+}
+
+// cleanupExec is how the fake records a cleanup run in container id: wrapped so that the
+// session's other processes are frozen first (atelier-bd91334-N1), then the cleanup.
+func cleanupExec(t *testing.T, id string, cmd ...string) string {
+	t.Helper()
+	w := frozen(cmd)
+	if len(w) < 4 || w[0] != "/bin/sh" || w[1] != "-c" || !strings.Contains(w[2], "kill -STOP") ||
+		!strings.HasSuffix(w[2], `exec "$@"`) || !slices.Equal(w[4:], cmd) {
+		t.Fatalf("the cleanup isn't wrapped to freeze the session first: %q", w)
+	}
+	return id + " " + strings.Join(w, " ")
+}
+
+// A quit whose removal fails resumes the processes the cleanup froze: the session is
+// listed again and its owner can go on using it (atelier-bd91334-N1).
+func TestFailedQuitThawsTheSession(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.Cleanup = []string{"rm", "it"}
+	be := newFakeBackend()
+	l := newLauncher(be)
+	s, err := l.Start(context.Background(), alice, def, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	be.removeErr = errors.New("daemon busy")
+	if err := l.Quit(context.Background(), "alice", s.ID); err == nil {
+		t.Fatal("quit succeeded")
+	}
+	want := []string{cleanupExec(t, s.ContainerID, "rm", "it"), s.ContainerID + " " + strings.Join(thaw, " ")}
+	if !slices.Equal(be.execs, want) || !strings.Contains(thaw[2], "kill -CONT") {
+		t.Errorf("calls %q, want %q", be.execs, want)
+	}
+	if got := l.List("alice"); len(got) != 1 || got[0].State != StateRunning {
+		t.Errorf("listed %+v", got)
 	}
 }
 
