@@ -16,6 +16,7 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -33,6 +34,11 @@ var ErrNewerSchema = errors.New("the database schema is newer than this Atelier;
 // Open connects to url (a postgres:// URL; the password, if any, comes from PGPASSWORD
 // or a .pgpass file, never the URL) and checks the server answers.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	// Only the URL form: pgx reads anything else as keyword=value settings, which
+	// config's no-password check doesn't cover (atelier-73ecfeb-F1).
+	if !strings.HasPrefix(url, "postgres://") && !strings.HasPrefix(url, "postgresql://") {
+		return nil, errors.New("database url: want a URL starting postgres:// or postgresql://")
+	}
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		// The parse error can quote the URL; it holds no password (config refuses one),

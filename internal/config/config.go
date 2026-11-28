@@ -385,8 +385,17 @@ func (c *Config) defaults() {
 // databaseURLProblem says what's wrong with a database URL, without quoting it: a
 // refused URL may hold the very password it's refused for.
 func databaseURLProblem(s string) string {
+	// Exactly what pgx reads as a URL: it checks for these literal lowercase prefixes
+	// and parses anything else as keyword=value settings, where "password=" would
+	// count (atelier-73ecfeb-F1). The check must parse as pgx does, or be stricter.
+	if !strings.HasPrefix(s, "postgres://") && !strings.HasPrefix(s, "postgresql://") {
+		return "want a URL starting postgres:// or postgresql:// (lowercase)"
+	}
+	if strings.IndexFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return "has a space or control character; a URL encodes them (%20)"
+	}
 	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Opaque != "" {
+	if err != nil || u.Opaque != "" {
 		return "want a postgres:// URL"
 	}
 	if _, ok := u.User.Password(); ok {

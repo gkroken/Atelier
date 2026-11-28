@@ -313,3 +313,23 @@ func TestDescribeNeverPrintsTheURL(t *testing.T) {
 		}
 	}
 }
+
+// Open takes only the URL form: pgx would read anything else as keyword=value
+// settings, password= included (atelier-73ecfeb-F1).
+func TestOpenRefusesKeywordSettings(t *testing.T) {
+	for _, s := range []string{
+		"Postgres://127.0.0.1:1/atelier?x=1 password=MARKER",
+		"host=127.0.0.1 port=1 password=MARKER",
+		"",
+	} {
+		pool, err := Open(context.Background(), s)
+		if err == nil {
+			pool.Close()
+			t.Errorf("Open(%q) succeeded", s)
+			continue
+		}
+		if !strings.Contains(err.Error(), "want a URL starting postgres://") || strings.Contains(err.Error(), "MARKER") {
+			t.Errorf("Open(%q) = %v", s, err)
+		}
+	}
+}
