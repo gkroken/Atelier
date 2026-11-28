@@ -220,7 +220,7 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 		f.home(w, r, acct.Name)
 	case r.URL.Path == "/new" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		f.newSession(w, r, acct.Name)
-	case (r.URL.Path == "/suspend" || r.URL.Path == "/quit") && r.Method == http.MethodGet:
+	case (r.URL.Path == "/suspend" || r.URL.Path == "/quit" || r.URL.Path == "/rename") && r.Method == http.MethodGet:
 		f.confirm(w, r, acct.Name, strings.TrimPrefix(r.URL.Path, "/"))
 	case r.URL.Path == "/start" && r.Method == http.MethodPost:
 		def, err := f.o.LookupIDE(r.FormValue("ide"))
@@ -228,7 +228,9 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			http.Error(w, "unknown IDE", http.StatusBadRequest)
 			return
 		}
-		s, err := f.o.Launcher.Start(r.Context(), acct, def, r.FormValue("profile"))
+		s, err := f.o.Launcher.StartWith(r.Context(), acct, def, launcher.StartOptions{
+			Profile: r.FormValue("profile"), Name: r.FormValue("name"),
+		})
 		if err != nil {
 			f.actionFailed(w, r, "start", acct.Name, err)
 			return
@@ -237,6 +239,12 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 	case r.URL.Path == "/quit" && r.Method == http.MethodPost:
 		if err := f.o.Launcher.Quit(r.Context(), acct.Name, r.FormValue("id")); err != nil {
 			f.actionFailed(w, r, "quit", acct.Name, err)
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case r.URL.Path == "/rename" && r.Method == http.MethodPost:
+		if err := f.o.Launcher.Rename(r.Context(), acct.Name, r.FormValue("id"), r.FormValue("name")); err != nil {
+			f.actionFailed(w, r, "be renamed", acct.Name, err)
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -292,6 +300,8 @@ func (f *Front) actionFailed(w http.ResponseWriter, r *http.Request, action, use
 		status, msg = http.StatusConflict, "That session is busy with another action. Try again in a moment."
 	case errors.As(err, &atCap):
 		status, msg = http.StatusConflict, fmt.Sprintf("You're at your limit of %d running sessions. Suspend or quit one to start another.", atCap.Cap)
+	case errors.Is(err, launcher.ErrName):
+		status, msg = http.StatusBadRequest, fmt.Sprintf("That name can't be used. Use up to %d characters, on one line.", launcher.MaxNameLen)
 	case errors.Is(err, launcher.ErrProfile):
 		status, msg = http.StatusBadRequest, "That session size isn't available to you. Go back and choose another."
 	case errors.Is(err, launcher.ErrNotSaved):

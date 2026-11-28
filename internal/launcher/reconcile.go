@@ -89,7 +89,8 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 					// as suspended, files and saved state intact, rather than removed.
 					// When it stopped isn't known: counted from when Atelier found it.
 					s.Since = time.Now()
-					l.storeOp(ctx, "record suspend", sid, func(c context.Context) error { return l.store.Suspended(c, sid) })
+					s.SuspendedBy = "" // nobody asked: it stopped on its own
+					l.storeOp(ctx, "record suspend", sid, func(c context.Context) error { return l.store.Suspended(c, sid, "") })
 				}
 				l.mu.Lock()
 				l.sessions[s.ID] = s
@@ -193,6 +194,7 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		Started: r.Created,
 		Since:   r.Since,
 		Profile: r.Profile,
+		Name:    r.Name, SuspendedBy: r.SuspendedBy,
 		State:   StateSuspended,
 		cleanup: def.Cleanup,
 		port:    port,

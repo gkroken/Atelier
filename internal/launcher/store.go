@@ -27,11 +27,13 @@ type Store interface {
 	// it, back to the state it came from, when the container couldn't be removed.
 	Stopping(ctx context.Context, id string) error
 	Unstop(ctx context.Context, id, back string) error
-	// Suspended records that the session's container is stopped and kept (ADR-0010);
-	// Resumed that it runs again. Resumed also accepts a running row: a suspend whose
+	// Suspended records that the session's container is stopped and kept (ADR-0010),
+	// and by whom (SuspendedBy*; empty: not known); Resumed that it runs again. Resumed also accepts a running row: a suspend whose
 	// write failed leaves one, and Resume must not be stuck on it (atelier-0740cf8-F1).
-	Suspended(ctx context.Context, id string) error
+	Suspended(ctx context.Context, id, by string) error
 	Resumed(ctx context.Context, id string) error
+	// Rename sets a live session's name ("" clears it).
+	Rename(ctx context.Context, id, name string) error
 	// End records that the session is over, and why (one of the End* reasons).
 	End(ctx context.Context, id, reason string) error
 	// Live returns every session not yet ended, oldest first.
@@ -65,6 +67,8 @@ type Record struct {
 	State       string
 	Created     time.Time
 	Since       time.Time // when it entered State (as Live reads it)
+	Name        string // as the user named it; empty: none
+	SuspendedBy string // while suspended: SuspendedBy*, or empty if not known
 	// The profile it was started with and its limits; empty and zero without limits.
 	Profile string
 	CPUs    int
@@ -136,11 +140,24 @@ func (m *MemStore) Unstop(_ context.Context, id, back string) error {
 	return m.move(id, StateStopping, back, nil)
 }
 
-func (m *MemStore) Suspended(_ context.Context, id string) error {
-	return m.move(id, StateRunning, StateSuspended, nil)
+func (m *MemStore) Suspended(_ context.Context, id, by string) error {
+	return m.move(id, StateRunning, StateSuspended, func(r *Record) { r.SuspendedBy = by })
+}
+func (m *MemStore) Rename(_ context.Context, id, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	r, ok := m.recs[id]
+	if !ok {
+		return fmt.Errorf("session %s: not live", id)
+	}
+	r.Name = name
+	return nil
 }
 func (m *MemStore) Resumed(_ context.Context, id string) error {
-	if err := m.move(id, StateSuspended, StateRunning, nil); err == nil {
+	if err := m.move(id, StateSuspended, StateRunning, func(r *Record) { r.SuspendedBy = "" }); err == nil {
 		return nil
 	}
 	return m.move(id, StateRunning, StateRunning, nil)

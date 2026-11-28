@@ -53,6 +53,9 @@ func (l *Launcher) release(s *Session, state string) {
 		s.Since = time.Now()
 	}
 	s.State, s.Doing = state, ""
+	if state != StateSuspended {
+		s.SuspendedBy = ""
+	}
 	l.mu.Unlock()
 }
 
@@ -63,6 +66,12 @@ func (l *Launcher) release(s *Session, state string) {
 // suspend the user asked for never throws away what is in memory
 // (atelier-0740cf8-N1).
 func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
+	return l.suspend(ctx, user, id, SuspendedByUser)
+}
+
+// suspend is Suspend, recording who asked (SuspendedBy*). The idle timer and the admin
+// pages will call it with their own.
+func (l *Launcher) suspend(ctx context.Context, user, id, by string) error {
 	s, err := l.claim(user, id, StateRunning, DoingSuspend, 0)
 	if err != nil {
 		return err
@@ -87,7 +96,10 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 	}
 	// Not fatal: if unrecorded, Resumed accepts the running row, and the next start
 	// finds it running with the container stopped and lists it suspended (Reconcile).
-	l.storeOp(ctx, "record suspend", id, func(c context.Context) error { return l.store.Suspended(c, id) })
+	l.storeOp(ctx, "record suspend", id, func(c context.Context) error { return l.store.Suspended(c, id, by) })
+	l.mu.Lock()
+	s.SuspendedBy = by
+	l.mu.Unlock()
 	l.release(s, StateSuspended)
 	l.log.Info("session suspended", "session", id, "owner", user)
 	l.record(audit.SessionSuspend, user, id)
@@ -141,7 +153,7 @@ func (l *Launcher) Resume(ctx context.Context, user, id string) (*Session, error
 	}
 	l.mu.Lock()
 	s.Route = proxy.Route{Target: target, StripPrefix: strip}
-	s.State, s.Doing, s.Since = StateRunning, "", time.Now()
+	s.State, s.Doing, s.Since, s.SuspendedBy = StateRunning, "", time.Now(), ""
 	out := *s
 	l.mu.Unlock()
 	l.log.Info("session resumed", "session", id, "owner", user)

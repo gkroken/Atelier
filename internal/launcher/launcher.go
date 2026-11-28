@@ -47,6 +47,11 @@ type Session struct {
 	Since time.Time
 	// Profile is the name of the profile it was started with; empty without limits.
 	Profile string
+	// Name is what the user called it (CleanName); empty: none, show the IDE's title.
+	Name string
+	// SuspendedBy says, while suspended, who suspended it (SuspendedBy*); empty if
+	// not known, as for a session found stopped at startup.
+	SuspendedBy string
 
 	cleanup []string // the definition's Cleanup
 	port    int      // the IDE's port in the container, as started
@@ -139,12 +144,28 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 
 var _ proxy.Resolver = (*Launcher)(nil)
 
-// Start creates and starts a session for acct running def, with the named profile
-// (empty: the smallest granted), waits until the IDE passes its health check, and
-// registers it. The profile must be granted to acct, and acct must be under their
-// session cap (ErrProfile, ErrAtCap): both decided here, by the Policy. On any failure
-// the container is removed.
+// StartOptions are the user's choices for a new session.
+type StartOptions struct {
+	Profile string // empty: the smallest granted
+	Name    string // empty: none; else CleanName must accept it
+}
+
+// Start is StartWith with only a profile.
 func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, profile string) (*Session, error) {
+	return l.StartWith(ctx, acct, def, StartOptions{Profile: profile})
+}
+
+// StartWith creates and starts a session for acct running def, with the chosen
+// profile and name, waits until the IDE passes its health check, and registers it.
+// The profile must be granted to acct, and acct must be under their session cap
+// (ErrProfile, ErrAtCap): both decided here, by the Policy. A name CleanName refuses
+// is ErrName. On any failure the container is removed.
+func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definition, o StartOptions) (*Session, error) {
+	name, err := CleanName(o.Name)
+	if err != nil {
+		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+	}
+	profile := o.Profile
 	g, err := l.Grant(ctx, acct.Name)
 	if err != nil {
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
@@ -217,7 +238,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, 
 	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	err = l.store.Begin(sctx, Record{
 		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now,
-		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
+		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory, Name: name,
 	})
 	cancel()
 	if err != nil {
@@ -271,6 +292,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, 
 		Started: now,
 		Since:   now,
 		Profile: prof.Name,
+		Name:    name,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,

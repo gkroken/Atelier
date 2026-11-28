@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -51,10 +52,10 @@ func TestSessionsLifecycle(t *testing.T) {
 		{"unstop while running", func() error { return s.Unstop(c, sid, launcher.StateRunning) }, false},
 		// A suspend whose write failed leaves the row running (atelier-0740cf8-F1).
 		{"resume while running", func() error { return s.Resumed(c, sid) }, true},
-		{"suspended", func() error { return s.Suspended(c, sid) }, true},
-		{"suspended twice", func() error { return s.Suspended(c, sid) }, false},
+		{"suspended", func() error { return s.Suspended(c, sid, launcher.SuspendedByUser) }, true},
+		{"suspended twice", func() error { return s.Suspended(c, sid, launcher.SuspendedByUser) }, false},
 		{"resumed", func() error { return s.Resumed(c, sid) }, true},
-		{"suspended again", func() error { return s.Suspended(c, sid) }, true},
+		{"suspended again", func() error { return s.Suspended(c, sid, launcher.SuspendedByUser) }, true},
 		{"stopping from suspended", func() error { return s.Stopping(c, sid) }, true},
 		{"back to suspended", func() error { return s.Unstop(c, sid, launcher.StateSuspended) }, true},
 		{"resumed after", func() error { return s.Resumed(c, sid) }, true},
@@ -179,5 +180,72 @@ func TestSessionsKeepTheirProfile(t *testing.T) {
 	var nulls int
 	if err := s.pool.QueryRow(c, `SELECT count(*) FROM sessions WHERE id = $1 AND profile IS NULL AND cpus IS NULL AND memory_bytes IS NULL`, free.ID).Scan(&nulls); err != nil || nulls != 1 {
 		t.Errorf("no-limits row not all NULL: %d %v", nulls, err)
+	}
+}
+
+// A session keeps its name and, while suspended, who suspended it; resume clears that,
+// rename changes the name, and the database refuses an over-long name or an unknown
+// reason (migration 0004).
+func TestSessionsKeepNameAndSuspendReason(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	r := rec("namedaaaaaaaaaaaaaaaaaaaaa")
+	r.Name = "Thesis chapter 3"
+	if err := s.Begin(c, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Started(c, r.ID, "cid", "sha256:x"); err != nil {
+		t.Fatal(err)
+	}
+	get := func() launcher.Record {
+		t.Helper()
+		live, err := s.Live(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range live {
+			if l.ID == r.ID {
+				return l
+			}
+		}
+		t.Fatal("not live")
+		return launcher.Record{}
+	}
+	if g := get(); g.Name != "Thesis chapter 3" || g.SuspendedBy != "" {
+		t.Errorf("started: %+v", g)
+	}
+	if err := s.Suspended(c, r.ID, launcher.SuspendedByIdle); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.SuspendedBy != "idle" {
+		t.Errorf("suspended: %+v", g)
+	}
+	if err := s.Resumed(c, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.SuspendedBy != "" {
+		t.Errorf("resumed: %+v", g)
+	}
+	if err := s.Rename(c, r.ID, "Thesis ch. 4"); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Name != "Thesis ch. 4" {
+		t.Errorf("renamed: %+v", g)
+	}
+	if err := s.Rename(c, r.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var null bool
+	if err := s.pool.QueryRow(c, `SELECT name IS NULL FROM sessions WHERE id = $1`, r.ID).Scan(&null); err != nil || !null {
+		t.Errorf("cleared name not NULL: %v %v", null, err)
+	}
+	if err := s.Rename(c, r.ID, strings.Repeat("x", 81)); err == nil {
+		t.Error("81-character name stored")
+	}
+	if err := s.Rename(c, "nosuchsessionaaaaaaaaaaaaa", "x"); err == nil {
+		t.Error("renamed a session that isn't there")
+	}
+	if _, err := s.pool.Exec(c, `UPDATE sessions SET suspended_by = 'cron' WHERE id = $1`, r.ID); err == nil {
+		t.Error("unknown suspend reason stored")
 	}
 }

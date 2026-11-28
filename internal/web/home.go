@@ -14,6 +14,8 @@ import (
 // row is one session as the dashboard shows it.
 type row struct {
 	ID, Mark, IDE, Started   string
+	Name                     string // the user's name for it, else the IDE's title
+	Named                    bool
 	StateText, Icon, Class   string
 	Running, Suspended, Busy bool
 }
@@ -27,17 +29,27 @@ func (f *Front) definition(name string) ide.Definition {
 
 func (f *Front) row(s launcher.Session) row {
 	d := f.definition(s.IDE)
-	r := row{ID: s.ID, Mark: d.Mark, IDE: d.Title, Started: "Started " + f.when(s.Started)}
+	r := row{ID: s.ID, Mark: d.Mark, IDE: d.Title, Started: "Started " + f.when(s.Started), Name: d.Title}
+	if s.Name != "" {
+		r.Name, r.Named = s.Name, true
+	}
 	switch {
 	case s.Doing != "":
 		r.Busy, r.Icon, r.Class = true, "◐", "busy"
 		r.StateText = map[string]string{launcher.DoingSuspend: "Suspending…", launcher.DoingResume: "Resuming…"}[s.Doing]
 	case s.State == launcher.StateSuspended:
-		r.Suspended, r.Icon, r.Class, r.StateText = true, "❚❚", "suspended", "Suspended "+ago(f.now(), s.Since)
+		r.Suspended, r.Icon, r.Class, r.StateText = true, "❚❚", "suspended", "Suspended "+ago(f.now(), s.Since)+suspendedBy[s.SuspendedBy]
 	default:
 		r.Running, r.Icon, r.Class, r.StateText = true, "●", "running", "Running"
 	}
 	return r
+}
+
+// suspendedBy is the end of a suspended row's state: who suspended it, if known.
+var suspendedBy = map[string]string{
+	launcher.SuspendedByUser:  " by you",
+	launcher.SuspendedByIdle:  " after being idle",
+	launcher.SuspendedByAdmin: " by an administrator",
 }
 
 // ago says how long before now t was, in the words a person would use.
@@ -131,7 +143,7 @@ func (f *Front) newSession(w http.ResponseWriter, r *http.Request, user string) 
 	}
 	none := lv.Grant.Limited && len(profiles) == 0
 	f.render(w, http.StatusOK, newPage, map[string]any{
-		"User": user, "IDEs": f.ideChoices(), "Limits": lv, "Profiles": profiles,
+		"User": user, "IDEs": f.ideChoices(), "Limits": lv, "Profiles": profiles, "MaxName": launcher.MaxNameLen,
 		"NoneGranted": none, "Off": lv.AtCap || lv.LoadErr || none,
 	})
 }
@@ -196,10 +208,19 @@ func (f *Front) confirm(w http.ResponseWriter, r *http.Request, user, action str
 	}
 	d := f.definition(s.IDE)
 	data := map[string]any{"User": user, "Session": s, "Action": action, "IDE": d.Title, "Keeps": d.SuspendKeeps}
+	what := d.Title
+	if s.Name != "" {
+		what = "“" + s.Name + "”"
+	}
+	if action == "rename" {
+		data["Title"] = "Rename " + what
+		f.render(w, http.StatusOK, renamePage, data)
+		return
+	}
 	if action == "suspend" {
-		data["Title"], data["Confirm"] = "Suspend "+d.Title+"?", "Suspend session"
+		data["Title"], data["Confirm"] = "Suspend "+what+"?", "Suspend session"
 	} else {
-		data["Title"], data["Confirm"] = "Quit "+d.Title+"?", "Quit session"
+		data["Title"], data["Confirm"] = "Quit "+what+"?", "Quit session"
 	}
 	f.render(w, http.StatusOK, confirmPage, data)
 }
