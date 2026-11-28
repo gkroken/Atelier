@@ -17,8 +17,11 @@ if [ ! -f go.mod ]; then
 fi
 
 mkdir -p .logs
-log=.logs/test.jsonl
-err=.logs/test.stderr
+# TEST_LABEL names the summary line and the logs (scripts/db-test.sh uses "db").
+label=${TEST_LABEL:-test}
+log=.logs/$label.jsonl
+err=.logs/$label.stderr
+export TEST_LABEL=$label
 
 args=("$@")
 # Default to every package unless a package pattern was given.

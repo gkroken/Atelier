@@ -26,5 +26,6 @@ scripts/run-quiet.sh vet -- go vet ./... || fail=1
 scripts/run-quiet.sh build -- go build ./... || fail=1
 scripts/test.sh || fail=1
 scripts/firewall-test.sh || fail=1
+scripts/db-test.sh || fail=1
 
 exit $fail

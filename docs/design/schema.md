@@ -61,6 +61,8 @@ CREATE TABLE sessions (
 );
 -- The session cap and the home page count live sessions per account.
 CREATE INDEX sessions_live_by_account ON sessions (account) WHERE state <> 'ended';
+-- The retention prune deletes ended sessions by age.
+CREATE INDEX sessions_ended ON sessions (ended_at) WHERE state = 'ended';
 
 CREATE TABLE image_pulls (
     image      text PRIMARY KEY,               -- reference as configured
@@ -94,6 +96,7 @@ CREATE TABLE events (
 );
 CREATE INDEX events_by_account ON events (account, at);
 CREATE INDEX events_by_session ON events (session, at) WHERE session IS NOT NULL;
+CREATE INDEX events_by_time ON events (at);                -- the retention prune
 ```
 
 Account IDs are `bigint`: `uid_t` is an unsigned 32-bit number, and SSSD's ID mapping

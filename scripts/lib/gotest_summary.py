@@ -10,6 +10,9 @@ reader. The full log stays on disk; the last line says where.
 import json
 import sys
 from collections import defaultdict
+import os
+
+LABEL = os.environ.get("TEST_LABEL", "test")
 
 PER_TEST_LINES = 30
 TOTAL_LINES = 150
@@ -90,7 +93,7 @@ def main() -> int:
     tested_pkgs = len([p for p in pkg_result if p not in no_tests])
 
     if code == 0 and not failed and not failed_pkgs:
-        print(f"test: ok — {passed} passed, {skipped} skipped, "
+        print(f"{LABEL}: ok — {passed} passed, {skipped} skipped, "
               f"{plural(tested_pkgs, 'package')} ({secs}s)")
         return 0
 
@@ -103,7 +106,7 @@ def main() -> int:
         budget[0] -= 1
         return True
 
-    print(f"test: FAILED — {plural(len(leaves), 'failing test')}, {passed} passed, "
+    print(f"{LABEL}: FAILED — {plural(len(leaves), 'failing test')}, {passed} passed, "
           f"{plural(len(failed_pkgs), 'failing package')} ({secs}s)")
 
     for path, lines in build_out.items():
