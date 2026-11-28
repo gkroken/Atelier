@@ -3,6 +3,7 @@ exit status 1 if anything failed. Never prints the dev password.
 
 Usage: flows.py <atelier log> <port> <user>
 """
+import os
 import re
 import sys
 
@@ -55,6 +56,7 @@ with sync_playwright() as p:
     pg.check("input[name=ide][value=rstudio]")
     pg.check("input[name=profile][value=medium]")
     pg.fill("input[name=name]", "Thesis")
+    pg.fill("input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
     pg.click("button:has-text('Start session')")
     try:
         pg.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=120000)
@@ -70,6 +72,7 @@ with sync_playwright() as p:
     pg.goto(main + "/")
     check("the dashboard counts it against the cap", "1 of 2 running" in pg.content())
     check("the row shows its name", "Thesis" in pg.inner_text(f"#s-{sid} .name"), pg.inner_text(f"#s-{sid}"))
+    check("the row shows its folder", os.environ["ATELIER_CHECK_FOLDER"] in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
     with ctx.expect_page() as opened:
         pg.click(f"#s-{sid} a:has-text('Open')")
     tab = opened.value

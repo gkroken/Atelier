@@ -36,9 +36,12 @@ var RStudio = Definition{
 	Port:       8787,
 	Entrypoint: []string{"/bin/sh", "-c"},
 	Cmd: []string{`set -eu
-: "${ATELIER_SESSION_ID:?}" "${ATELIER_USER:?}" "${ATELIER_HOME:?}" "${ATELIER_PREFIX:?}" "${ATELIER_PORT:?}"
-mkdir -p /tmp/rstudio/db /tmp/rstudio/run
+: "${ATELIER_SESSION_ID:?}" "${ATELIER_USER:?}" "${ATELIER_HOME:?}" "${ATELIER_PREFIX:?}" "${ATELIER_PORT:?}" "${ATELIER_FOLDER:?}"
+` + FolderCheck + `mkdir -p /tmp/rstudio/db /tmp/rstudio/run /tmp/rstudio/conf
 printf 'provider=sqlite\ndirectory=/tmp/rstudio/db\n' > /tmp/rstudio/database.conf
+# R starts in the session's folder; RStudio reads rsession.conf from here.
+printf 'session-default-working-dir=%s\n' "$ATELIER_FOLDER" > /tmp/rstudio/conf/rsession.conf
+export RSTUDIO_CONFIG_DIR=/tmp/rstudio/conf
 export RSTUDIO_DATA_HOME="$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"
 exec /usr/lib/rstudio-server/bin/rserver \
   --server-daemonize=0 \

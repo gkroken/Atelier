@@ -49,6 +49,8 @@ type Session struct {
 	Profile string
 	// Name is what the user called it (CleanName); empty: none, show the IDE's title.
 	Name string
+	// Folder is where it opens, relative to the owner's home; empty: the home.
+	Folder string
 	// SuspendedBy says, while suspended, who suspended it (SuspendedBy*); empty if
 	// not known, as for a session found stopped at startup.
 	SuspendedBy string
@@ -148,6 +150,7 @@ var _ proxy.Resolver = (*Launcher)(nil)
 type StartOptions struct {
 	Profile string // empty: the smallest granted
 	Name    string // empty: none; else CleanName must accept it
+	Folder  string // in the home, as typed ("~/x" or "x"); empty: the home
 }
 
 // Start is StartWith with only a profile.
@@ -162,6 +165,10 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition, 
 // is ErrName. On any failure the container is removed.
 func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definition, o StartOptions) (*Session, error) {
 	name, err := CleanName(o.Name)
+	if err != nil {
+		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
+	}
+	folder, err := ide.CleanFolder(o.Folder)
 	if err != nil {
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
 	}
@@ -192,7 +199,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		}
 	}()
 	id := session.NewID()
-	params := ide.Params{SessionID: id, User: acct.Name, Home: acct.Home, Prefix: proxy.Prefix + id}
+	params := ide.Params{SessionID: id, User: acct.Name, Home: acct.Home, Prefix: proxy.Prefix + id, Folder: folder}
 	env, err := def.SessionEnv(params)
 	if err != nil {
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
@@ -238,7 +245,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	sctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	err = l.store.Begin(sctx, Record{
 		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, Image: def.Image, Created: now,
-		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory, Name: name,
+		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory, Name: name, Folder: folder,
 	})
 	cancel()
 	if err != nil {
@@ -293,6 +300,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		Since:   now,
 		Profile: prof.Name,
 		Name:    name,
+		Folder:  folder,
 		State:   StateRunning,
 		cleanup: def.Cleanup,
 		port:    def.Port,
@@ -328,6 +336,9 @@ func (l *Launcher) waitHealthy(parent context.Context, cid string, def ide.Defin
 			return nil, err
 		}
 		if !st.Running {
+			if st.ExitCode == ide.ExitNoFolder {
+				return nil, ErrNoFolder
+			}
 			return nil, fmt.Errorf("container exited with code %d before the IDE was up", st.ExitCode)
 		}
 		if st.IP != "" {
@@ -384,6 +395,10 @@ const (
 
 // ErrNotFound: no such session for that user.
 var ErrNotFound = errors.New("session not found")
+
+// ErrNoFolder: the IDE exited at start or resume because the session's folder isn't
+// one its owner can open (ide.FolderCheck).
+var ErrNoFolder = errors.New("the session's folder doesn't exist or can't be opened")
 
 // Quit stops and removes a session's container. Files in the home folder stay. Only the
 // owner may quit their session (admins come with spine #7).

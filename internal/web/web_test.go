@@ -84,6 +84,7 @@ type runningBackend struct {
 	creates  int
 	execCode int           // what Exec (the IDE's suspend step) exits with
 	execHold chan struct{} // if set, Exec waits for it to close
+	exitCode int           // if set, containers report exited with it
 }
 
 func (b *runningBackend) Create(context.Context, backend.Spec) (string, error) {
@@ -108,6 +109,11 @@ func (b *runningBackend) List(context.Context, string) ([]backend.Container, err
 	return nil, nil
 }
 func (b *runningBackend) Inspect(context.Context, string) (backend.State, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.exitCode != 0 {
+		return backend.State{ExitCode: b.exitCode}, nil
+	}
 	return backend.State{Running: true, IP: "127.0.0.1"}, nil
 }
 

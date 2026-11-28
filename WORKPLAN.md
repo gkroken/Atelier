@@ -184,8 +184,8 @@ Dependency-ordered. Each item lists what "done" means.
   in words, the actions the availability table allows; a New Session page choosing the
   IDE; confirmation pages for Suspend and Quit naming what is kept. Since: sizes and the
   cap (#6); session names (at start, Rename) and who suspended a session, migration
-  0004. Left: the start folder; the image choice (#7's catalogue); live updates and
-  dialogs with JavaScript.)
+  0004; the start folder, migration 0005, checked live in all three IDEs. Left: the
+  image choice (#7's catalogue); live updates and dialogs with JavaScript.)
 - [~] **#5 Suspend and resume**, idle detection per IDE. (2026-11-28: launcher Suspend/
   Resume, suspended sessions kept across restarts, RStudio's suspend step; the live
   test keeps an R variable through suspend and resume. A save step that fails refuses

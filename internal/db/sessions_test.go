@@ -249,3 +249,29 @@ func TestSessionsKeepNameAndSuspendReason(t *testing.T) {
 		t.Error("unknown suspend reason stored")
 	}
 }
+
+// The folder is kept; none is NULL (migration 0005).
+func TestSessionsKeepTheirFolder(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	in, home := rec("folderaaaaaaaaaaaaaaaaaaaa"), rec("folderbbbbbbbbbbbbbbbbbbbb")
+	in.Folder = "projects/thesis"
+	for _, r := range []launcher.Record{in, home} {
+		if err := s.Begin(c, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live, err := s.Live(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range live {
+		if (r.ID == in.ID && r.Folder != "projects/thesis") || (r.ID == home.ID && r.Folder != "") {
+			t.Errorf("%+v", r)
+		}
+	}
+	var null bool
+	if err := s.pool.QueryRow(c, `SELECT folder IS NULL FROM sessions WHERE id = $1`, home.ID).Scan(&null); err != nil || !null {
+		t.Errorf("no folder not NULL: %v %v", null, err)
+	}
+}

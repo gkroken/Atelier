@@ -43,6 +43,7 @@ cleanup() {
   fi
   docker rm -f "$pg" >/dev/null 2>&1
   rm -rf "$work"
+  [ -n "${folder:-}" ] && rmdir -- "$folder" 2>/dev/null
 }
 trap cleanup EXIT
 
@@ -73,7 +74,10 @@ YAML
 pid=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "Host: localhost:$webport" && break; sleep 0.5; done
 
-python3 scripts/browser/flows.py "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
+# The session opens in a folder of the real home, made for this run and removed after.
+folder="$HOME/.cache/atelier-browser-check-$$"
+mkdir -p -- "$folder"
+ATELIER_CHECK_FOLDER="${folder#"$HOME"/}" python3 scripts/browser/flows.py "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
 status=$?
 # Without the dev password line: never keep a password in a log (atelier-f3b2d63-N1).
 grep -v 'password' "$work/atelier.log" >.logs/browser-atelier.log

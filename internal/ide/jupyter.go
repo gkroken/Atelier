@@ -25,8 +25,10 @@ var JupyterLab = Definition{
 	Port:       8888,
 	Entrypoint: []string{"/bin/sh", "-c"},
 	Cmd: []string{`set -eu
-: "${ATELIER_HOME:?}" "${ATELIER_PREFIX:?}" "${ATELIER_PORT:?}"
-export JUPYTER_RUNTIME_DIR=/tmp/jupyter-runtime
+: "${ATELIER_HOME:?}" "${ATELIER_PREFIX:?}" "${ATELIER_PORT:?}" "${ATELIER_FOLDER:?}"
+` + FolderCheck + `export JUPYTER_RUNTIME_DIR=/tmp/jupyter-runtime
+# The file browser opens in the folder; the root stays the home, so the user can go up.
+rel=${ATELIER_FOLDER#"$ATELIER_HOME"}; rel=${rel#/}
 exec jupyter lab \
   --no-browser \
   --ServerApp.ip=0.0.0.0 \
@@ -34,6 +36,7 @@ exec jupyter lab \
   --ServerApp.port_retries=0 \
   --ServerApp.base_url="$ATELIER_PREFIX/" \
   --ServerApp.root_dir="$ATELIER_HOME" \
+  --FileContentsManager.preferred_dir="$rel" \
   --IdentityProvider.token= \
   --ServerApp.password= \
   --ServerApp.allow_remote_access=True`},

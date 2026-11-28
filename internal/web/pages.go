@@ -87,7 +87,7 @@ var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 {{with .Suspended}}<h2>Suspended · {{len .}}</h2><ul class="rows">{{range .}}{{template "row" .}}{{end}}</ul>{{end}}
 </main>
 {{define "row"}}<li id="s-{{.ID}}"><span class="mark" aria-hidden="true">{{.Mark}}</span>
-<div class="what"><div class="name">{{.Name}}</div><div class="meta">{{if .Named}}{{.IDE}} · {{end}}{{.Started}}{{if not .Busy}} · <a href="/rename?id={{.ID}}">Rename</a>{{end}}</div></div>
+<div class="what"><div class="name">{{.Name}}</div><div class="meta">{{if .Named}}{{.IDE}} · {{end}}{{with .Folder}}{{.}} · {{end}}{{.Started}}{{if not .Busy}} · <a href="/rename?id={{.ID}}">Rename</a>{{end}}</div></div>
 <span class="state {{.Class}}">{{.Icon}} {{.StateText}}</span>
 <div class="acts">{{if .Busy}}<button disabled>{{.StateText}}</button>
 {{else if .Running}}<a class="button primary" href="/open/{{.ID}}" target="atelier-{{.ID}}" rel="noopener">Open</a>
@@ -115,7 +115,8 @@ var newPage = page("new", "New session · Atelier", bar+`<main class="narrow">
 {{else}}<div class="cards">{{range $i, $p := .}}<label><input type="radio" name="profile" value="{{$p.Name}}"{{if eq $i 0}} checked{{end}}>{{$p.Title}} <span class="meta">{{$p.Spec}}</span></label>{{end}}</div>{{end}}
 {{if $.Limits.Grant.More}}<p class="meta">Need more? Ask your administrator about access to larger sizes.</p>{{end}}</fieldset>{{end}}
 <label class="field">Name <span class="meta">(optional)</span><input type="text" name="name" maxlength="{{.MaxName}}" placeholder="For example: Thesis chapter 3"></label>
-<p class="muted">Your home folder is available in the session.</p>
+<label>Folder <span class="meta">(optional)</span><input type="text" name="folder" maxlength="1024" placeholder="~/projects/thesis"></label>
+<p class="muted">The IDE opens in this folder. Your whole home folder is available in the session.</p>
 <div class="foot">{{template "count" .Limits}}<a class="button" href="/">Cancel</a><button class="primary"{{if .Off}} disabled{{end}}>Start session</button></div>
 </form></main>`+limitsParts)
 

@@ -67,8 +67,9 @@ type Record struct {
 	State       string
 	Created     time.Time
 	Since       time.Time // when it entered State (as Live reads it)
-	Name        string // as the user named it; empty: none
-	SuspendedBy string // while suspended: SuspendedBy*, or empty if not known
+	Name        string    // as the user named it; empty: none
+	Folder      string    // relative to the home; empty: the home
+	SuspendedBy string    // while suspended: SuspendedBy*, or empty if not known
 	// The profile it was started with and its limits; empty and zero without limits.
 	Profile string
 	CPUs    int

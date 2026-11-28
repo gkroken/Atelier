@@ -15,6 +15,7 @@ import (
 type row struct {
 	ID, Mark, IDE, Started   string
 	Name                     string // the user's name for it, else the IDE's title
+	Folder                   string // "~/projects/thesis"; empty for the home
 	Named                    bool
 	StateText, Icon, Class   string
 	Running, Suspended, Busy bool
@@ -32,6 +33,9 @@ func (f *Front) row(s launcher.Session) row {
 	r := row{ID: s.ID, Mark: d.Mark, IDE: d.Title, Started: "Started " + f.when(s.Started), Name: d.Title}
 	if s.Name != "" {
 		r.Name, r.Named = s.Name, true
+	}
+	if s.Folder != "" {
+		r.Folder = "~/" + s.Folder
 	}
 	switch {
 	case s.Doing != "":

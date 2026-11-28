@@ -10,12 +10,15 @@
 package ide
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Definition describes one IDE.
@@ -78,6 +81,48 @@ type Params struct {
 	User      string // the account's name, as in the container's /etc/passwd
 	Home      string // the home folder inside the container
 	Prefix    string // the session's URL prefix, "/s/<id>", no trailing slash
+	// Folder is where the IDE opens, relative to Home ("" for Home itself), as
+	// CleanFolder returns it. Definitions read $ATELIER_FOLDER, the absolute path.
+	Folder string
+}
+
+// ExitNoFolder is the exit code a definition's Cmd uses when $ATELIER_FOLDER isn't a
+// folder the user can open (FolderCheck); the launcher tells the user so.
+const ExitNoFolder = 66
+
+// FolderCheck is the line every definition's Cmd runs after its guards, as the user in the
+// container: home folders are private, so only there can Atelier see the folder. It is
+// a check for the user's sake, not a boundary: the container sees only the user's home
+// (ADR-0006), whatever the folder says.
+const FolderCheck = `[ -d "$ATELIER_FOLDER" ] && [ -x "$ATELIER_FOLDER" ] || { echo "atelier: no folder $ATELIER_FOLDER" >&2; exit 66; }
+`
+
+// MaxFolderLen bounds a folder path, in bytes.
+const MaxFolderLen = 1024
+
+// ErrFolder: a folder path CleanFolder refuses.
+var ErrFolder = errors.New("folder path not allowed")
+
+// CleanFolder turns what a user typed for a folder in their home into the clean
+// relative path Params.Folder wants: a leading "~/" or "/" and trailing slashes are
+// dropped, and "" or "~" is the home itself. It refuses "..", control characters and
+// over-long paths. Whether the folder exists is for FolderCheck.
+func CleanFolder(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "~")
+	s = strings.Trim(s, "/")
+	if s == "" || s == "." {
+		return "", nil
+	}
+	if len(s) > MaxFolderLen || strings.IndexFunc(s, unicode.IsControl) >= 0 || !utf8.ValidString(s) {
+		return "", ErrFolder
+	}
+	for _, seg := range strings.Split(s, "/") {
+		if seg == ".." {
+			return "", ErrFolder
+		}
+	}
+	return path.Clean(s), nil
 }
 
 // SessionEnv returns the full environment for a session: the definition's own entries, then
@@ -98,6 +143,7 @@ func (d Definition) SessionEnv(p Params) ([]string, error) {
 		"ATELIER_USER="+p.User,
 		"ATELIER_HOME="+p.Home,
 		"ATELIER_PREFIX="+p.Prefix,
+		"ATELIER_FOLDER="+path.Join(p.Home, p.Folder),
 		"ATELIER_PORT="+strconv.Itoa(d.Port),
 	), nil
 }
@@ -144,6 +190,9 @@ func (p Params) Validate() error {
 	}
 	if !PasswdSafe(p.Home) {
 		return fmt.Errorf("home %q: contains \":\" or a control character", p.Home)
+	}
+	if f, err := CleanFolder(p.Folder); err != nil || f != p.Folder {
+		return fmt.Errorf("folder %q: want a clean path inside the home", p.Folder)
 	}
 	if !prefixRE.MatchString(p.Prefix) {
 		return fmt.Errorf("prefix %q: want /segment[/segment...] with no trailing slash", p.Prefix)

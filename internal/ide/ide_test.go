@@ -1,10 +1,12 @@
 package ide
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -215,5 +217,73 @@ func TestCleanupRemovesOnlyItsSessionsFolder(t *testing.T) {
 				t.Errorf("cleanup with the folder already gone: %v", err)
 			}
 		})
+	}
+}
+
+func TestCleanFolder(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "~": "", "~/": "", "/": "", " . ": "", "projects": "projects", "~/projects/thesis/": "projects/thesis",
+		"/projects": "projects", "a//b/./c": "a/b/c", "Prosjekter/år 2026": "Prosjekter/år 2026", "a:b": "a:b",
+	} {
+		if got, err := CleanFolder(in); err != nil || got != want {
+			t.Errorf("CleanFolder(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"..", "../bob", "a/../../b", "~/../bob", "a/..", "a\nb", "a\x00b", "bad\xff", strings.Repeat("x", MaxFolderLen+1)} {
+		if _, err := CleanFolder(in); !errors.Is(err, ErrFolder) {
+			t.Errorf("CleanFolder(%q) accepted", in)
+		}
+	}
+	p := Params{SessionID: "abcdefgh", User: "alice", Home: "/home/alice", Prefix: "/s/abcdefgh", Folder: "a/../b"}
+	if _, err := RStudio.SessionEnv(p); err == nil {
+		t.Error("SessionEnv took an unclean folder")
+	}
+	p.Folder = "projects"
+	if env, err := RStudio.SessionEnv(p); err != nil || !slices.Contains(env, "ATELIER_FOLDER=/home/alice/projects") {
+		t.Errorf("env %v, %v", env, err)
+	}
+	p.Folder = ""
+	if env, _ := RStudio.SessionEnv(p); !slices.Contains(env, "ATELIER_FOLDER=/home/alice") {
+		t.Errorf("no folder: env %v", env)
+	}
+}
+
+// FolderCheck, run with sh: a folder passes; a missing folder, a file, or a folder the
+// user can't enter exits with ExitNoFolder.
+func TestFolderCheck(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	if !strings.Contains(FolderCheck, "exit "+strconv.Itoa(ExitNoFolder)) {
+		t.Fatal("FolderCheck doesn't exit with ExitNoFolder")
+	}
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "ok"), 0o755)
+	os.Mkdir(filepath.Join(dir, "locked"), 0o600)
+	os.WriteFile(filepath.Join(dir, "file"), nil, 0o644)
+	for name, want := range map[string]int{"ok": 0, "missing": ExitNoFolder, "file": ExitNoFolder, "locked": ExitNoFolder} {
+		if name == "locked" && os.Geteuid() == 0 {
+			continue // root enters anything
+		}
+		cmd := exec.Command("sh", "-c", FolderCheck+"exit 0")
+		cmd.Env = []string{"ATELIER_FOLDER=" + filepath.Join(dir, name), "PATH=/usr/bin:/bin"}
+		err := cmd.Run()
+		code := 0
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+		if code != want {
+			t.Errorf("%s: exit %d, want %d", name, code, want)
+		}
+	}
+}
+
+// Every built-in definition runs FolderCheck and opens in $ATELIER_FOLDER.
+func TestDefinitionsOpenTheFolder(t *testing.T) {
+	for _, d := range []Definition{RStudio, CodeServer, JupyterLab} {
+		if !strings.Contains(d.Cmd[0], FolderCheck) || !strings.Contains(d.Cmd[0], `"${ATELIER_FOLDER:?}"`) {
+			t.Errorf("%s doesn't check the folder", d.Name)
+		}
 	}
 }

@@ -23,8 +23,8 @@ var CodeServer = Definition{
 	Port:       8080,
 	Entrypoint: []string{"/bin/sh", "-c"},
 	Cmd: []string{`set -eu
-: "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}" "${ATELIER_PORT:?}"
-base="$ATELIER_HOME/.local/share/code-server"
+: "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}" "${ATELIER_PORT:?}" "${ATELIER_FOLDER:?}"
+` + FolderCheck + `base="$ATELIER_HOME/.local/share/code-server"
 data="$base/atelier/$ATELIER_SESSION_ID"
 mkdir -p "$base/User" "$base/extensions" "$data/User"
 for f in settings.json keybindings.json; do
@@ -38,7 +38,7 @@ exec /usr/bin/code-server \
   --disable-update-check \
   --user-data-dir "$data" \
   --extensions-dir "$base/extensions" \
-  "$ATELIER_HOME"`},
+  "$ATELIER_FOLDER"`},
 	StripPrefix: true,
 	Health:      Health{Path: "/healthz", MaxStatus: 299},
 	// The per-session user data folder (open editors, window state); settings,

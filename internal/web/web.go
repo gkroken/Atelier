@@ -229,7 +229,7 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			return
 		}
 		s, err := f.o.Launcher.StartWith(r.Context(), acct, def, launcher.StartOptions{
-			Profile: r.FormValue("profile"), Name: r.FormValue("name"),
+			Profile: r.FormValue("profile"), Name: r.FormValue("name"), Folder: r.FormValue("folder"),
 		})
 		if err != nil {
 			f.actionFailed(w, r, "start", acct.Name, err)
@@ -300,6 +300,12 @@ func (f *Front) actionFailed(w http.ResponseWriter, r *http.Request, action, use
 		status, msg = http.StatusConflict, "That session is busy with another action. Try again in a moment."
 	case errors.As(err, &atCap):
 		status, msg = http.StatusConflict, fmt.Sprintf("You're at your limit of %d running sessions. Suspend or quit one to start another.", atCap.Cap)
+	case errors.Is(err, ide.ErrFolder):
+		status, msg = http.StatusBadRequest, "That folder path can't be used. Give a folder inside your home folder, such as projects/thesis."
+	case errors.Is(err, launcher.ErrNoFolder) && action == "start":
+		status, msg = http.StatusBadRequest, "There's no such folder in your home folder, or you can't open it. Check the name, or leave it empty to start in your home folder."
+	case errors.Is(err, launcher.ErrNoFolder):
+		status, msg = http.StatusConflict, "This session's folder is gone from your home folder, or you can't open it, so it was left suspended. Put the folder back to resume it, or quit the session."
 	case errors.Is(err, launcher.ErrName):
 		status, msg = http.StatusBadRequest, fmt.Sprintf("That name can't be used. Use up to %d characters, on one line.", launcher.MaxNameLen)
 	case errors.Is(err, launcher.ErrProfile):
