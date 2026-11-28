@@ -72,6 +72,12 @@ func TestSuspendResumeRefusals(t *testing.T) {
 	l := newLauncherWith(be, st)
 	l.lookup = func(string) (ide.Definition, error) { return def, nil }
 	s, _ := l.Start(context.Background(), alice, def)
+	if _, ok := l.Get("bob", s.ID); ok {
+		t.Error("Get gives bob alice's session")
+	}
+	if got, ok := l.Get("alice", s.ID); !ok || got.ID != s.ID {
+		t.Errorf("Get for alice: %+v %v", got, ok)
+	}
 	if err := l.Suspend(context.Background(), "bob", s.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob suspends alice's session: %v", err)
 	}

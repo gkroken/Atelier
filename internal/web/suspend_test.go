@@ -14,6 +14,7 @@ func TestSuspendAndResumeFromTheWeb(t *testing.T) {
 	b := e.browser()
 	b.signIn("alice", "pw-a")
 	id := e.start(b)
+	b.open(id) // signed in on the sessions host too
 	if w := b.do("GET", mainOrigin+"/", nil, nil); !strings.Contains(w.Body.String(), `action="/suspend"`) {
 		t.Fatalf("home has no Suspend: %s", w.Body)
 	}
@@ -30,6 +31,15 @@ func TestSuspendAndResumeFromTheWeb(t *testing.T) {
 	}
 	if w := b.do("GET", sessOrigin+"/s/"+id+"/", nil, nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != mainOrigin+"/open/"+id {
 		t.Errorf("the session's URL while suspended: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	nav := map[string]string{"Sec-Fetch-Mode": "navigate"}
+	if w := b.do("GET", sessOrigin+"/s/"+id+"/", nil, nav); w.Code != http.StatusSeeOther {
+		t.Errorf("a navigation while suspended: %d", w.Code)
+	}
+	// An IDE asset isn't a page load: it gets the proxy's 404, not a redirect
+	// (atelier-b769894-N1).
+	if w := b.do("GET", sessOrigin+"/s/"+id+"/app.js", nil, map[string]string{"Sec-Fetch-Mode": "no-cors"}); w.Code != http.StatusNotFound {
+		t.Errorf("an asset while suspended: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	if got := e.l.List("alice"); len(got) != 1 || got[0].State != "suspended" {
 		t.Fatalf("a GET resumed it: %+v", got)
@@ -65,8 +75,10 @@ func TestAnotherUserCantSuspendOrResume(t *testing.T) {
 	if w := bob.do("GET", mainOrigin+"/open/"+id, nil, nil); w.Code != http.StatusNotFound {
 		t.Errorf("bob /open/<alice's suspended>: %d", w.Code)
 	}
-	if w := bob.do("GET", sessOrigin+"/s/"+id+"/", nil, nil); w.Code != http.StatusNotFound {
-		t.Errorf("bob /s/<alice's suspended>/: %d %q", w.Code, w.Header().Get("Location"))
+	for _, mode := range []string{"", "navigate"} {
+		if w := bob.do("GET", sessOrigin+"/s/"+id+"/", nil, map[string]string{"Sec-Fetch-Mode": mode}); w.Code != http.StatusNotFound {
+			t.Errorf("bob /s/<alice's suspended>/ (mode %q): %d %q", mode, w.Code, w.Header().Get("Location"))
+		}
 	}
 	if got := e.l.List("alice"); got[0].State != "suspended" {
 		t.Errorf("alice's session is %s", got[0].State)

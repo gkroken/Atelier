@@ -402,6 +402,17 @@ func (l *Launcher) storeOp(ctx context.Context, what, id string, op func(context
 }
 
 // List returns user's sessions, oldest first. Never anyone else's.
+// Get returns user's session id, if they have one by that id: a copy, as List gives.
+func (l *Launcher) Get(user, id string) (Session, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, ok := l.sessions[id]
+	if !ok || s.Owner != user {
+		return Session{}, false
+	}
+	return *s, true
+}
+
 func (l *Launcher) List(user string) []Session {
 	l.mu.Lock()
 	defer l.mu.Unlock()

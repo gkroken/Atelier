@@ -275,12 +275,7 @@ func (f *Front) owned(user, id string) (launcher.Session, bool) {
 	if !session.ValidID(id) {
 		return launcher.Session{}, false
 	}
-	for _, s := range f.o.Launcher.List(user) {
-		if s.ID == id {
-			return s, true
-		}
-	}
-	return launcher.Session{}, false
+	return f.o.Launcher.Get(user, id)
 }
 
 // actionFailed tells the user why a quit, suspend or resume didn't happen, in words
@@ -462,11 +457,13 @@ func (f *Front) sessions(w http.ResponseWriter, r *http.Request) {
 		// Not signed in on this host: a page load goes round the main host for a ticket
 		// (sign-in first if needed). Anything else gets the proxy's 404.
 		// A page load of one of your sessions that is suspended goes there too, to be
-		// offered the resume.
+		// offered the resume. Only a navigation (or a client without fetch metadata)
+		// is checked, not every script and image the IDE loads (atelier-b769894-N1).
 		if r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") != "cors" {
 			id, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, proxy.Prefix), "/")
 			user, ok := Identify(f.o.Logins)(r)
-			if session.ValidID(id) && (!ok || f.suspended(user, id)) {
+			mode := r.Header.Get("Sec-Fetch-Mode")
+			if session.ValidID(id) && (!ok || ((mode == "" || mode == "navigate") && f.suspended(user, id))) {
 				http.Redirect(w, r, f.mainOrigin+"/open/"+id, http.StatusSeeOther)
 				return
 			}
