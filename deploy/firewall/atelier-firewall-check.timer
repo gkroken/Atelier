@@ -1,0 +1,11 @@
+# Every minute: is Atelier's firewall table still loaded? See atelier-firewall-check.service.
+[Unit]
+Description=Check every minute that Atelier's host firewall is loaded
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

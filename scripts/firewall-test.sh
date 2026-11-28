@@ -8,6 +8,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 rules=${RULES:-$root/deploy/firewall/atelier.nft}
+load=$root/deploy/firewall/atelier-firewall-load
 
 if [[ ${1:-} != inner ]]; then
   if ! command -v nft >/dev/null || ! unshare -rn true 2>/dev/null; then
@@ -73,12 +74,15 @@ at "$outside" ip addr add 169.254.169.254/32 dev lo
 ip route add 169.254.169.254/32 via 10.98.0.2
 
 # What Docker would add: a port published on the host, and masquerading to the outside.
-nft -f - <<'NAT'
+docker_like() {
+  nft -f - <<'NAT'
 table ip docker-like {
   chain prerouting { type nat hook prerouting priority dstnat; fib daddr type local tcp dport 8080 dnat to 10.97.0.2:80; }
   chain postrouting { type nat hook postrouting priority srcnat; oifname "o0" masquerade; }
 }
 NAT
+}
+docker_like
 
 listen 8787 "$session"      # the IDE
 listen 80 "$other"          # a container behind the published port
@@ -103,8 +107,10 @@ at "$outside" ip route add 10.99.0.0/24 via 10.98.0.1
 [[ $fail == 0 ]] || { echo "firewall: the test's own network is broken"; exit 1; }
 
 # The Atelier account is uid 0 here (the only one a user namespace maps).
-nft -D session_bridge=atelier0 -D atelier_user=0 -f "$rules"
-nft -D session_bridge=atelier0 -D atelier_user=0 -f "$rules" # reloading is safe
+# Loaded as the units load it: atelier-firewall-load, with the settings in the environment.
+export ATELIER_FIREWALL_RULES=$rules SESSION_BRIDGE=atelier0 ATELIER_USER=0
+"$load"
+"$load" # reloading is safe
 expect open "Atelier -> session" 10.99.0.2 8787
 expect blocked "session -> host service on 0.0.0.0 (gateway address)" 10.99.0.1 5432 "$session"
 expect blocked "session -> host service on 0.0.0.0 (another host address)" 10.98.0.1 5432 "$session"
@@ -116,8 +122,24 @@ expect blocked "another container -> session" 10.99.0.2 8787 "$other"
 expect open "outside -> published port (no session involved: untouched)" 10.98.0.1 8080 "$outside"
 
 # Another account: the same rules naming a uid that isn't ours.
-nft -D session_bridge=atelier0 -D atelier_user=4242 -f "$rules"
+ATELIER_USER=4242 "$load"
 expect blocked "another host account -> session" 10.99.0.2 8787
+
+# A whole-ruleset flush (nftables.service's reload starts with "flush ruleset", and so
+# can a hand-run nft) removes the table: the deny paths open (atelier-b9b3757-F1)...
+nft flush ruleset
+docker_like
+expect open "after a ruleset flush, before the check: session -> host" 10.99.0.1 5432 "$session"
+# ...until the check timer's command puts it back.
+msg=$("$load" --if-missing 2>&1)
+[[ $msg == *"was gone"* ]] || { echo "firewall: the check didn't say it reloaded: $msg"; fail=1; }
+expect blocked "after the check: session -> host" 10.99.0.1 5432 "$session"
+expect blocked "after the check: session -> published port" 10.99.0.1 8080 "$session"
+expect open "after the check: Atelier -> session" 10.99.0.2 8787
+# With the table there, the check does nothing and says nothing.
+before=$(nft list table inet atelier)
+msg=$("$load" --if-missing 2>&1)
+[[ -z $msg && $(nft list table inet atelier) == "$before" ]] || { echo "firewall: the check touched a loaded table: $msg"; fail=1; }
 
 [[ $fail == 0 ]] && echo "firewall: ok"
 exit $fail

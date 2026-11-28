@@ -20,21 +20,31 @@ Every rule matches only the session bridge (`docker.bridge` in atelier.yaml, def
 
 ```sh
 install -D -m 0644 atelier.nft /etc/atelier/atelier.nft
-install -m 0644 atelier-firewall.service /etc/systemd/system/
+install -m 0755 atelier-firewall-load /usr/local/sbin/
+install -m 0644 atelier-firewall.service atelier-firewall-check.service \
+  atelier-firewall-check.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now atelier-firewall
+systemctl enable --now atelier-firewall atelier-firewall-check.timer
 ```
 
 If Atelier runs as an account other than `atelier`, or `docker.bridge` isn't
-`atelier0`, set them with `systemctl edit atelier-firewall`:
+`atelier0`, say so in `/etc/atelier/firewall.env`, then
+`systemctl reload atelier-firewall`:
 
-```ini
-[Service]
-Environment=ATELIER_USER=svc-atelier
-Environment=SESSION_BRIDGE=atelier0
+```sh
+ATELIER_USER=svc-atelier
+SESSION_BRIDGE=atelier0
 ```
 
-The unit reloads after `nftables.service`, whose ruleset starts with `flush ruleset`.
+**Staying loaded.** Anything that flushes the whole ruleset removes this table too.
+`nftables.service` does that when it starts and reloads, so the unit loads after its
+start and reloads after its reload (`ReloadPropagatedFrom=`). For flushes systemd
+doesn't see (a hand-run `nft flush ruleset`, a tool that replaces the whole ruleset),
+`atelier-firewall-check.timer` checks every minute and loads the table again, with a
+line in the journal (`journalctl -u atelier-firewall-check`). So such a flush leaves
+sessions unprotected for up to a minute: don't flush the ruleset on an Atelier host;
+reload what you changed instead. The check does nothing while you've stopped
+`atelier-firewall` on purpose.
 
 ## Check it (as root, after Atelier has started a session once)
 

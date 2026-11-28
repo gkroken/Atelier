@@ -287,7 +287,7 @@ coder under the user's instruction to follow its recommendation while the user w
 
 **Amended 2026-11-28 — the host firewall (spine #2d).** The rows marked "spine #2" are
 held by `deploy/firewall/atelier.nft`, an nftables table (`inet atelier`) the admin
-installs once with `atelier-firewall.service`; Atelier runs without root and can't
+installs once with `atelier-firewall.service` (deploy/firewall/README.md); Atelier runs without root and can't
 install or read it. Every rule matches the session bridge by name, which is why the
 network's bridge is named (`docker.bridge`, default `atelier0`; the backend refuses a
 session network on another bridge). Input from the bridge: only replies (session ->
@@ -302,6 +302,12 @@ on a real host, as root. The metadata row is now held too, not only on cloud VMs
 **Rejected:** Atelier managing the rules itself (needs CAP_NET_ADMIN, which the
 non-root service account must not have, ADR-0017); iptables rules in DOCKER-USER (only
 the forward path, and nft is what current distributions ship).
+Staying loaded (atelier-b9b3757-F1): a whole-ruleset flush removes the table, and
+`nftables.service` flushes on start and reload. The unit loads after its start and
+reloads after its reload (`ReloadPropagatedFrom=`), and `atelier-firewall-check.timer`
+loads the table again within a minute after a flush systemd doesn't see; both run
+`atelier-firewall-load`. The namespace test flushes the ruleset and checks that the
+check restores every deny.
 
 ---
 

@@ -1,19 +1,21 @@
 # Loads Atelier's host firewall for the session network (ADR-0015); see README.md.
-# Change the bridge or account with: systemctl edit atelier-firewall
+# Settings: /etc/atelier/firewall.env (SESSION_BRIDGE, ATELIER_USER).
 [Unit]
 Description=Atelier host firewall for the session network
+# nftables.service's start and reload both begin with "flush ruleset", which removes
+# this table too: load after its start, and reload after its reload
+# (atelier-b9b3757-F1). PartOf covers its stop and restart.
 After=nftables.service
-# nftables.service starts with "flush ruleset": reload after it.
 PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
 Before=docker.service atelier.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-Environment=SESSION_BRIDGE=atelier0
-Environment=ATELIER_USER=atelier
-ExecStart=/usr/sbin/nft -D session_bridge=${SESSION_BRIDGE} -D atelier_user=${ATELIER_USER} -f /etc/atelier/atelier.nft
-ExecReload=/usr/sbin/nft -D session_bridge=${SESSION_BRIDGE} -D atelier_user=${ATELIER_USER} -f /etc/atelier/atelier.nft
+EnvironmentFile=-/etc/atelier/firewall.env
+ExecStart=/usr/local/sbin/atelier-firewall-load
+ExecReload=/usr/local/sbin/atelier-firewall-load
 ExecStop=/usr/sbin/nft delete table inet atelier
 
 [Install]

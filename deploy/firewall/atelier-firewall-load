@@ -1,0 +1,29 @@
+#!/bin/sh
+# Loads Atelier's nftables table for the session network (ADR-0015; README.md here).
+#
+#   atelier-firewall-load               load (or reload) the table
+#   atelier-firewall-load --if-missing  load it only if it is gone, and say so
+#
+# --if-missing is for atelier-firewall-check.timer: anything that flushes the whole
+# ruleset (nftables.service's reload, a hand-run "nft flush ruleset") also removes this
+# table, and the timer puts it back.
+#
+# Settings, from the environment (atelier-firewall*.service read /etc/atelier/firewall.env):
+#   SESSION_BRIDGE         atelier.yaml's docker.bridge          default atelier0
+#   ATELIER_USER           the account Atelier runs as           default atelier
+#   ATELIER_FIREWALL_RULES the ruleset                           default /etc/atelier/atelier.nft
+set -eu
+rules=${ATELIER_FIREWALL_RULES:-/etc/atelier/atelier.nft}
+bridge=${SESSION_BRIDGE:-atelier0}
+user=${ATELIER_USER:-atelier}
+
+if [ "${1:-}" = --if-missing ]; then
+  if nft list table inet atelier >/dev/null 2>&1; then
+    exit 0
+  fi
+  echo "atelier-firewall: the inet atelier table was gone (was the ruleset flushed?); loading it again" >&2
+elif [ $# -gt 0 ]; then
+  echo "usage: atelier-firewall-load [--if-missing]" >&2
+  exit 2
+fi
+exec nft -D session_bridge="$bridge" -D atelier_user="$user" -f "$rules"

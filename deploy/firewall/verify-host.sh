@@ -17,6 +17,7 @@
 #   session -> the internet                       reported (allowed, if the host has it)
 #   Atelier's account -> session                  reaches it
 #   another host account (nobody) -> session      blocked
+#   atelier-firewall.service, its check timer     active
 #
 # Environment: ATELIER_USER (default atelier), NETWORK (atelier-sessions),
 # BRIDGE (atelier0). Exits non-zero if any check fails.
@@ -85,6 +86,9 @@ except socket.timeout: print("blocked")
 except OSError: print("closed")' "$ip"
 }
 
+for unit in atelier-firewall.service atelier-firewall-check.timer; do
+  check "$unit" active "$(systemctl is-active "$unit" 2>/dev/null)"
+done
 check "session -> host service on 0.0.0.0 (gateway $gw:$hostport)" blocked "$(from_session "$gw" "$hostport")"
 check "session -> port published on the host ($gw:$pubport)" blocked "$(from_session "$gw" "$pubport")"
 meta=$(from_session 169.254.169.254 80)

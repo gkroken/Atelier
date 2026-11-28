@@ -1,0 +1,12 @@
+# Puts Atelier's firewall table back if something flushed the ruleset outside systemd
+# (a hand-run "nft flush ruleset", a tool that replaces the whole ruleset). Run by
+# atelier-firewall-check.timer; does nothing while atelier-firewall.service is stopped.
+[Unit]
+Description=Check that Atelier's host firewall is loaded
+After=atelier-firewall.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/atelier/firewall.env
+ExecCondition=/bin/systemctl is-active --quiet atelier-firewall.service
+ExecStart=/usr/local/sbin/atelier-firewall-load --if-missing
