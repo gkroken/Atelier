@@ -106,7 +106,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool)})
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -119,7 +119,7 @@ func run() error {
 		MainHost: cfg.Server.MainHost, SessionsHost: cfg.Server.SessionsHost, HTTPS: certs != nil,
 		Launcher: l, Logins: logins, Password: auth.password, Accounts: account.Host.Resolve,
 		OIDC: auth.oidc, OIDCName: auth.oidcName, AccountCheck: auth.accountCheck,
-		DevBanner: cfg.Auth.Dev != nil, Logger: log,
+		DevBanner: cfg.Auth.Dev != nil, Logger: log, Audit: events,
 	})
 
 	ln, err := net.Listen("tcp", cfg.Server.Listen)

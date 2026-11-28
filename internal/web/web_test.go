@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gkroken/Atelier/internal/account"
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/auth/pam"
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/ide"
@@ -108,11 +109,30 @@ type env struct {
 	l      *launcher.Launcher
 	slept  []time.Duration
 	ideGot []string // Cookie headers the IDE received
+	audit  *recorder
+}
+
+// recorder keeps audit events.
+type recorder struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recorder) Record(e audit.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+}
+
+func (r *recorder) all() []audit.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]audit.Event(nil), r.events...)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}}
+	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}}
 	var mu sync.Mutex
 	ideSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
@@ -131,10 +151,10 @@ func newEnv(t *testing.T) *env {
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := login.New()
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore()})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
-		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet,
+		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,
 		IDEs: func() []string { return []string{"fake"} },
 		LookupIDE: func(name string) (ide.Definition, error) {
 			if name == "fake" {

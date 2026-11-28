@@ -145,6 +145,7 @@ func (f *Front) oidcStart(w http.ResponseWriter, r *http.Request) {
 	to, err := f.o.OIDC.AuthURL(ctx, fl.Flow)
 	if err != nil {
 		f.o.Logger.Error("OIDC sign-in could not reach the provider", "err", err)
+		f.refused(r, "", "oidc", "unavailable")
 		f.signinError(w, http.StatusServiceUnavailable, next, "Sign-in with "+f.oidcName()+" is unavailable right now. Try again in a minute.")
 		return
 	}
@@ -202,12 +203,14 @@ func (f *Front) oidcCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.o.Logger.Info("OIDC callback refused: no matching sign-in in progress in this browser", "addr", clientAddr(r))
+		f.refused(r, "", "oidc", "no_flow")
 		f.signinError(w, http.StatusBadRequest, "/", "That sign-in took too long or was already used. Start again.")
 		return
 	}
 	next := fl.Next
 	if e := q.Get("error"); e != "" {
 		f.o.Logger.Info("OIDC sign-in refused by the provider", "error", clip(e), "description", clip(q.Get("error_description")), "addr", clientAddr(r))
+		f.refused(r, "", "oidc", "provider_refused")
 		f.signinError(w, http.StatusForbidden, next, f.oidcName()+" didn't sign you in. Try again, or ask your administrator.")
 		return
 	}
@@ -216,12 +219,14 @@ func (f *Front) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	addrKey := "addr:" + clientAddr(r)
 	if ok, _ := f.addrs.Try(addrKey); !ok {
 		f.o.Logger.Warn("OIDC sign-in refused: too many attempts from this address", "addr", clientAddr(r))
+		f.refused(r, "", "oidc", "rate_limited_address")
 		f.signinError(w, http.StatusTooManyRequests, next, "Too many sign-in attempts from here. Wait a few minutes, then try again.")
 		return
 	}
 	unavailable := func(what string, err error) {
 		f.addrs.Refund(addrKey) // not the person's doing
 		f.o.Logger.Error("OIDC sign-in: "+what, "err", err)
+		f.refused(r, "", "oidc", "unavailable")
 		f.signinError(w, http.StatusServiceUnavailable, next, "Sign-in is unavailable right now. Try again in a minute.")
 	}
 
@@ -232,6 +237,7 @@ func (f *Front) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 	case errors.Is(err, oidc.ErrInvalid):
 		f.o.Logger.Warn("OIDC sign-in refused", "addr", clientAddr(r), "why", err)
+		f.refused(r, "", "oidc", "invalid_token")
 		f.signinError(w, http.StatusForbidden, next, "Sign-in with "+f.oidcName()+" failed. Try again, or ask your administrator.")
 		return
 	default:
@@ -245,6 +251,7 @@ func (f *Front) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, account.ErrNoAccount), errors.Is(err, account.ErrRefused):
 		f.addrs.Refund(addrKey) // a real person the provider vouched for, not a guess
 		f.o.Logger.Warn("OIDC sign-in: no usable account", "user", id.Username, "sub", id.Subject, "why", err)
+		f.refused(r, id.Username, "oidc", "no_account")
 		f.signinError(w, http.StatusForbidden, next, "You signed in as "+id.Username+", but that name has no account on this server. Ask your administrator.")
 		return
 	default:
@@ -256,6 +263,7 @@ func (f *Front) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, pam.ErrAccount):
 		f.addrs.Refund(addrKey)
 		f.o.Logger.Warn("OIDC sign-in: account may not sign in", "user", acct.Name, "sub", id.Subject)
+		f.refused(r, acct.Name, "oidc", "account_not_allowed")
 		f.signinError(w, http.StatusForbidden, next, "The account "+acct.Name+" may not sign in here right now. Ask your administrator.")
 		return
 	default:

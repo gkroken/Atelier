@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/proxy"
 )
@@ -89,6 +90,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 				settled[sid] = true
 				adopted++
 				l.log.Info("session adopted", "session", sid, "owner", r.Owner, "ide", r.IDE)
+				l.record(audit.SessionAdopted, r.Owner, sid, "ide", r.IDE, "container", c.ID)
 				continue
 			}
 			l.log.Warn("session can't be resumed; removing its container", "session", sid, "err", err)
@@ -105,6 +107,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			}
 			if l.remove(ctx, sid, c.ID) {
 				l.storeOp(ctx, "record quit", sid, func(c context.Context) error { return l.store.End(c, sid, EndQuit) })
+				l.record(audit.SessionQuit, r.Owner, sid, "finished_at_startup", "true")
 				settled[sid] = true
 				finished++
 			} else {
@@ -119,6 +122,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			continue
 		}
 		removed++
+		l.record(audit.ContainerRemoved, c.Labels[OwnerLabel], sid, "container", c.ID, "why", "leftover at startup")
 		if ok && r.ContainerID == c.ID {
 			hadContainer[sid] = true
 		}
@@ -138,6 +142,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		}
 		id := r.ID
 		l.storeOp(ctx, "record session ended", id, func(c context.Context) error { return l.store.End(c, id, reason) })
+		l.record(audit.SessionEnded, r.Owner, id, "reason", reason, "at", "startup")
 		ended++
 	}
 	l.log.Info("sessions reconciled", "adopted", adopted, "quits_finished", finished, "containers_removed", removed, "rows_ended", ended)

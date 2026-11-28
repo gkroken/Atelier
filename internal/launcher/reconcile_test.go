@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/ide"
 )
@@ -490,5 +492,79 @@ func TestAdoptedRouteIsAsStarted(t *testing.T) {
 	}
 	if got[0].ID != s.ID {
 		t.Errorf("adopted %s", got[0].ID)
+	}
+}
+
+type recorder struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recorder) Record(e audit.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+}
+
+func (r *recorder) kinds(session string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, e := range r.events {
+		if e.Session == session {
+			out = append(out, e.Kind+":"+e.Account+":"+e.Detail["reason"])
+		}
+	}
+	return out
+}
+
+// What startup did to each session is in the audit log: adopted, leftover container
+// removed, ended (and why).
+func TestReconcileIsAudited(t *testing.T) {
+	be, st := newFakeBackend(), NewMemStore()
+	def, _ := ideServer(t, 200)
+	first := newLauncherWith(be, st)
+	kept, _ := first.Start(context.Background(), alice, def)
+	gone, _ := first.Start(context.Background(), alice, def)
+	be.mu.Lock()
+	delete(be.specs, gone.ContainerID)
+	be.mu.Unlock()
+	stray, _ := be.Create(context.Background(), backend.Spec{Image: "fake:1", UID: 4321, GID: 4322,
+		Home:   backend.Mount{Source: "/home/alice", Target: "/home/alice"},
+		Labels: map[string]string{SessionLabel: "aaaaaaaaaaaaaaaaaaaaaaaaaa", OwnerLabel: "alice"}})
+	_ = stray
+
+	rec := &recorder{}
+	l := restarted(be, st, def)
+	l.opts.Audit = rec
+	if err := l.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for sid, want := range map[string]string{
+		kept.ID:                      "session_adopted:alice:",
+		gone.ID:                      "session_ended:alice:failed",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaa": "container_removed:alice:",
+	} {
+		if got := rec.kinds(sid); len(got) != 1 || got[0] != want {
+			t.Errorf("session %s: %v, want [%s]", sid, got, want)
+		}
+	}
+}
+
+func TestFailedStartIsAudited(t *testing.T) {
+	be := newFakeBackend()
+	def, _ := ideServer(t, 503) // never healthy
+	l := newLauncherWith(be, NewMemStore())
+	rec := &recorder{}
+	l.opts.Audit = rec
+	l.Start(context.Background(), alice, def)
+	sid := be.removedSpecs[0].Labels[SessionLabel]
+	if got := rec.kinds(sid); len(got) != 1 || got[0] != "session_start_failed:alice:" {
+		t.Errorf("events %v", got)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.events[0].Detail["error"] == "" {
+		t.Error("no error in the event")
 	}
 }

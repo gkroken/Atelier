@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/ide"
 	"github.com/gkroken/Atelier/internal/proxy"
@@ -54,6 +55,9 @@ type Options struct {
 	Logger        *slog.Logger
 	// Store keeps sessions across restarts (spine #3). Required.
 	Store Store
+	// Audit records session starts, failed starts, quits, and what Reconcile did.
+	// Default: nothing.
+	Audit audit.Recorder
 }
 
 // Launcher manages sessions on one backend.
@@ -89,6 +93,9 @@ func New(be backend.Backend, identify Identify, opts Options) *Launcher {
 	}
 	if opts.Store == nil {
 		panic("launcher: Options.Store is required")
+	}
+	if opts.Audit == nil {
+		opts.Audit = audit.Nop{}
 	}
 	l := &Launcher{
 		be: be, store: opts.Store, identify: identify, lookup: ide.Lookup, opts: opts, log: log, cleanupTimeout: defaultCleanupTimeout,
@@ -165,6 +172,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 	cid, err := l.be.Create(ctx, spec)
 	if err != nil {
 		ended()
+		l.record(audit.SessionStartFailed, acct.Name, id, "ide", def.Name, "error", err.Error())
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
 	}
 	fail := func(err error) (*Session, error) {
@@ -176,6 +184,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 		} else {
 			ended()
 		}
+		l.record(audit.SessionStartFailed, acct.Name, id, "ide", def.Name, "container", cid, "error", err.Error())
 		return nil, fmt.Errorf("start %s session for %s: %w", def.Name, acct.Name, err)
 	}
 	if err := l.be.Start(ctx, cid); err != nil {
@@ -205,6 +214,7 @@ func (l *Launcher) Start(ctx context.Context, acct Account, def ide.Definition) 
 	l.sessions[id] = s
 	l.mu.Unlock()
 	l.log.Info("session started", "session", id, "owner", acct.Name, "ide", def.Name)
+	l.record(audit.SessionStart, acct.Name, id, "ide", def.Name, "image", def.Image, "image_id", st.Image, "container", cid)
 	return s, nil
 }
 
@@ -329,7 +339,20 @@ func (l *Launcher) Quit(ctx context.Context, user, id string) error {
 	}
 	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, EndQuit) })
 	l.log.Info("session quit", "session", id, "owner", user)
+	l.record(audit.SessionQuit, user, id)
 	return nil
+}
+
+// record writes an audit event about a session: details are key, value pairs.
+func (l *Launcher) record(kind, owner, id string, kv ...string) {
+	var d map[string]string
+	if len(kv) > 0 {
+		d = make(map[string]string, len(kv)/2)
+		for i := 0; i+1 < len(kv); i += 2 {
+			d[kv[i]] = kv[i+1]
+		}
+	}
+	l.opts.Audit.Record(audit.Event{Kind: kind, Account: owner, Session: id, Detail: d})
 }
 
 // storeOp runs one Store write with its own bound, logging a failure: for writes a

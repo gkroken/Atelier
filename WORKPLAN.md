@@ -7,8 +7,9 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-07):** spines #0, #1 and #1b done on the dev host; the re-measure
-on the work server is owed. **NEXT = spine #2** (sign-in; needs `gcc` and `libpam0g-dev` on the dev host).
+**Current status (2026-11-28):** spines #0, #1, #1b and #3 done; #2 done except trying
+OIDC against a real provider; #5 started (Init, quit cleanup). **NEXT = spine #5**
+(suspend/resume, idle detection), then #4. The re-measure on the work server is owed.
 
 ---
 
@@ -159,13 +160,14 @@ Dependency-ordered. Each item lists what "done" means.
   (`pw_name`), never what the user typed: a test signs in to one account under two
   spellings (`alice`, `ALICE` or `alice@corp`) and sees one session list
   (atelier-3b90b60-N3).
-- [~] **#3 Schema.** (Plan in `docs/design/schema.md`, accepted 2026-11-28: profiles,
+- [x] **#3 Schema.** (Plan in `docs/design/schema.md`, accepted 2026-11-28: profiles,
   grants, images and caps stay in `atelier.yaml`, read-only in the UI; pgx v5; ended
   sessions and events kept 400 days by default, configurable; sign-ins persist as token
-  hashes. Done: migrations, the database config, sessions stored and reconciled on
-  startup with a live restart test; shutdown leaves sessions running; sign-ins persisted
-  as hashes and re-checked against the OS on restart. Left: the events writer and the
-  retention prune.) PostgreSQL schema for accounts, sessions, image pulls, logins, events;
+  hashes. Done 2026-11-28: migrations 0001-0003, the database config, sessions stored
+  and reconciled on startup with a live restart test, shutdown leaves sessions running;
+  sign-ins persisted and re-checked against the OS on restart; the audit log (sign-in,
+  refusals, sign-out, session start/fail/quit, reconcile) and the daily retention
+  prune.) PostgreSQL schema for accounts, sessions, image pulls, logins, events;
   migrations. *Done:* migrations run forward from empty; schema reviewed before anything
   depends on it. On startup Atelier reconciles containers labelled `atelier.session` with
   the stored sessions: it adopts the known ones and removes the rest, including a

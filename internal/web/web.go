@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/gkroken/Atelier/internal/account"
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/auth/pam"
 	"github.com/gkroken/Atelier/internal/ide"
 	"github.com/gkroken/Atelier/internal/launcher"
@@ -94,6 +95,8 @@ type Options struct {
 	LookupIDE  func(name string) (ide.Definition, error)
 	MinFailure time.Duration
 	Logger     *slog.Logger
+	// Audit records sign-ins, refused sign-ins and sign-outs. Default: nothing.
+	Audit audit.Recorder
 }
 
 // Front is the HTTP handler.
@@ -128,6 +131,9 @@ func Identify(logins *login.Store) launcher.Identify {
 func New(o Options) *Front {
 	if o.MinFailure == 0 {
 		o.MinFailure = DefaultMinFailure
+	}
+	if o.Audit == nil {
+		o.Audit = audit.Nop{}
 	}
 	if o.OIDC != nil && o.AccountCheck == nil {
 		panic("web: Options.OIDC needs Options.AccountCheck")
@@ -188,6 +194,7 @@ func (f *Front) main(w http.ResponseWriter, r *http.Request) {
 		if l, ok := f.signedIn(r); ok {
 			f.o.Logins.End(l)
 			f.o.Logger.Info("signed out", "user", l.Account.Name)
+			f.record(r, audit.SignOut, l.Account.Name)
 		}
 		http.SetCookie(w, f.cookie(MainCookie, "", -1))
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
@@ -280,6 +287,7 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 	addrKey := "addr:" + clientAddr(r)
 	if ok, _ := f.addrs.Try(addrKey); !ok {
 		f.o.Logger.Warn("sign-in refused: too many attempts from this address", "addr", clientAddr(r))
+		f.refused(r, user, "password", "rate_limited_address")
 		fail(http.StatusTooManyRequests, "Too many sign-in attempts from here. Wait a few minutes, then try again.")
 		return
 	}
@@ -294,11 +302,13 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 	case errors.Is(err, account.ErrNoAccount), errors.Is(err, account.ErrRefused):
 		f.o.Logger.Info("sign-in failed: no usable account", "user", user, "addr", clientAddr(r), "why", err)
+		f.refused(r, user, "password", "no_account")
 		fail(http.StatusUnauthorized, "Wrong user name or password.")
 		return
 	default: // NSS (SSSD) didn't answer
 		f.addrs.Refund(addrKey)
 		f.o.Logger.Error("sign-in could not look up the account", "user", user, "err", err)
+		f.refused(r, user, "password", "unavailable")
 		fail(http.StatusServiceUnavailable, "Sign-in is unavailable right now. Try again in a minute.")
 		return
 	}
@@ -306,6 +316,7 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 	if ok, _ := f.names.Try(nameKey); !ok {
 		f.addrs.Refund(addrKey) // this attempt never reached a password check
 		f.o.Logger.Warn("sign-in refused: too many attempts for this account", "user", pre.Name, "addr", clientAddr(r))
+		f.refused(r, pre.Name, "password", "rate_limited_account")
 		fail(http.StatusTooManyRequests, "Too many attempts for this user name. Wait a few minutes, then try again.")
 		return
 	}
@@ -317,12 +328,18 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 	case errors.Is(err, pam.ErrAuth), errors.Is(err, pam.ErrAccount):
 		f.o.Logger.Info("sign-in failed", "user", pre.Name, "addr", clientAddr(r), "why", err)
+		reason := "wrong_password"
+		if errors.Is(err, pam.ErrAccount) {
+			reason = "account_not_allowed"
+		}
+		f.refused(r, pre.Name, "password", reason)
 		fail(http.StatusUnauthorized, "Wrong user name or password.")
 		return
 	default: // the directory is down, too busy, timed out, or misconfigured: not the user's doing
 		f.names.Refund(nameKey)
 		f.addrs.Refund(addrKey)
 		f.o.Logger.Error("sign-in could not check the password", "user", pre.Name, "err", err)
+		f.refused(r, pre.Name, "password", "unavailable")
 		fail(http.StatusServiceUnavailable, "Sign-in is unavailable right now. Try again in a minute.")
 		return
 	}
@@ -331,6 +348,7 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 	acct, err := f.o.Accounts(pamUser)
 	if err != nil || acct.Name != pre.Name {
 		f.o.Logger.Error("sign-in: PAM's user isn't the account looked up", "typed", user, "account", pre.Name, "pam", pamUser, "err", err)
+		f.refused(r, pre.Name, "password", "account_mismatch")
 		fail(http.StatusUnauthorized, "Wrong user name or password.")
 		return
 	}
@@ -346,9 +364,30 @@ func (f *Front) signIn(w http.ResponseWriter, r *http.Request) {
 func (f *Front) startLogin(w http.ResponseWriter, r *http.Request, acct account.Account, method string) {
 	if old, ok := f.signedIn(r); ok {
 		f.o.Logins.End(old)
+		f.record(r, audit.SignOut, old.Account.Name, "reason", "replaced_by_new_sign_in")
 	}
 	token, _ := f.o.Logins.Create(acct, method)
 	http.SetCookie(w, f.cookie(MainCookie, token, int(f.o.Logins.Max/time.Second)))
+	f.record(r, audit.SignIn, acct.Name, "method", method)
+}
+
+// record writes an audit event caused by r: details are key, value pairs. Never a
+// password, token or cookie.
+func (f *Front) record(r *http.Request, kind, acct string, kv ...string) {
+	var d map[string]string
+	if len(kv) > 0 {
+		d = make(map[string]string, len(kv)/2)
+		for i := 0; i+1 < len(kv); i += 2 {
+			d[kv[i]] = kv[i+1]
+		}
+	}
+	f.o.Audit.Record(audit.Event{Kind: kind, Account: acct, Addr: clientAddr(r), Detail: d})
+}
+
+// refused records a refused sign-in: who it was for (as typed, or the account once
+// known), how, and a short reason code.
+func (f *Front) refused(r *http.Request, who, method, reason string) {
+	f.record(r, audit.SignInRefused, who, "method", method, "reason", reason)
 }
 
 func (f *Front) signedIn(r *http.Request) (*login.Login, bool) {

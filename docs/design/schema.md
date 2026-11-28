@@ -169,6 +169,22 @@ block a request: a failed save leaves the sign-in working until the next restart
 and a failed sign-out delete is ended in memory at once and retried at every later
 write.
 
+## Audit events
+
+Recorded through `audit.Async` (a bounded queue, written in batches; recording never
+blocks a request and drops with a warning when the database can't keep up):
+
+| Kind | Account | Detail |
+|---|---|---|
+| `signin` | canonical name | `method` |
+| `signin_refused` | as typed, or the account once known (empty when unknown, e.g. an OIDC callback without its flow) | `method`, `reason`: `no_account`, `wrong_password`, `account_not_allowed`, `account_mismatch`, `rate_limited_address`, `rate_limited_account`, `unavailable`, `no_flow`, `provider_refused`, `invalid_token` |
+| `signout` | the account | `reason: replaced_by_new_sign_in` when a new sign-in on the browser ended it |
+| `session_start` / `session_start_failed` | owner | `ide`, `image`, `image_id`, `container` / `error` |
+| `session_quit` | owner | `finished_at_startup` when Reconcile finished it |
+| `session_adopted`, `session_ended`, `container_removed` | owner | what Reconcile did; `reason` for ended |
+
+Request events carry the client address. Never a password, token or cookie.
+
 ## Retention
 
 Ended sessions (`state = 'ended'`, by `ended_at`) and events (by `at`) older than the
