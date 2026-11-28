@@ -8,7 +8,7 @@
 # Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
 # run while any Atelier session container exists: its Atelier starts on an empty
 # database and would remove them as leftovers. Cleans up after itself: Atelier, the
-# database, and any session container it started.
+# database, and the session containers its Atelier started (only those).
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -31,13 +31,16 @@ pg=atelier-browser-pg-$$
 pid=
 cleanup() {
   [ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
-  # A session the flows didn't quit: remove it, and its per-session RStudio data that
-  # quitting would have removed.
-  for c in $(docker ps -aq --filter label=atelier.session --filter "label=atelier.owner=$USER"); do
-    id=$(docker inspect -f '{{index .Config.Labels "atelier.session"}}' "$c" 2>/dev/null)
-    docker rm -f "$c" >/dev/null 2>&1
-    [[ $id =~ ^[a-z0-9]+$ ]] && rm -rf -- "$HOME/.local/share/rstudio/atelier/$id"
-  done
+  # A session this run's Atelier started (its log names each one) that the flows didn't
+  # quit: remove it, and the per-session RStudio data quitting would have removed.
+  # Nothing else: not another Atelier's sessions (atelier-f3b2d63-N1).
+  if [ -f "$work/atelier.log" ]; then
+    for id in $(grep -o 'msg="session started" session=[a-z0-9]*' "$work/atelier.log" | sed 's/.*session=//' | sort -u); do
+      [[ $id =~ ^[a-z0-9]+$ ]] || continue
+      for c in $(docker ps -aq --filter "label=atelier.session=$id"); do docker rm -f "$c" >/dev/null 2>&1; done
+      rm -rf -- "$HOME/.local/share/rstudio/atelier/$id"
+    done
+  fi
   docker rm -f "$pg" >/dev/null 2>&1
   rm -rf "$work"
 }
@@ -67,7 +70,8 @@ for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "H
 
 python3 scripts/browser/flows.py "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
 status=$?
-cp "$work/atelier.log" .logs/browser-atelier.log
+# Without the dev password line: never keep a password in a log (atelier-f3b2d63-N1).
+grep -v 'password' "$work/atelier.log" >.logs/browser-atelier.log
 if [ $status -eq 0 ]; then
   echo "browser: ok — $(grep -c '^ok ' "$log") checks"
 else
