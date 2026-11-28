@@ -158,7 +158,11 @@ func run() error {
 	if err := l.Drain(shutdown); err != nil {
 		log.Warn("shutdown: a quit didn't finish in time; the next start finishes it")
 	}
-	if n := logins.Flush(shutdown); n > 0 {
+	// Its own bound: a slow quit that used up the shutdown deadline mustn't cost the
+	// last attempt at recording sign-outs (atelier-424d1cc-N1).
+	fctx, fcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer fcancel()
+	if n := logins.Flush(fctx); n > 0 {
 		log.Error("shutdown: sign-outs not recorded in the database; those sign-ins will work again after the restart until they expire", "count", n)
 	}
 	return nil
