@@ -297,6 +297,21 @@ Dependency-ordered. Each item lists what "done" means.
   once atelier.yaml exists. scripts/deb-check.sh installs, upgrades, removes,
   reinstalls and purges it on an Ubuntu 24.04 stand-in booting systemd. Releases on
   GitHub carry the package.
+- [~] **#12 One environment across the IDEs** (the user's request, 2026-11-29: "users
+  should have a seamless switch between all IDEs"). Packages a user installs land in
+  their home folder, per account, and stay. (a) R: the VS Code image is now built on
+  the RStudio image's base, so both run the same R on the same Ubuntu and share one
+  personal library; scripts/r-library-check.sh installs compiled packages in each and
+  loads them in the other (before: different R and Debian, stringi failing with
+  "libicui18n.so.74: cannot open shared object file"). Both images share one R
+  environment (images/r-setup.sh: system libraries with headers, knitr and rmarkdown;
+  a test keeps the block identical); scripts/r-packages-check.sh installs a list or a
+  project's packages and loads each in both (a team's real project: 117 CRAN packages,
+  all load; before the system libraries, 11 failed: odbc, RPostgres, sf, igraph and
+  what depends on them). Done. (b) Python: JupyterLab on
+  the same base and Python as VS Code, so ~/.local and project .venvs work in both.
+  (c) The first install.packages() doesn't ask about a personal library; a bare pip
+  install in VS Code says to make an environment instead of failing cryptically.
 
 ## 6. Non-goals for v1
 

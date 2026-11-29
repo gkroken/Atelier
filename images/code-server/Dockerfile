@@ -1,8 +1,17 @@
 # syntax=docker/dockerfile:1
-# VS Code (code-server) session image: the built-in definition's image plus the site's
-# settings. Build with scripts/build-images.sh (the build context is images/). BASE must
-# stay the definition's Image (internal/ide/codeserver.go); a test checks it.
+# VS Code (code-server) session image. Build with scripts/build-images.sh (the build
+# context is images/).
+#
+# It is the RStudio session image's base (R_BASE) with code-server added, so the two
+# IDEs run the same R build on the same Ubuntu, with the same libraries and package
+# repository: a package a user installs from one (into ~/R/<platform>-library/<R
+# version>, in their home) loads in the other. Two different bases made compiled
+# packages fail across them ("cannot open shared object file"). R_BASE must stay the
+# RStudio definition's Image (internal/ide/rstudio.go), and BASE, where code-server
+# comes from, the VS Code definition's Image (internal/ide/codeserver.go); a test
+# checks both.
 ARG BASE=codercom/code-server:4.145.2
+ARG R_BASE=rocker/rstudio:4.5
 # 1: R and krarkode; 0: neither. Nothing else (it names the krarkode-${R} stage below).
 ARG R=1
 # 1: Python, with VS Code's Python extension and debugger; 0: neither. Likewise.
@@ -45,38 +54,60 @@ ADD --checksum=sha256:f81a865c511a1c674d020d727b30b0cf499365fe0908ee1edbeb579f11
 FROM scratch AS quarto-0
 FROM quarto-${QUARTO} AS quarto
 
-FROM ${BASE}
+FROM ${BASE} AS code-server
+
+FROM ${R_BASE}
 USER root
 
-# The site's CA certificates (images/ca/*.crt), in the system store (git, curl) and for
-# Node, which code-server and its extensions run on and which ignores the system store.
+# ---- shared R environment: identical, line for line, in images/rstudio/Dockerfile and
+# images/code-server/Dockerfile (a test checks), so both images get the same layers and
+# the same R: a user switching IDE finds the same packages and system libraries. ----
+# The site's CA certificates (images/ca/*.crt), in the system store: R's downloads,
+# curl, git and apt use it. First, as a proxy that intercepts TLS needs it for the rest.
 COPY ca/ /tmp/atelier-ca/
 COPY --chmod=0755 ca-install.sh /usr/local/sbin/atelier-ca-install
 RUN /usr/local/sbin/atelier-ca-install
+# An internal CRAN mirror (Posit Package Manager or similar), if you have one. Empty:
+# the base image's (a dated snapshot of Posit's binary packages for this Ubuntu).
+ARG CRAN_URL=
+RUN if [ -n "$CRAN_URL" ]; then \
+      printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /usr/local/lib/R/etc/Rprofile.site; \
+    fi
+# System libraries R packages need, and knitr and rmarkdown (images/r-setup.sh).
+COPY --chmod=0755 r-setup.sh /usr/local/sbin/atelier-r-setup
+RUN /usr/local/sbin/atelier-r-setup
+# ---- end of the shared R environment ----
+
+# code-server itself, as its own image has it: the program (with its own Node) and the
+# launcher the definition runs.
+COPY --from=code-server /usr/lib/code-server /usr/lib/code-server
+COPY --from=code-server /usr/bin/code-server /usr/bin/code-server
+
+# Node, which code-server and its extensions run on, ignores the system store: point it
+# at it, site CA included.
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
 ARG TZ=Etc/UTC
 ENV TZ=${TZ}
 
-# unzip unpacks the extension packages below (and R needs it).
+# unzip unpacks the extension packages below.
 COPY --chmod=0755 vsix-install.sh /usr/local/sbin/vsix-install
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 
-# R for VS Code: R itself (Debian's r-base, with compilers for packages built from
-# source) and tmux, which krarkode's console runs in. R=0 leaves R out.
+# R for VS Code: R, its compilers, the system libraries and the site library come
+# from R_BASE and the shared part above. Added here: tmux, which krarkode's console
+# runs in. R=0 leaves out the R extensions; R itself stays, being the base.
 ARG R
-ARG CRAN_URL=https://cloud.r-project.org
 RUN if [ "$R" = 1 ]; then \
       apt-get update \
-      && apt-get install -y --no-install-recommends r-base-core r-base-dev tmux \
-      && rm -rf /var/lib/apt/lists/* \
-      && printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /etc/R/Rprofile.site; \
+      && apt-get install -y --no-install-recommends tmux \
+      && rm -rf /var/lib/apt/lists/*; \
     fi
 # R profile additions (R=1): typing at an R prompt counts as using the session
 # (Atelier's idle timer), and a new Ark session gets back the workspace its namesake
 # had when the session was suspended.
 COPY code-server/atelier-activity.R code-server/atelier-r-profile.R /tmp/atelier-r/
-RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /etc/R/Rprofile.site; fi; rm -rf /tmp/atelier-r
+RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
 
 # krarkode (MIT, github.com/TTTPOB/krarkode): an R console, variables, plots, help, a
 # data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the
@@ -108,15 +139,15 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     fi; \
     rm -rf /tmp/krarkode-patch.js /tmp/atelier-r-ext /tmp/before-suspend
 
-# Python for VS Code: Debian's Python 3 with venv and pip, and "python" as a command
-# (python-is-python3: Debian otherwise has only python3, so "python script.py" in a
-# terminal would fail where it works on users' own machines). Debian marks its own Python
+# Python for VS Code: Ubuntu's Python 3 with venv and pip, and "python" as a command
+# (python-is-python3: Ubuntu otherwise has only python3, so "python script.py" in a
+# terminal would fail where it works on users' own machines). Ubuntu marks its own Python
 # as system-managed, so users install packages into a virtual environment, which the
 # Python extension creates for them ("Python: Create Environment"); and ipykernel, so
 # notebooks and Quarto documents can run Python. PYTHON=0 leaves it out. The debugger
 # keeps endpoint files in a folder inside its own extension folder, and fails to
 # start if it can't create it; it is made writable here (in the session's container
-# only, which has one user). Debian's debugpy command (ipykernel's dependency, which only
+# only, which has one user). Ubuntu's debugpy command (ipykernel's dependency, which only
 # needs the module) is moved aside, so that "debugpy script.py" in a VS Code terminal
 # is the debugger's own command, which stops in VS Code; the extension puts its folder
 # last on the PATH. python3 -m debugpy still works.
@@ -137,12 +168,12 @@ RUN --mount=type=bind,from=python,target=/tmp/python-src \
 # Quarto: the CLI, the extension ("Quarto Document" in File > New File, preview,
 # render, run cells in the editor), knitr and rmarkdown so documents can run R (R=1),
 # and Jupyter's nbclient and nbformat so they can run Python (PYTHON=1; ipykernel is
-# above). QUARTO=0 leaves it out.
+# above). knitr and rmarkdown come with the shared R environment. QUARTO=0 leaves it
+# out.
 ARG QUARTO
 RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
     if [ "$QUARTO" = 1 ]; then \
       pkgs="" \
-      && if [ "$R" = 1 ]; then pkgs="$pkgs r-cran-knitr r-cran-rmarkdown"; fi \
       && if [ "$PYTHON" = 1 ]; then pkgs="$pkgs python3-nbclient python3-nbformat python3-jupyter-core python3-yaml"; fi \
       && cp /tmp/quarto-src/quarto.deb /tmp/quarto.deb \
       && apt-get update \

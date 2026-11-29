@@ -71,6 +71,14 @@ in the editor and in new terminals, through a suspend and in later sessions), an
 Quarto rendering R and Python. VS Code's built-in AI features are off by default.
 `R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
 
+It is built on the RStudio image's own base (`rocker/rstudio`), and both images share
+one R environment ([`images/r-setup.sh`](images/r-setup.sh)): the same R on the same
+Ubuntu, the system libraries common packages need (curl, OpenSSL, libxml2,
+GDAL/GEOS/PROJ, ODBC, PostgreSQL, fonts…), and the same built-in packages. An R
+package a user installs in one IDE, into their home folder, loads in the other.
+`scripts/r-library-check.sh` checks that both ways; `scripts/r-packages-check.sh`
+installs a list of packages, or everything a project uses, and loads each in both.
+
 ## Checks
 
 ```bash
@@ -81,6 +89,8 @@ FLOWS=vscode scripts/browser-check.sh  # the VS Code image: R's data explorer an
 scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
 scripts/sssd-check.sh     # password sign-in through SSSD and pam_sss, groups from the directory
 scripts/oidc-check.sh     # single sign-on through Keycloak
+scripts/r-library-check.sh  # R packages installed in RStudio load in VS Code, and back
+scripts/r-packages-check.sh [list|project]  # a project's R packages install and load in both
 scripts/build-deb.sh      # the Ubuntu package, in dist/
 scripts/deb-check.sh      # install, upgrade, remove and purge it on a systemd stand-in
 ```

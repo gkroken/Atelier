@@ -1,0 +1,54 @@
+# R packages a typical analysis team installs, chosen for the system libraries they
+# need: compiled code, or binaries that link to curl, OpenSSL, libxml2, GDAL/GEOS/PROJ,
+# ODBC, libpq, fonts and graphics. scripts/r-packages-check.sh installs them by default.
+# One per line; # starts a comment.
+tidyverse
+data.table
+plotly
+shiny
+golem
+rmarkdown
+quarto
+knitr
+devtools
+usethis
+httr
+httr2
+curl
+openssl
+xml2
+rvest
+jsonlite
+DBI
+odbc
+RPostgres
+duckdb
+pool
+dbplyr
+sf
+terra
+leaflet
+rnaturalearth
+igraph
+ggraph
+tidygraph
+tidymodels
+mgcv
+arrow
+openxlsx
+readxl
+writexl
+gt
+kableExtra
+reactable
+DT
+ragg
+svglite
+textshaping
+systemfonts
+keyring
+gitcreds
+plumber
+pins
+mirai
+future

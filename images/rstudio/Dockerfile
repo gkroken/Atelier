@@ -6,24 +6,28 @@ ARG BASE=rocker/rstudio:4.5
 FROM ${BASE}
 USER root
 
-# The site's CA certificates (images/ca/*.crt). R's download.file, install.packages
-# and the curl and httr packages use the system store.
+# ---- shared R environment: identical, line for line, in images/rstudio/Dockerfile and
+# images/code-server/Dockerfile (a test checks), so both images get the same layers and
+# the same R: a user switching IDE finds the same packages and system libraries. ----
+# The site's CA certificates (images/ca/*.crt), in the system store: R's downloads,
+# curl, git and apt use it. First, as a proxy that intercepts TLS needs it for the rest.
 COPY ca/ /tmp/atelier-ca/
 COPY --chmod=0755 ca-install.sh /usr/local/sbin/atelier-ca-install
 RUN /usr/local/sbin/atelier-ca-install
-
 # An internal CRAN mirror (Posit Package Manager or similar), if you have one. Empty:
-# the base image's (a dated public snapshot, so builds are reproducible).
+# the base image's (a dated snapshot of Posit's binary packages for this Ubuntu).
 ARG CRAN_URL=
 RUN if [ -n "$CRAN_URL" ]; then \
       printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /usr/local/lib/R/etc/Rprofile.site; \
     fi
+# System libraries R packages need, and knitr and rmarkdown (images/r-setup.sh).
+COPY --chmod=0755 r-setup.sh /usr/local/sbin/atelier-r-setup
+RUN /usr/local/sbin/atelier-r-setup
+# ---- end of the shared R environment ----
 
 # The time zone R reports (Sys.time(), file times).
 ARG TZ=Etc/UTC
 ENV TZ=${TZ}
 
-# Add system libraries and R packages every user needs here, for example:
-# RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev \
-#  && rm -rf /var/lib/apt/lists/*
-# RUN install2.r --error --skipinstalled DBI RPostgres
+# System libraries and R packages for both R IDEs go in images/r-setup.sh. Add what
+# only RStudio sessions need here.

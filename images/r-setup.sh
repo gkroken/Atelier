@@ -1,0 +1,35 @@
+#!/bin/sh
+# R setup shared by the RStudio and VS Code session images, run first in both, right
+# after their common base (images/rstudio's BASE, images/code-server's R_BASE), so the
+# two get the same layer and so the same R environment: a user can switch IDE and find
+# the same packages, and a package installed in one loads in the other.
+#
+# 1. System libraries R packages need: the runtime libraries Posit's binary packages
+#    link to (without them a package installs and then fails to load, "libuv.so.1:
+#    cannot open shared object file"), and their headers, so packages that have no
+#    binary build from source (GitHub packages, an internal mirror of sources). Chosen
+#    for what analysis teams install; scripts/r-packages-check.sh tries a list or a
+#    whole project. Add to it here, for both IDEs at once.
+# 2. R's own library folder on the system's library path. The base image keeps
+#    libR.so in /usr/local/lib/R/lib, which only the R launcher script adds; programs
+#    that load R directly (the Ark kernel behind VS Code's R console, rpy2) then fail
+#    with "utils.so: libR.so: cannot open shared object file".
+# 3. R packages every session has in its site library: knitr and rmarkdown (rendering
+#    R Markdown and Quarto documents in either IDE), from the base image's repository.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  pkg-config cmake \
+  libcurl4-openssl-dev libssl-dev libxml2-dev libicu-dev zlib1g-dev libbz2-dev liblzma-dev libzstd-dev \
+  libuv1-dev libsodium-dev libgit2-dev libsecret-1-dev libglpk-dev \
+  unixodbc-dev libpq-dev \
+  libgdal-dev libgeos-dev libproj-dev libudunits2-dev \
+  libfontconfig1-dev libfreetype-dev libharfbuzz-dev libfribidi-dev \
+  libpng-dev libjpeg-dev libtiff-dev libwebp-dev libcairo2-dev \
+  libnode-dev
+rm -rf /var/lib/apt/lists/*
+echo "$(R RHOME)/lib" >/etc/ld.so.conf.d/atelier-r.conf
+ldconfig
+install2.r --error --skipinstalled knitr rmarkdown
+rm -rf /tmp/downloaded_packages
