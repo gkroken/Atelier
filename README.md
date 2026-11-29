@@ -75,6 +75,8 @@ scripts/db-test.sh        # tests against PostgreSQL
 scripts/browser-check.sh  # sign in, start, open, suspend, resume, quit in Chromium
 FLOWS=vscode scripts/browser-check.sh  # the VS Code image: R's data explorer and plots, Python venvs
 scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
+scripts/sssd-check.sh     # password sign-in through SSSD and pam_sss, groups from the directory
+scripts/oidc-check.sh     # single sign-on through Keycloak
 ```
 
 Each prints one line on success and only failures otherwise; full logs go to `.logs/`.
@@ -84,6 +86,7 @@ Each prints one line on success and only failures otherwise; full logs go to `.l
 | | |
 |---|---|
 | [`WORKPLAN.md`](WORKPLAN.md) | Scope, v1 features, spine of work items, open questions |
+| [`docs/install.md`](docs/install.md) | Installing Atelier on your server: Docker, PostgreSQL, TLS, AD through SSSD, single sign-on, firewall, images, upgrades |
 | [`docs/implementation.md`](docs/implementation.md) | How Atelier is built: components, request path, session life, idle, images, security invariants |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Architecture decisions and why |
 | [`docs/design/`](docs/design/) | Schema, idle detection, UI spec |

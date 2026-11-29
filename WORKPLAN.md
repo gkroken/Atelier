@@ -13,11 +13,12 @@ suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the 
 programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
 sign-in, and through Resume. The home page updates live, with dialogs. VS Code matches
-Positron for R's data viewer and plots and Python environments per project. How it
-is built: docs/implementation.md. **Left for v1:** a few small review notes, and what
-only the work server can show: OIDC against the real provider and SSSD (Keycloak and
-SSSD in containers stand in for now), the bare-metal firewall run, and the start-time
-re-measure.
+Positron for R's data viewer and plots and Python environments per project.
+Installing: docs/install.md; the code: docs/implementation.md. **Left for v1:** a few
+small review notes, and what only the work server can show: sign-in against the real
+AD (SSSD) and OIDC provider (scripts/sssd-check.sh and scripts/oidc-check.sh check
+both against stand-ins), the bare-metal firewall run and the service unit under
+systemd, and the start-time re-measure.
 
 ---
 
@@ -280,9 +281,13 @@ Dependency-ordered. Each item lists what "done" means.
     activate it. The image adds python-is-python3, so `python` works in a terminal
     outside a venv too, and python.terminal.activateEnvInCurrentTerminal, so a terminal
     opened right after a resume, before the extension is up, gets the venv as well. Checked by FLOWS=vscode scripts/browser-check.sh.)
-- [x] **#10 Implementation document**: a short docs/ page on how Atelier is built
-  (components, request flow, session lifecycle, idle, images, security invariants),
-  for readers new to the code.
+- [x] **#10 Installation guide**: how a site admin installs Atelier on their own
+  server and hooks up authentication (AD through SSSD and pam_sss; SSO through OIDC,
+  with Keycloak and Entra ID). docs/install.md, each step checked against a stand-in
+  where one exists: scripts/sssd-check.sh (SSSD 2.9, pam_sss, LDAP standing in for
+  AD), scripts/oidc-check.sh (Keycloak 26.0), the firewall check; what waits for the
+  work server is marked. Beside it, docs/implementation.md maps the code for
+  contributors. (atelier-afdd3d2-F1: #10 was first taken as the code map.)
 
 ## 6. Non-goals for v1
 

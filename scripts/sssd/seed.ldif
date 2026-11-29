@@ -1,0 +1,51 @@
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=org
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=alice,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: alice
+cn: Alice Check
+sn: Check
+uidNumber: 1500001
+gidNumber: 1500001
+homeDirectory: HOMES/alice
+loginShell: /bin/bash
+
+dn: uid=bob,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: bob
+cn: Bob Check
+sn: Check
+uidNumber: 1500002
+gidNumber: 1500002
+homeDirectory: HOMES/bob
+loginShell: /bin/bash
+
+dn: cn=alice,ou=groups,dc=example,dc=org
+objectClass: posixGroup
+cn: alice
+gidNumber: 1500001
+
+dn: cn=bob,ou=groups,dc=example,dc=org
+objectClass: posixGroup
+cn: bob
+gidNumber: 1500002
+
+dn: cn=atelier-admins,ou=groups,dc=example,dc=org
+objectClass: posixGroup
+cn: atelier-admins
+gidNumber: 1500100
+memberUid: alice
+
+dn: cn=atelier-power,ou=groups,dc=example,dc=org
+objectClass: posixGroup
+cn: atelier-power
+gidNumber: 1500101
+memberUid: alice

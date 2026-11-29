@@ -8,7 +8,8 @@
 // deploy/config/atelier.example.yaml, and atelier.dev.yaml for a development machine.
 //
 // Atelier listens beyond loopback only with server.tls set, so passwords never cross
-// the network in plain text. On shutdown (Ctrl-C, SIGTERM) every session is quit.
+// the network in plain text. On shutdown (Ctrl-C, SIGTERM) sessions keep running, and
+// the next start adopts them (launcher.Drain, Reconcile).
 package main
 
 import (
