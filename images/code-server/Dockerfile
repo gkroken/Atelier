@@ -3,6 +3,7 @@
 # settings. Build with scripts/build-images.sh (the build context is images/). BASE must
 # stay the definition's Image (internal/ide/codeserver.go); a test checks it.
 ARG BASE=codercom/code-server:4.145.2
+# 1: R and krarkode; 0: neither. Nothing else (it names the krarkode-${R} stage below).
 ARG R=1
 
 # krarkode's .vsix, fetched in a stage of its own: the final image mounts it only to

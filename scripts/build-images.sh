@@ -27,6 +27,11 @@ case $tag in
   *[!A-Za-z0-9_.-]*|""|[.-]*) echo "build-images: bad tag \"$tag\"" >&2; exit 2 ;;
 esac
 
+case ${R:-1} in
+  0|1) ;;
+  *) echo "build-images: R must be 0 or 1, got \"$R\"" >&2; exit 2 ;;
+esac
+
 ncrt=$(find "$root/images/ca" -maxdepth 1 -name '*.crt' | wc -l)
 echo "build-images: tag $tag, $ncrt site CA certificate(s) from images/ca"
 
