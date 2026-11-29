@@ -164,7 +164,7 @@ identity provider, register a client with:
   Its value must be a name `getent passwd` resolves on the host.
 
 In atelier.yaml, with the secret in `/etc/atelier/atelier.env` as
-`ATELIER_OIDC_CLIENT_SECRET=…`:
+`ATELIER_OIDC_CLIENT_SECRET='…'`:
 
 ```yaml
 auth:
