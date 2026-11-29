@@ -40,6 +40,9 @@ const (
 	ImagePullRetry  = "image_pull_retry"  // an admin asked for it (Actor: the admin)
 )
 
+// ImageKinds are the image catalogue's event kinds.
+var ImageKinds = []string{ImagePullStart, ImageReady, ImagePullFailed, ImageMissing, ImagePullRetry}
+
 // Event is one thing that happened.
 type Event struct {
 	At      time.Time // set by Record when zero

@@ -51,6 +51,8 @@ func TestAdminDenied(t *testing.T) {
 		"images":        func(a string) error { _, _, err := l.AdminImages(ctx, a); return err },
 		"check user":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, "bob"); return err },
 		"timeline":      func(a string) error { _, err := l.AdminTimeline(ctx, a, bobID); return err },
+		"image":         func(a string) error { _, err := l.AdminImage(ctx, a, "r"); return err },
+		"image history": func(a string) error { _, err := l.AdminImageHistory(ctx, a, "r"); return err },
 		"check self":    func(a string) error { _, err := l.AdminCheckUser(ctx, a, a); return err },
 		"retry image":   func(a string) error { return l.RetryImage(ctx, a, "r") },
 		"list":          func(a string) error { _, err := l.AdminList(ctx, a); return err },
@@ -172,6 +174,11 @@ func (h *fakeHistory) ForSession(_ context.Context, id string, limit int) ([]aud
 	return h.evs, h.err
 }
 
+func (h *fakeHistory) ForImage(_ context.Context, name string, limit int) ([]audit.Event, error) {
+	h.got = append(h.got, "image "+name+" "+strconv.Itoa(limit))
+	return h.evs, h.err
+}
+
 // An admin reads a session's timeline from the History, at most TimelineLimit events;
 // with no History it is empty; a failing read is an error. A denied caller never
 // reaches the History (TestAdminDenied).
@@ -193,6 +200,40 @@ func TestAdminTimeline(t *testing.T) {
 	h.err = errors.New("db down")
 	if _, err := l.AdminTimeline(ctx, "knut", bobID); err == nil {
 		t.Error("a failing read gave a timeline")
+	}
+}
+
+// An admin reads one image, and its history from the History, at most TimelineLimit
+// events; an image not in the catalogue, or no catalogue, is ErrNotFound. Denied
+// callers: TestAdminDenied.
+func TestAdminImage(t *testing.T) {
+	l, _, _, _, _, _, _ := adminLauncher(t)
+	ctx := context.Background()
+	if _, err := l.AdminImage(ctx, "knut", "r"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no catalogue: %v, want ErrNotFound", err)
+	}
+	cat := newCatalogue(newFakeImages("reg/r:1"), testEntries[:1], CatalogueOptions{})
+	runCatalogue(t, cat)
+	waitFor(t, cat, "r ready", func(by map[string]Image) bool { return by["r"].State == ImageReady })
+	l.opts.Images = cat
+	if im, err := l.AdminImage(ctx, "knut", "r"); err != nil || im.Reference != "reg/r:1" || im.Size == 0 {
+		t.Errorf("image r: %+v %v", im, err)
+	}
+	if _, err := l.AdminImage(ctx, "knut", "nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown image: %v, want ErrNotFound", err)
+	}
+	if evs, err := l.AdminImageHistory(ctx, "knut", "r"); err != nil || evs != nil {
+		t.Errorf("no history: %v %v", evs, err)
+	}
+	h := &fakeHistory{evs: []audit.Event{{Kind: audit.ImageReady}}}
+	l.opts.History = h
+	evs, err := l.AdminImageHistory(ctx, "knut", "r")
+	if err != nil || len(evs) != 1 || len(h.got) != 1 || h.got[0] != "image r "+strconv.Itoa(TimelineLimit) {
+		t.Errorf("history %v %v, reads %v", evs, err, h.got)
+	}
+	h.err = errors.New("db down")
+	if _, err := l.AdminImageHistory(ctx, "knut", "r"); err == nil {
+		t.Error("a failing read gave a history")
 	}
 }
 

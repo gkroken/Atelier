@@ -44,6 +44,8 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 		f.adminImages(w, r, user)
 	case r.URL.Path == "/admin/images/retry" && r.Method == http.MethodPost:
 		f.imageDone(w, r, user, f.o.Launcher.RetryImage(r.Context(), user, r.FormValue("name")))
+	case strings.HasPrefix(r.URL.Path, "/admin/images/") && get:
+		f.adminImage(w, r, user, strings.TrimPrefix(r.URL.Path, "/admin/images/"))
 	case (r.URL.Path == "/admin/suspend" || r.URL.Path == "/admin/terminate") && get:
 		f.adminConfirm(w, r, user, strings.TrimPrefix(r.URL.Path, "/admin/"))
 	case r.URL.Path == "/admin/suspend" && r.Method == http.MethodPost:
@@ -184,7 +186,53 @@ type imageRow struct {
 	IDEs                                []ide.Definition
 	State, Class, Detail, Error         string
 	Pulled, Digest, InUse               string
+	DigestFull, Size, Built             string
 	Retry                               bool
+}
+
+// imageRowFor is one image as the catalogue and its details page show it.
+func (f *Front) imageRowFor(im launcher.Image, inUse string) imageRow {
+	now := f.now()
+	row := imageRow{Name: im.Name, Title: im.Title, Description: im.Description, Reference: im.Reference,
+		InUse: inUse, Retry: im.Retryable(), Pulled: "—"}
+	for _, n := range im.IDEs {
+		row.IDEs = append(row.IDEs, f.definition(n))
+	}
+	switch im.State {
+	case launcher.ImageReady:
+		row.State, row.Class = "✓ Ready", "running"
+	case launcher.ImagePulling:
+		row.Class = "busy"
+		row.State = "⟳ Waiting to pull"
+		if !im.Since.IsZero() {
+			row.State = "⟳ Pulling (started " + span(now.Sub(im.Since)) + " ago)"
+		}
+		row.Detail = "Users will see this image when it's ready."
+	case launcher.ImageFailed:
+		row.State, row.Class, row.Error = "⚠ Pull failed", "problem", im.Error
+		row.Detail = "Check the reference in atelier.yaml, or retry if the registry was unavailable."
+	case launcher.ImageMissing:
+		row.State, row.Class = "⚠ Missing from host", "problem"
+		row.Detail = "This image was ready but is no longer on the server. Suspended sessions using it can't resume. Retry the pull to restore it."
+	}
+	switch {
+	case !im.Pulled.IsZero():
+		row.Pulled = f.when(im.Pulled)
+	case im.State == launcher.ImageReady:
+		row.Pulled = "Already on the server"
+	}
+	if im.State == launcher.ImageReady {
+		if d := strings.TrimPrefix(im.Digest, "sha256:"); d != "" {
+			row.Digest, row.DigestFull = "sha256:"+d[:min(12, len(d))]+"…", im.Digest
+		}
+		if im.Size > 0 {
+			row.Size = bytesText(im.Size)
+		}
+		if !im.Built.IsZero() {
+			row.Built = f.when(im.Built)
+		}
+	}
+	return row
 }
 
 // retiredRow is an image no longer in the catalogue that sessions still use.
@@ -204,42 +252,11 @@ func (f *Front) adminImages(w http.ResponseWriter, r *http.Request, user string)
 		return
 	}
 	inUse, retired := imageUse(images, sessions)
-	now := f.now()
 	var rows []imageRow
 	pulling := false
 	for _, im := range images {
-		row := imageRow{Name: im.Name, Title: im.Title, Description: im.Description, Reference: im.Reference,
-			InUse: inUse(im.Reference), Retry: im.Retryable(), Pulled: "—"}
-		for _, n := range im.IDEs {
-			row.IDEs = append(row.IDEs, f.definition(n))
-		}
-		switch im.State {
-		case launcher.ImageReady:
-			row.State, row.Class = "✓ Ready", "running"
-		case launcher.ImagePulling:
-			pulling = true
-			row.Class = "busy"
-			row.State = "⟳ Waiting to pull"
-			if !im.Since.IsZero() {
-				row.State = "⟳ Pulling (started " + span(now.Sub(im.Since)) + " ago)"
-			}
-			row.Detail = "Users will see this image when it's ready."
-		case launcher.ImageFailed:
-			row.State, row.Class, row.Error = "⚠ Pull failed", "problem", im.Error
-			row.Detail = "Check the reference in atelier.yaml, or retry if the registry was unavailable."
-		case launcher.ImageMissing:
-			row.State, row.Class = "⚠ Missing from host", "problem"
-			row.Detail = "This image was ready but is no longer on the server. Suspended sessions using it can't resume. Retry the pull to restore it."
-		}
-		switch {
-		case !im.Pulled.IsZero():
-			row.Pulled = f.when(im.Pulled)
-		case im.State == launcher.ImageReady:
-			row.Pulled = "Already on the server"
-		}
-		if d := strings.TrimPrefix(im.Digest, "sha256:"); d != "" && im.State == launcher.ImageReady {
-			row.Digest = "sha256:" + d[:min(12, len(d))] + "…"
-		}
+		row := f.imageRowFor(im, inUse(im.Reference))
+		pulling = pulling || im.State == launcher.ImagePulling
 		rows = append(rows, row)
 	}
 	f.render(w, http.StatusOK, adminImagesPage, map[string]any{
@@ -291,7 +308,7 @@ func imageUse(images []launcher.Image, sessions []launcher.Session) (func(ref st
 func (f *Front) imageDone(w http.ResponseWriter, r *http.Request, user string, err error) {
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/admin/images", http.StatusSeeOther)
+		http.Redirect(w, r, imageBack(r), http.StatusSeeOther)
 	case errors.Is(err, launcher.ErrForbidden):
 		f.fail(w, http.StatusForbidden, "This page is for Atelier's administrators.")
 	case errors.Is(err, launcher.ErrNotFound):

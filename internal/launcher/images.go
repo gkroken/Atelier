@@ -56,6 +56,10 @@ type Image struct {
 	Digest string
 	// Pulled is when Atelier last pulled it; zero if it was already on the host.
 	Pulled time.Time
+	// Size is the bytes it takes on the host and Built when it was built, as Docker
+	// last reported them for a ready image; 0 and zero when unknown.
+	Size  int64
+	Built time.Time
 }
 
 // Retryable says whether an admin may retry the pull (D5): failed or missing only.
@@ -171,7 +175,7 @@ func (c *Catalogue) Run(ctx context.Context) {
 		c.mu.Unlock()
 		switch {
 		case err == nil:
-			c.set(im.Name, ImageReady, "", got.Digest)
+			c.set(im.Name, ImageReady, "", got)
 		case errors.Is(err, backend.ErrImageNotPresent):
 			c.enqueue(im.Name, "published")
 		default:
@@ -287,8 +291,10 @@ func (c *Catalogue) find(name string) *Image {
 	return nil
 }
 
-// set moves an image to state, recording an event when it becomes ready.
-func (c *Catalogue) set(name string, state ImageState, errText, digest string) {
+// set moves an image to state, recording an event when it becomes ready. host is what
+// Docker reported for a ready image (empty otherwise): its digest, size and build date.
+func (c *Catalogue) set(name string, state ImageState, errText string, host backend.Image) {
+	digest := host.Digest
 	c.mu.Lock()
 	im := c.find(name)
 	if im == nil {
@@ -302,6 +308,9 @@ func (c *Catalogue) set(name string, state ImageState, errText, digest string) {
 	im.State, im.Error = state, errText
 	if digest != "" {
 		im.Digest = digest
+	}
+	if state == ImageReady && host.ID != "" {
+		im.Size, im.Built = host.Size, host.Created
 	}
 	ref := im.Reference
 	c.mu.Unlock()
@@ -394,7 +403,7 @@ func (c *Catalogue) pull(ctx context.Context, name string) {
 		p.Pulled = at
 	}
 	c.mu.Unlock()
-	c.set(name, ImageReady, "", got.Digest)
+	c.set(name, ImageReady, "", got)
 	c.save(ctx, PullRecord{Reference: im.Reference, State: ImageReady, Digest: got.Digest, At: at})
 	c.log.Info("images: ready", "image", name, "reference", im.Reference, "digest", got.Digest)
 }
@@ -404,7 +413,7 @@ func (c *Catalogue) fail(ctx context.Context, name, errText string) {
 	if !ok {
 		return
 	}
-	c.set(name, ImageFailed, errText, "")
+	c.set(name, ImageFailed, errText, backend.Image{})
 	c.save(ctx, PullRecord{Reference: im.Reference, State: ImageFailed, Error: errText, At: c.now()})
 	c.log.Warn("images: pull failed; users can't start sessions from this image", "image", name, "reference", im.Reference, "err", errText)
 	c.audit.Record(audit.Event{Kind: audit.ImagePullFailed, Detail: map[string]string{"image": name, "reference": im.Reference, "error": errText}})
@@ -423,7 +432,7 @@ func (c *Catalogue) recheckAll(ctx context.Context) {
 		cancel()
 		switch {
 		case err == nil && im.State != ImageReady:
-			c.set(im.Name, ImageReady, "", got.Digest)
+			c.set(im.Name, ImageReady, "", got)
 		case errors.Is(err, backend.ErrImageNotPresent) && im.State == ImageReady:
 			c.gone(im.Name)
 		}

@@ -652,6 +652,8 @@ func (b *Backend) InspectImage(ctx context.Context, ref string) (backend.Image, 
 	var out struct {
 		ID          string   `json:"Id"`
 		RepoDigests []string `json:"RepoDigests"`
+		Size        int64    `json:"Size"`
+		Created     string   `json:"Created"`
 	}
 	if err := b.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, "", &out); err != nil {
 		if errors.Is(err, backend.ErrNotFound) {
@@ -659,7 +661,10 @@ func (b *Backend) InspectImage(ctx context.Context, ref string) (backend.Image, 
 		}
 		return backend.Image{}, fmt.Errorf("inspect image %s: %w", ref, err)
 	}
-	img := backend.Image{ID: out.ID}
+	img := backend.Image{ID: out.ID, Size: max(out.Size, 0)}
+	if t, err := time.Parse(time.RFC3339Nano, out.Created); err == nil && t.Year() > 1970 {
+		img.Created = t
+	}
 	for _, d := range out.RepoDigests {
 		if _, digest, ok := strings.Cut(d, "@"); ok {
 			img.Digest = digest

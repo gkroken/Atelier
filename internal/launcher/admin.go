@@ -158,6 +158,40 @@ func (l *Launcher) AdminImages(ctx context.Context, actor string) (images []Imag
 // History reads back recorded events (the events table; db.Events).
 type History interface {
 	ForSession(ctx context.Context, id string, limit int) ([]audit.Event, error)
+	// ForImage is the catalogue's events for image name (pulls, readiness, retries).
+	ForImage(ctx context.Context, name string, limit int) ([]audit.Event, error)
+}
+
+// AdminImage is image name of the catalogue, with its state, for an administrator;
+// ErrNotFound if the catalogue has no image by that name.
+func (l *Launcher) AdminImage(ctx context.Context, actor, name string) (Image, error) {
+	if err := l.authorize(ctx, actor); err != nil {
+		return Image{}, err
+	}
+	if l.opts.Images == nil {
+		return Image{}, ErrNotFound
+	}
+	im, ok := l.opts.Images.Get(name)
+	if !ok {
+		return Image{}, ErrNotFound
+	}
+	return im, nil
+}
+
+// AdminImageHistory is image name's events, newest first, at most TimelineLimit, for
+// an administrator (ui-spec §6.3, image details). Without a History it is empty.
+func (l *Launcher) AdminImageHistory(ctx context.Context, actor, name string) ([]audit.Event, error) {
+	if err := l.authorize(ctx, actor); err != nil {
+		return nil, err
+	}
+	if l.opts.History == nil {
+		return nil, nil
+	}
+	evs, err := l.opts.History.ForImage(ctx, name, TimelineLimit)
+	if err != nil {
+		return nil, fmt.Errorf("history of image %s: %w", name, err)
+	}
+	return evs, nil
 }
 
 // TimelineLimit is how many events a session's timeline shows.

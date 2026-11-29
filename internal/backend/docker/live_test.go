@@ -411,10 +411,10 @@ func TestLiveImages(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	img, err := b.InspectImage(ctx, image)
-	if err != nil || !strings.HasPrefix(img.ID, "sha256:") {
+	if err != nil || !strings.HasPrefix(img.ID, "sha256:") || img.Size <= 0 || img.Created.IsZero() {
 		t.Fatalf("InspectImage(%s) = %+v, %v", image, img, err)
 	}
-	t.Logf("%s: id %s, digest %q", image, img.ID[:19], img.Digest)
+	t.Logf("%s: id %s, digest %q, %d bytes, built %s", image, img.ID[:19], img.Digest, img.Size, img.Created)
 	if _, err := b.InspectImage(ctx, "atelier.invalid/none:1"); !errors.Is(err, backend.ErrImageNotPresent) {
 		t.Errorf("absent image: %v, want ErrImageNotPresent", err)
 	}

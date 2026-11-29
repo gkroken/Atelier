@@ -26,6 +26,9 @@ type fakeImages struct {
 	down    bool // InspectImage fails as if Docker didn't answer
 }
 
+// fakeBuilt is when every fake image was built.
+var fakeBuilt = time.Date(2026, 11, 2, 9, 15, 0, 0, time.UTC)
+
 func newFakeImages(present ...string) *fakeImages {
 	f := &fakeImages{present: map[string]bool{}, fail: map[string]string{}}
 	for _, p := range present {
@@ -43,7 +46,7 @@ func (f *fakeImages) InspectImage(_ context.Context, ref string) (backend.Image,
 	if !f.present[ref] {
 		return backend.Image{}, backend.ErrImageNotPresent
 	}
-	return backend.Image{ID: "sha256:id-" + ref, Digest: "sha256:dig-" + ref}, nil
+	return backend.Image{ID: "sha256:id-" + ref, Digest: "sha256:dig-" + ref, Size: int64(len(ref)) << 30, Created: fakeBuilt}, nil
 }
 
 func (f *fakeImages) PullImage(ctx context.Context, ref string) error {
@@ -159,6 +162,11 @@ func TestCataloguePullsOnPublish(t *testing.T) {
 	}
 	if by["r"].Pulled.IsZero() || by["r"].Digest != "sha256:dig-reg/r:1" || !by["py"].Pulled.IsZero() {
 		t.Errorf("pulled times: r %+v, py %+v", by["r"], by["py"])
+	}
+	// Size and build date, as Docker reported them: for one pulled and one found on
+	// the host; none for one that failed.
+	if by["r"].Size != 7<<30 || !by["r"].Built.Equal(fakeBuilt) || by["py"].Size != 8<<30 || !by["py"].Built.Equal(fakeBuilt) || by["bad"].Size != 0 || !by["bad"].Built.IsZero() {
+		t.Errorf("sizes and build dates: r %+v, py %+v, bad %+v", by["r"], by["py"], by["bad"])
 	}
 	if got := f.pulled(); strings.Join(got, " ") != "reg/r:1 reg/bad:1" {
 		t.Errorf("pulls = %v, want r then bad, and never py", got)

@@ -27,6 +27,13 @@ func (h *history) ForSession(_ context.Context, id string, _ int) ([]audit.Event
 	return h.evs[id], h.err
 }
 
+// ForImage returns what the test recorded under "image:<name>".
+func (h *history) ForImage(_ context.Context, name string, _ int) ([]audit.Event, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.evs["image:"+name], h.err
+}
+
 // The session details page (ui-spec §6.2): owner with account ID, IDE, image, profile
 // and limits, folder, the timeline in words, and the actions open to the session now.
 // Nothing on it opens the IDE or links to the session's URL (acceptance 3).

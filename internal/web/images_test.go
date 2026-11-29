@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/backend"
 	"github.com/gkroken/Atelier/internal/launcher"
 )
@@ -30,7 +31,7 @@ func (h *hostImages) InspectImage(_ context.Context, ref string) (backend.Image,
 	if !h.present[ref] {
 		return backend.Image{}, backend.ErrImageNotPresent
 	}
-	return backend.Image{ID: "sha256:" + ref, Digest: "sha256:d"}, nil
+	return backend.Image{ID: "sha256:" + ref, Digest: "sha256:d" + strings.Repeat("0", 63), Size: 2254857830, Created: time.Date(2026, 11, 2, 9, 15, 0, 0, time.Local)}, nil
 }
 
 func (h *hostImages) PullImage(_ context.Context, ref string) error {
@@ -306,5 +307,82 @@ func TestImagesWaitingToPull(t *testing.T) {
 	}
 	if page := b.do("GET", mainOrigin+"/new", nil, nil).Body.String(); !strings.Contains(page, "No image for Fake is available right now") {
 		t.Errorf("new session page offers a pulling image")
+	}
+}
+
+// An image's details page (ui-spec §6.3): the configuration entry and state in full,
+// size on disk and build date, the sessions using it (linked to their details), and
+// the pull history in words. Retry pull there comes back to it. Deny cases: bob gets
+// 403 for any image's page; an unknown image is 404; nothing links to a session URL.
+func TestAdminImageDetails(t *testing.T) {
+	e, host := catalogueEnv(t, webEntries, "reg/r:1", "reg/py:1")
+	e.policy.admins = map[string]bool{"alice": true}
+	admin, bob := e.browser(), e.browser()
+	admin.signIn("alice", "pw-a")
+	bob.signIn("bob", "pw-b")
+	if w := bob.do("POST", mainOrigin+"/start", url.Values{"ide": {"fake"}, "image-fake": {"r"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("start: %d", w.Code)
+	}
+	bobID := e.l.List("bob")[0].ID
+	at := time.Date(2026, 11, 3, 14, 2, 0, 0, time.Local)
+	e.history.evs = map[string][]audit.Event{"image:r": {
+		{At: at.Add(3 * time.Hour), Kind: audit.ImageReady, Detail: map[string]string{"image": "r", "reference": "reg/r:1", "digest": "sha256:feed"}},
+		{At: at.Add(2 * time.Hour), Kind: audit.ImagePullRetry, Actor: "alice", Detail: map[string]string{"image": "r", "reference": "reg/r:1"}},
+		{At: at.Add(time.Hour), Kind: audit.ImagePullFailed, Detail: map[string]string{"image": "r", "reference": "reg/r:0", "error": "manifest unknown"}},
+		{At: at, Kind: audit.ImagePullStart, Detail: map[string]string{"image": "r", "reference": "reg/r:0", "why": "published"}},
+	}}
+
+	for _, p := range []string{"/admin/images/r", "/admin/images/bad", "/admin/images/nope"} {
+		if w := bob.do("GET", mainOrigin+p, nil, nil); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "reg/") {
+			t.Errorf("bob GET %s: %d", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/admin/images/nope", "/admin/images/r/x", "/admin/images/"} {
+		if w := admin.do("GET", mainOrigin+p, nil, nil); w.Code != http.StatusNotFound {
+			t.Errorf("admin GET %s: %d, want 404", p, w.Code)
+		}
+	}
+
+	catalogue := admin.do("GET", mainOrigin+"/admin/images", nil, nil).Body.String()
+	if !strings.Contains(catalogue, `href="/admin/images/r"`) || !strings.Contains(catalogue, "2.1 GB on disk") {
+		t.Errorf("catalogue: no link to the details or no size: %s", catalogue)
+	}
+	w := admin.do("GET", mainOrigin+"/admin/images/r", nil, nil)
+	page := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("details: %d %s", w.Code, page)
+	}
+	for _, want := range []string{
+		"<h1>R 4.5</h1>", "Tidyverse and Quarto", "<code>r</code>", "reg/r:1", "✓ Ready", "2.1 GB", "2 Nov",
+		"sha256:d" + strings.Repeat("0", 63), "1 running · 0 suspended",
+		`href="/admin/sessions/` + bobID + `"`, "<td>bob</td>",
+		"Pull started (published), as reg/r:0", "Pull failed, as reg/r:0", "manifest unknown", "Retry asked for by alice", "Ready", "sha256:feed",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("details lack %q", want)
+		}
+	}
+	if strings.Contains(page, "/s/"+bobID) || strings.Contains(page, "/open/") || strings.Contains(page, "Retry pull") || strings.Contains(page, `http-equiv="refresh"`) {
+		t.Errorf("details of a ready image: a session URL, a Retry or a refresh: %s", page)
+	}
+	if !strings.Contains(admin.do("GET", mainOrigin+"/admin/images/py", nil, nil).Body.String(), "No session uses this image.") {
+		t.Error("py: sessions using it")
+	}
+
+	bad := admin.do("GET", mainOrigin+"/admin/images/bad", nil, nil).Body.String()
+	for _, want := range []string{"⚠ Pull failed", `<pre class="errtext">manifest unknown</pre>`, "Known once the image is on the server", `name="back" value="details"`, "No pulls recorded for this image."} {
+		if !strings.Contains(bad, want) {
+			t.Errorf("bad's details lack %q", want)
+		}
+	}
+	host.mu.Lock()
+	host.pullOK = true
+	host.mu.Unlock()
+	if w := admin.do("POST", mainOrigin+"/admin/images/retry", url.Values{"name": {"bad"}, "back": {"details"}}, nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/images/bad" {
+		t.Errorf("retry from the details: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	e.history.err = errors.New("db down")
+	if p := admin.do("GET", mainOrigin+"/admin/images/r", nil, nil).Body.String(); !strings.Contains(p, "The history couldn't be loaded") {
+		t.Error("a failing history read isn't said")
 	}
 }

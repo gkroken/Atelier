@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -148,6 +149,50 @@ func TestEventsForSession(t *testing.T) {
 		t.Errorf("limit 1: %+v", got)
 	}
 	if got, err := e.ForSession(ctx(t), "cccccccccccccccccccccccccc", 10); err != nil || len(got) != 0 {
+		t.Errorf("no events: %+v %v", got, err)
+	}
+}
+
+// An image's events come back newest first, only the catalogue's for that image name
+// (whatever its reference was), at most limit, with actor and detail; a session's
+// event that mentions the image isn't one of them.
+func TestEventsForImage(t *testing.T) {
+	pool, _ := freshDB(t)
+	if _, err := Migrate(ctx(t), pool); err != nil {
+		t.Fatal(err)
+	}
+	e := NewEvents(pool)
+	t0 := time.Now().Truncate(time.Microsecond)
+	err := e.Write(ctx(t), []audit.Event{
+		{At: t0, Kind: audit.ImagePullStart, Detail: map[string]string{"image": "r", "reference": "reg/r:1", "why": "published"}},
+		{At: t0.Add(time.Minute), Kind: audit.ImagePullFailed, Detail: map[string]string{"image": "r", "reference": "reg/r:1", "error": "manifest unknown"}},
+		{At: t0.Add(2 * time.Minute), Kind: audit.ImagePullRetry, Actor: "knut", Detail: map[string]string{"image": "r", "reference": "reg/r:1"}},
+		{At: t0.Add(3 * time.Minute), Kind: audit.ImageReady, Detail: map[string]string{"image": "r", "reference": "reg/r:2", "digest": "sha256:d"}},
+		{At: t0.Add(4 * time.Minute), Kind: audit.ImageReady, Detail: map[string]string{"image": "py", "reference": "reg/py:1"}},
+		{At: t0.Add(5 * time.Minute), Kind: audit.SessionStart, Account: "alice", Session: "aaaaaaaaaaaaaaaaaaaaaaaaaa", Detail: map[string]string{"image": "r"}},
+		{At: t0.Add(6 * time.Minute), Kind: audit.SignIn, Account: "alice", Detail: map[string]string{"image": "r"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.ForImage(ctx(t), "r", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, ev := range got {
+		kinds = append(kinds, ev.Kind)
+	}
+	if want := []string{audit.ImageReady, audit.ImagePullRetry, audit.ImagePullFailed, audit.ImagePullStart}; strings.Join(kinds, " ") != strings.Join(want, " ") {
+		t.Fatalf("kinds %v, want %v", kinds, want)
+	}
+	if got[0].Detail["reference"] != "reg/r:2" || got[1].Actor != "knut" || got[2].Detail["error"] != "manifest unknown" || !got[3].At.Equal(t0) {
+		t.Errorf("fields: %+v", got)
+	}
+	if got, _ := e.ForImage(ctx(t), "r", 1); len(got) != 1 || got[0].Kind != audit.ImageReady {
+		t.Errorf("limit 1: %+v", got)
+	}
+	if got, err := e.ForImage(ctx(t), "nope", 10); err != nil || len(got) != 0 {
 		t.Errorf("no events: %+v %v", got, err)
 	}
 }

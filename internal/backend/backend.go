@@ -161,6 +161,10 @@ type Image struct {
 	// Digest is the registry's digest for it ("sha256:..."), empty for an image that
 	// was never pushed or pulled.
 	Digest string
+	// Size is the bytes it takes on the host, unpacked; 0 when unknown.
+	Size int64
+	// Created is when the image was built; zero when unknown.
+	Created time.Time
 }
 
 // Images finds and pulls images. Only publishing an image uses it (ADR-0004): starting

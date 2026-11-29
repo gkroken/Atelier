@@ -229,6 +229,7 @@ table.data{width:100%;border-collapse:collapse}
 .data .ide+.ide{margin-top:6px}
 .ref{display:inline-block;max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;vertical-align:bottom}
 .errtext{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;color:var(--problem);font-size:12px;word-break:break-word}
+pre.errtext{display:block;-webkit-line-clamp:none;overflow:auto;white-space:pre-wrap;margin:6px 0 0}
 .data .nw{white-space:nowrap}.data .first{min-width:190px}
 .subhead{display:flex;align-items:baseline;gap:8px;margin:32px 0 10px}.subhead h2{margin:0}
 
@@ -432,16 +433,47 @@ var adminImagesPage = page("admin-images", "Images · Administration · Atelier"
 <p class="notice info">`+iconInfo+`<span>Images are managed in atelier.yaml. To add, change or retire one, edit the file, check it with <code>atelier -config-check</code>, and restart Atelier. New images are pulled automatically.{{if .BuiltIn}} The file lists no images, so Atelier uses its built-in image for each IDE.{{end}}</span></p>
 {{if not .Rows}}<div class="panel empty"><h2>No images</h2><p>No images are configured. Add one to atelier.yaml to let users start sessions.</p></div>{{else}}
 <div class="table"><table class="data"><thead><tr><th scope="col">Image</th><th scope="col">Reference</th><th scope="col">IDEs</th><th scope="col">Readiness</th><th scope="col">Pulled</th><th scope="col">In use</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Rows}}<tr id="img-{{.Name}}"><td class="first"><span class="strong">{{.Title}}</span>{{with .Description}}<div class="meta">{{.}}</div>{{end}}</td>
+{{range .Rows}}<tr id="img-{{.Name}}"><td class="first"><a class="strong" href="/admin/images/{{.Name}}">{{.Title}}</a>{{with .Description}}<div class="meta">{{.}}</div>{{end}}</td>
 <td><code class="ref" title="{{.Reference}}"><bdi>{{.Reference}}</bdi></code></td>
 <td>{{range .IDEs}}<div class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>{{.Title}}</div>{{end}}</td>
 <td><span class="st {{.Class}}">{{.State}}</span>{{with .Error}}<code class="errtext" title="{{.}}">{{.}}</code>{{end}}{{with .Detail}}<div class="meta">{{.}}</div>{{end}}</td>
-<td class="nw">{{.Pulled}}{{with .Digest}}<div class="meta mono">{{.}}</div>{{end}}</td><td class="nw">{{.InUse}}</td>
+<td class="nw">{{.Pulled}}{{with .Digest}}<div class="meta mono">{{.}}</div>{{end}}{{with .Size}}<div class="meta">{{.}} on disk</div>{{end}}</td><td class="nw">{{.InUse}}</td>
 <td class="acts">{{if .Retry}}<form method="post" action="/admin/images/retry"><input type="hidden" name="name" value="{{.Name}}"><button>Retry pull</button></form>{{end}}</td></tr>
 {{end}}</tbody></table></div>{{end}}
 {{with .Retired}}<div class="subhead"><h2>Retired, still in use</h2><span class="meta">removed from atelier.yaml; listed until no session uses it</span></div>
 <div class="table"><table class="data"><thead><tr><th scope="col">Reference</th><th scope="col">Readiness</th><th scope="col">In use</th></tr></thead><tbody>
 {{range .}}<tr><td><code class="ref" title="{{.Reference}}"><bdi>{{.Reference}}</bdi></code></td><td><span class="st suspended">⌀ Retired</span><div class="meta">Not offered for new sessions</div></td><td>{{.InUse}}</td></tr>{{end}}</tbody></table></div>{{end}}
+</main>`)
+
+// adminImagePage is one image's details (ui-spec §6.3): its configuration entry and
+// state in full, size and build date, the sessions using it and its pull history.
+// Read-only but for Retry pull; reloads every 5 s while the image pulls.
+var adminImagePage = page("admin-image", "Image · Administration · Atelier", `{{if .Refresh}}<meta http-equiv="refresh" content="5">{{end}}`+bar+`<main class="wide">
+`+adminTabs+`
+{{with .I}}<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/images">Images</a><span aria-hidden="true">/</span><span>{{.Title}}</span></nav>
+<div class="head"><div class="title"><div><h1>{{.Title}}</h1>{{with .Description}}<div class="meta">{{.}}</div>{{end}}</div><span class="badge config" title="Managed in atelier.yaml">Config</span></div>
+<span class="st {{.Class}}">{{.State}}</span>
+<div class="acts">{{if .Retry}}<form method="post" action="/admin/images/retry"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="back" value="details"><button class="primary">Retry pull</button></form>{{end}}</div></div>
+{{if or .Error .Detail}}<div class="notice {{if .Error}}warn{{else}}info{{end}}">`+iconAlert+`<span>{{.Detail}}{{with .Error}}<pre class="errtext">{{.}}</pre>{{end}}</span></div>{{end}}
+<div class="cols"><section class="panel" aria-labelledby="ov-h"><h2 id="ov-h">Overview</h2><dl class="kv">
+<dt>Name</dt><dd><code>{{.Name}}</code> <span class="muted">· in atelier.yaml</span></dd>
+<dt>Reference</dt><dd><code class="ref"><bdi>{{.Reference}}</bdi></code></dd>
+<dt>IDEs</dt><dd>{{range .IDEs}}<div class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>{{.Title}}</div>{{end}}</dd>
+<dt>Size</dt><dd id="size">{{if .Size}}{{.Size}} <span class="muted">· on disk, unpacked; layers shared with other images are counted in each</span>{{else}}<span class="muted">Known once the image is on the server</span>{{end}}</dd>
+<dt>Built</dt><dd id="built">{{if .Built}}{{.Built}}{{else}}<span class="muted">—</span>{{end}}</dd>
+<dt>Pulled</dt><dd>{{.Pulled}}</dd>
+{{with .DigestFull}}<dt>Digest</dt><dd><code class="ref">{{.}}</code></dd>{{end}}
+<dt>In use</dt><dd>{{.InUse}}</dd></dl></section>{{end}}
+<section class="panel" aria-labelledby="tl-h"><h2 id="tl-h">Pull history</h2>
+{{if .HistoryErr}}<p class="notice warn">`+iconAlert+`<span>The history couldn't be loaded. Try again in a moment.</span></p>
+{{else if not .History}}<p class="muted">No pulls recorded for this image.</p>
+{{else}}<ol class="timeline">{{range .History}}<li{{if .Problem}} class="problem"{{end}}><span class="when">{{.When}}</span><span class="what">{{.Text}}{{with .Detail}}<span class="meta" title="{{.}}">{{.}}</span>{{end}}</span></li>{{end}}</ol>{{end}}
+</section></div>
+<div class="subhead"><h2>Sessions using it</h2></div>
+{{if not .Sessions}}<p class="muted">No session uses this image.</p>{{else}}
+<div class="table"><table class="data"><thead><tr><th scope="col">Session</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Size</th><th scope="col">Age</th></tr></thead><tbody>
+{{range .Sessions}}<tr><td class="first"><span class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span><a href="/admin/sessions/{{.ID}}">{{.Name}}</a></span></td><td>{{.Owner}}</td><td><span class="st {{.Class}}">{{.StateText}}</span></td><td>{{.Profile}} <span class="muted">· {{.Limits}}</span></td><td class="nw">{{.Age}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
 </main>`)
 
 // adminAccessPage is profiles and access (ui-spec §6.4): everything read-only from

@@ -7,13 +7,12 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-29):** spines #0, #1, #1b, #3, #5, #6 and #8 done; #2 done
+**Current status (2026-11-29):** spines #0, #1, #1b, #3, #5, #6, #7 and #8 done; #2 done
 except trying OIDC against a real provider (the user is fine leaving that); idle
 suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the cap on
 programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
-sign-in. **Left for v1, in order:** Resume keeps a deep link (#4); image details on the
-admin pages (#7); live updates and dialogs on the home page (#4); in VS Code, the R
+sign-in, and through Resume. **Left for v1, in order:** live updates and dialogs on the home page (#4); in VS Code, the R
 data viewer and plots pane, then Python environments per project (#9); a short
 implementation document in docs/ (#10). Keycloak and SSSD in containers stand in for the real
 OIDC and SSSD checks; the bare-metal firewall run and the start-time re-measure wait
@@ -236,7 +235,7 @@ Dependency-ordered. Each item lists what "done" means.
   granted sizes, and both pages show "N of M running" and the notice at the cap. Owed
   on a real SSSD host: with sssd stopped, a group-granted profile must fail with "try
   again", not "isn't available" (atelier-fc0aa0b-N1). The admin view of limits is #7.)
-- [~] **#7 Admin dashboard and image management**, including pull-on-publish.
+- [x] **#7 Admin dashboard and image management**, including pull-on-publish.
   (2026-11-28: admin.groups (D3), decided by the launcher at every request; the
   session overview with suspend and terminate. The image catalogue (D4) in
   atelier.yaml, pulled on publish at startup, sessions start only from ready images;
@@ -246,7 +245,9 @@ Dependency-ordered. Each item lists what "done" means.
   2026-11-29: CPU (5-min average) and memory against the session's size on its
   details, read once a minute for every running session. The terminate message and
   the owner's notice (migration 0006). The last 50 lines of a session's output, behind
-  admin.showSessionOutput (off by default; every view recorded). Left: image details.)
+  admin.showSessionOutput (off by default; every view recorded). Image details
+  (/admin/images/<name>, 2026-11-29): size on disk, build date, the configuration entry,
+  the full error and digest, the sessions using it and the pull history.)
 - [x] **#8 Smoke script** for the Definition of Done, two users, deny cases. (Done
   2026-11-29: scripts/smoke.sh, 39 checks. A stand-in server in Docker (ubuntu:24.04,
   the host's network and Docker) with real accounts alice and bob signing in through

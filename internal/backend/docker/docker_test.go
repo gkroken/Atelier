@@ -500,10 +500,15 @@ func TestExec(t *testing.T) {
 
 func TestInspectImage(t *testing.T) {
 	f, b := newFake(t)
-	f.on("GET /images/rocker/rstudio:4.5/json", 200, `{"Id":"sha256:img","RepoDigests":["rocker/rstudio@sha256:dig"]}`)
+	f.on("GET /images/rocker/rstudio:4.5/json", 200, `{"Id":"sha256:img","RepoDigests":["rocker/rstudio@sha256:dig"],"Size":2134567890,"Created":"2026-11-02T09:15:04.123456789Z"}`)
+	f.on("GET /images/old/r:1/json", 200, `{"Id":"sha256:old","Created":"0001-01-01T00:00:00Z"}`)
 	img, err := b.InspectImage(context.Background(), "rocker/rstudio:4.5")
-	if err != nil || img.ID != "sha256:img" || img.Digest != "sha256:dig" {
+	if want := time.Date(2026, 11, 2, 9, 15, 4, 123456789, time.UTC); err != nil || img.ID != "sha256:img" || img.Digest != "sha256:dig" || img.Size != 2134567890 || !img.Created.Equal(want) {
 		t.Fatalf("InspectImage = %+v, %v", img, err)
+	}
+	// Docker reports a zero time for an image without a build date: none.
+	if img, err := b.InspectImage(context.Background(), "old/r:1"); err != nil || !img.Created.IsZero() || img.Size != 0 {
+		t.Errorf("image without size or date = %+v, %v", img, err)
 	}
 	if _, err := b.InspectImage(context.Background(), "rocker/other:1"); !errors.Is(err, backend.ErrImageNotPresent) {
 		t.Errorf("absent image: err = %v, want ErrImageNotPresent", err)

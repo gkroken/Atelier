@@ -61,6 +61,28 @@ func (e *Events) ForSession(ctx context.Context, id string, limit int) ([]audit.
 	return out, nil
 }
 
+// ForImage is the image catalogue's events for image name (by its name in
+// atelier.yaml, so a changed reference keeps its history), newest first, at most
+// limit: the image details page. They are rare, so the scan the filter needs is cheap
+// next to the events table's size; no index of their own.
+func (e *Events) ForImage(ctx context.Context, name string, limit int) ([]audit.Event, error) {
+	rows, err := e.pool.Query(ctx, `SELECT at, kind, coalesce(actor, ''), detail
+		FROM events WHERE session IS NULL AND kind = ANY($1) AND detail->>'image' = $2
+		ORDER BY at DESC, id DESC LIMIT $3`, audit.ImageKinds, name, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read events of image %s: %w", name, err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (audit.Event, error) {
+		var ev audit.Event
+		err := r.Scan(&ev.At, &ev.Kind, &ev.Actor, &ev.Detail)
+		return ev, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read events of image %s: %w", name, err)
+	}
+	return out, nil
+}
+
 func nullable(s string) *string {
 	if s == "" {
 		return nil
