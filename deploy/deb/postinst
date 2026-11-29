@@ -26,8 +26,11 @@ if [ "$1" = configure ]; then
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl enable --quiet atelier-firewall.service atelier-firewall-check.timer atelier.service
-    # The firewall goes on at once: it only touches Atelier's session network.
-    systemctl restart atelier-firewall.service
+    # The firewall goes on at once: it only touches Atelier's session network. On an
+    # upgrade it is reloaded, not restarted: the rules replace the table in one nft
+    # transaction, so sessions running through the upgrade are never left open
+    # (a restart deletes the table, then loads it: atelier-b659a66-N1).
+    systemctl reload-or-restart atelier-firewall.service
     systemctl start atelier-firewall-check.timer
     if [ -e /etc/atelier/atelier.yaml ]; then
       # An upgrade restarts Atelier; sessions keep running, and it adopts them.

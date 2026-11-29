@@ -94,9 +94,11 @@ check "and the atelier account can reach Docker (the docker group works)" "runus
 
 # Upgrade.
 pid1=$(on "systemctl show -p MainPID --value atelier")
+fw1=$(on "systemctl show -p ActiveEnterTimestampMonotonic --value atelier-firewall")
 on "DEBIAN_FRONTEND=noninteractive apt-get install -y /root/atelier_${v2}_amd64.deb" >>"$log" 2>&1
 check "an upgrade installs" "dpkg -s atelier | grep -qx 'Version: $v2'"
 check "and restarts Atelier" "systemctl is-active --quiet atelier && [ \"\$(systemctl show -p MainPID --value atelier)\" != '$pid1' ]"
+check "without stopping the firewall (reloaded in place, never left open)" "systemctl is-active --quiet atelier-firewall && [ \"\$(systemctl show -p ActiveEnterTimestampMonotonic --value atelier-firewall)\" = '$fw1' ] && nft list table inet atelier >/dev/null"
 check "keeping atelier.yaml and atelier.env" "grep -q 'localhost:8080' /etc/atelier/atelier.yaml && grep -q 'not a real' /etc/atelier/atelier.env"
 
 # Remove, then install again, then purge.
