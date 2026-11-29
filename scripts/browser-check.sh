@@ -4,6 +4,10 @@
 # what httptest can't: CSP, window.opener, named tabs (atelier-25702dd-F1, -F2).
 #
 #   scripts/browser-check.sh          # one line on success; the failure and log path otherwise
+#   FLOWS=vscode scripts/browser-check.sh
+#       R in the VS Code site image instead (scripts/browser/vscode.py): View() opens the
+#       data explorer, plot() the plots pane. Uses VSCODE_IMAGE, by default the newest
+#       atelier/code-server image on this host (scripts/build-images.sh). About 3 min.
 #
 # Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
 # run while any Atelier session container exists: its Atelier starts on an empty
@@ -13,14 +17,22 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 mkdir -p .logs
-log=.logs/browser.log
-image=rocker/rstudio:4.5
+flows=${FLOWS:-main}
+case $flows in
+  main) image=rocker/rstudio:4.5; script=scripts/browser/flows.py; name=browser; vscode=codercom/code-server:4.145.2 ;;
+  vscode)
+    image=${VSCODE_IMAGE:-$(docker image ls atelier/code-server --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -r | head -1 | cut -f2)}
+    image=${image:-atelier/code-server}
+    script=scripts/browser/vscode.py; name=browser-vscode; vscode=$image ;;
+  *) echo "browser: FLOWS is main or vscode, not $flows" >&2; exit 2 ;;
+esac
+log=.logs/$name.log
 
 if ! python3 -c 'import playwright' 2>/dev/null || ! ls "$HOME"/.cache/ms-playwright/chromium-* >/dev/null 2>&1; then
   echo "browser: skipped (no Python Playwright with Chromium)"; exit 0
 fi
 if ! docker image inspect "$image" >/dev/null 2>&1; then
-  echo "browser: skipped ($image not on this host)"; exit 0
+  echo "$name: skipped ($image not on this host)"; exit 0
 fi
 if [ -n "$(docker ps -aq --filter label=atelier.session)" ]; then
   echo "browser: refused: Atelier session containers exist (stop your dev Atelier's sessions first)" >&2; exit 1
@@ -38,7 +50,7 @@ cleanup() {
     for id in $(grep -o 'msg="session started" session=[a-z0-9]*' "$work/atelier.log" | sed 's/.*session=//' | sort -u); do
       [[ $id =~ ^[a-z0-9]+$ ]] || continue
       for c in $(docker ps -aq --filter "label=atelier.session=$id"); do docker rm -f "$c" >/dev/null 2>&1; done
-      rm -rf -- "$HOME/.local/share/rstudio/atelier/$id"
+      rm -rf -- "$HOME/.local/share/rstudio/atelier/$id" "$HOME/.local/share/code-server/atelier/$id"
     done
   fi
   docker rm -f "$pg" >/dev/null 2>&1
@@ -76,7 +88,7 @@ limits:
 # has no ready image and /admin/images offers Retry pull.
 images:
   - {name: rstudio, title: R 4.5, description: rocker/rstudio, reference: "rocker/rstudio:4.5", ides: [rstudio]}
-  - {name: vscode, title: VS Code, reference: "codercom/code-server:4.145.2", ides: [code-server]}
+  - {name: vscode, title: VS Code, reference: "$vscode", ides: [code-server]}
   - {name: broken, title: Broken, reference: "rocker/rstudio:atelier-no-such-tag", ides: [jupyterlab]}
 YAML
 "$work/atelier" -config "$work/atelier.yaml" >"$work/atelier.log" 2>&1 &
@@ -86,15 +98,15 @@ for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "H
 # The session opens in a folder of the real home, made for this run and removed after.
 folder="$HOME/.cache/atelier-browser-check-$$"
 mkdir -p -- "$folder"
-ATELIER_CHECK_FOLDER="${folder#"$HOME"/}" python3 scripts/browser/flows.py "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
+ATELIER_CHECK_FOLDER="${folder#"$HOME"/}" python3 "$script" "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
 status=$?
 # Without the dev password line: never keep a password in a log (atelier-f3b2d63-N1).
-grep -v 'password' "$work/atelier.log" >.logs/browser-atelier.log
+grep -v 'password' "$work/atelier.log" >".logs/$name-atelier.log"
 if [ $status -eq 0 ]; then
-  echo "browser: ok — $(grep -c '^ok ' "$log") checks"
+  echo "$name: ok — $(grep -c '^ok ' "$log") checks"
 else
-  echo "browser: FAILED" >&2
+  echo "$name: FAILED" >&2
   grep -E '^(FAIL|Traceback|  File|[A-Za-z]+Error)' "$log" | head -20 >&2
-  echo "full log: $log, Atelier's: .logs/browser-atelier.log" >&2
+  echo "full log: $log, Atelier's: .logs/$name-atelier.log" >&2
 fi
 exit $status

@@ -12,8 +12,8 @@ except trying OIDC against a real provider (the user is fine leaving that); idle
 suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the cap on
 programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
-sign-in, and through Resume. The home page updates live, with dialogs. **Left for v1, in order:** in VS Code, the R
-data viewer and plots pane, then Python environments per project (#9); a short
+sign-in, and through Resume. The home page updates live, with dialogs. **Left for v1, in order:** in VS Code,
+Python environments per project (#9; R's data viewer and plots already work); a short
 implementation document in docs/ (#10). Keycloak and SSSD in containers stand in for the real
 OIDC and SSSD checks; the bare-metal firewall run and the start-time re-measure wait
 for the work server.
@@ -266,8 +266,11 @@ Dependency-ordered. Each item lists what "done" means.
 
 - [ ] **#9 VS Code like Positron, before v1 ships** (the user, 2026-11-29). Check what
   Positron does first and match it.
-  - [ ] R data viewer and plots: `View(df)` opens a table panel, plots show in a plots
-    pane, through Atelier's proxy (check what krarkode already offers first).
+  - [x] R data viewer and plots: `View(df)` opens a table panel, plots show in a plots
+    pane, through Atelier's proxy. (2026-11-29: krarkode already does both, over Ark's
+    comms as Positron does, and they work through the proxy unchanged: "Data: x" with
+    filters, stats and export; "Ark Plots" beside the editor with history, zoom and
+    Save. Checked by FLOWS=vscode scripts/browser-check.sh.)
   - [ ] Python environments per project: create or select a venv (python3-venv is in
     the image), and the Python extension finds it again after a suspend and resume.
 - [ ] **#10 Implementation document**: a short docs/ page on how Atelier is built

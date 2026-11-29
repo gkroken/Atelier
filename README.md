@@ -59,8 +59,9 @@ prints the `images:` section for `atelier.yaml`. Publishing an image there pulls
 onto the host before anyone can start a session from it.
 
 The **VS Code** image is set up to work like Positron: R 4.5 with Posit's Ark kernel
-through krarkode (console, plots, variables, help; the R workspace is saved on suspend
-and comes back on resume), Python 3 with VS Code's Python extension and debugger, and
+through krarkode (a console; `View()` opens a data explorer tab; plots go to a plots
+pane beside the editor; variables and help; the R workspace is saved on suspend and
+comes back on resume), Python 3 with VS Code's Python extension and debugger, and
 Quarto rendering R and Python. VS Code's built-in AI features are off by default.
 `R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
 
@@ -70,6 +71,7 @@ Quarto rendering R and Python. VS Code's built-in AI features are off by default
 scripts/check.sh          # fmt, vet, build and unit tests
 scripts/db-test.sh        # tests against PostgreSQL
 scripts/browser-check.sh  # sign in, start, open, suspend, resume, quit in Chromium
+FLOWS=vscode scripts/browser-check.sh  # R in the VS Code image: data explorer, plots
 scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
 ```
 
