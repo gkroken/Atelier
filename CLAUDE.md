@@ -33,6 +33,7 @@ scripts/check.sh                    # fmt + vet + build + test: the pre-commit g
 scripts/test.sh [-run X] [./pkg/]   # tests, failures only
 scripts/run-quiet.sh <label> -- <cmd>   # any other noisy command
 scripts/browser-check.sh            # sign in, start, open, suspend, resume, quit in Chromium
+scripts/smoke.sh                    # v1 Definition of Done, two PAM users, deny cases (~2 min)
 scripts/wait-review.sh [sha]        # in the background: verdict + finding headings only
 ```
 

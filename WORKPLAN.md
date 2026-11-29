@@ -233,7 +233,16 @@ Dependency-ordered. Each item lists what "done" means.
   Session details (/admin/sessions/<id>) with the timeline from the events table.
   Left: the terminate message and the owner's notice; image details; live CPU and
   memory figures and the last output lines; the idle line on /admin/access (with #5).)
-- [ ] **#8 Smoke script** for the Definition of Done, two users, deny cases.
+- [x] **#8 Smoke script** for the Definition of Done, two users, deny cases. (Done
+  2026-11-29: scripts/smoke.sh, 39 checks. A stand-in server in Docker (ubuntu:24.04,
+  the host's network and Docker) with real accounts alice and bob signing in through
+  PAM; real code-server and JupyterLab sessions. It checks the account ID, home-only
+  mounts and cross-session files; bob denied alice's session URL, /open, quit, home
+  folder, session list and /admin; cap and profile limits; rejoining three sessions
+  from a fresh browser; an admin suspend that stops the container, and resume with
+  files intact. It prints the start-to-IDE times; the 20-start median and idle
+  suspension are measured elsewhere (spine #0, TestLiveRStudioIdle). Stand-in: on the
+  work server pam_sss replaces the shadow-group access the stand-in needs.)
 
 ## 6. Non-goals for v1
 
