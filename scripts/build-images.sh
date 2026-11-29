@@ -11,6 +11,9 @@
 #   TZ             the time zone sessions report (default Etc/UTC)
 #   IMAGE_PREFIX   the image name prefix (default atelier/; a registry path also works)
 #   IDES           which to build (default: rstudio code-server jupyterlab)
+#   R              0 leaves R and krarkode out of the VS Code image (default 1)
+#   BUILD_NETWORK  docker build --network (e.g. host, where containers' own network
+#                  drops large packets and downloads stall)
 #
 # CA certificates go in images/ca/*.crt (see images/ca/README.md).
 # Full build logs: .logs/build-image-<ide>.log.
@@ -34,9 +37,11 @@ for ide in $ides; do
   ref="$prefix$ide:$tag"
   "$root/scripts/run-quiet.sh" "build-image-$ide" -- docker build \
     --file "$root/images/$ide/Dockerfile" \
-    --build-arg "CRAN_URL=${CRAN_URL:-}" \
+    ${CRAN_URL:+--build-arg "CRAN_URL=$CRAN_URL"} \
     --build-arg "PIP_INDEX_URL=${PIP_INDEX_URL:-}" \
     --build-arg "TZ=${TZ:-Etc/UTC}" \
+    --build-arg "R=${R:-1}" \
+    ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} \
     --tag "$ref" "$root/images"
   built+=("$ide=$ref")
 done
