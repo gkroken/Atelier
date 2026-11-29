@@ -87,7 +87,7 @@ func (f *Front) adminRowFor(s launcher.Session, now time.Time) adminRow {
 		row.Folder = "~/" + s.Folder
 	}
 	if s.Profile != "" {
-		row.Profile = s.Profile
+		row.Profile = profileTitle(f.o.Settings.Limits, s.Profile)
 		row.Limits = sizeText(launcher.Profile{CPUs: s.CPUs, Memory: s.Memory})
 	}
 	switch {

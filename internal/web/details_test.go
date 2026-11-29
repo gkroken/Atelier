@@ -150,3 +150,14 @@ func TestAdminPagesSayByTheOwner(t *testing.T) {
 		}
 	}
 }
+
+// Admin pages name a profile by its title in atelier.yaml, as users saw it; a profile
+// no longer configured keeps its name.
+func TestProfileTitle(t *testing.T) {
+	lim := config.Limits{Profiles: []config.Profile{{Name: "small", Title: "Small"}, {Name: "bare"}}}
+	for name, want := range map[string]string{"small": "Small", "bare": "bare", "gone": "gone"} {
+		if got := profileTitle(lim, name); got != want {
+			t.Errorf("profileTitle(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

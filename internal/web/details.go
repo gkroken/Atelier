@@ -83,6 +83,17 @@ func (f *Front) imageTitle(r *http.Request, actor, ref string) string {
 
 // profileNote flags a profile changed in atelier.yaml since the session started
 // (acceptance 4): the session keeps the limits it started with.
+// profileTitle is the title atelier.yaml gives profile name, as the user saw it when
+// starting; the name itself if the profile is gone or has no title.
+func profileTitle(lim config.Limits, name string) string {
+	for _, p := range lim.Profiles {
+		if p.Name == name && p.Title != "" {
+			return p.Title
+		}
+	}
+	return name
+}
+
 func profileNote(lim config.Limits, s launcher.Session) string {
 	if s.Profile == "" {
 		return ""

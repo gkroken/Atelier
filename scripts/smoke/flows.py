@@ -158,7 +158,7 @@ with sync_playwright() as p:
     rows = apg.inner_text("main")
     check("the admin overview lists both users' sessions", all(apg.locator(f"#a-{s}").count() == 1 for s in (a1, a2, a3, b1)) and "bob" in rows and "alice" in rows)
     row = " ".join(apg.locator(f"#a-{b1} td").all_text_contents())
-    check("the admin row shows owner, IDE, size and age", row.startswith("bob") and "VS Code" in row and "small" in row and "1 CPU" in row and "min" in row, row)
+    check("the admin row shows owner, IDE, size and age", row.startswith("bob") and "VS Code" in row and "Small" in row and "1 CPU" in row and "min" in row, row)
     apg.goto(f"{main}/admin/suspend?id={b1}")
     apg.click("button:has-text('Suspend session')")
     for _ in range(60):
