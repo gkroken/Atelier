@@ -5,6 +5,8 @@
 ARG BASE=codercom/code-server:4.145.2
 # 1: R and krarkode; 0: neither. Nothing else (it names the krarkode-${R} stage below).
 ARG R=1
+# 1: Python, with VS Code's Python extension and debugger; 0: neither. Likewise.
+ARG PYTHON=1
 
 # krarkode's .vsix, fetched in a stage of its own: the final image mounts it only to
 # unpack it, so the file never lands in a layer, and with R=0 the empty stage is
@@ -16,6 +18,18 @@ ADD --checksum=sha256:926a56339e428e8d0f22171c008cba4a1adefcdb9a64bad86d37c33b2c
     https://github.com/TTTPOB/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
+
+# Microsoft's Python extension and its debugger (both MIT), from Open VSX, the same way:
+# pinned by version and checksum, only fetched with PYTHON=1. Not Pylance, which the
+# Python extension suggests: its licence allows it only in Microsoft's own VS Code.
+# Without it the Python extension uses Jedi for completion and go-to-definition.
+FROM scratch AS python-1
+ADD --checksum=sha256:4a05e50fee8d6c613a4a17f3ee1c9c0e318f0d9bcfa636dbe079d9c8e1506e05 \
+    https://open-vsx.org/api/ms-python/python/linux-x64/2026.10.0/file/ms-python.python-2026.10.0@linux-x64.vsix /python.vsix
+ADD --checksum=sha256:c7744af4bf72978f5792624a71c80e2b622a1118574fada3a903d70ac03d5bca \
+    https://open-vsx.org/api/ms-python/debugpy/linux-x64/2026.6.0/file/ms-python.debugpy-2026.6.0@linux-x64.vsix /debugpy.vsix
+FROM scratch AS python-0
+FROM python-${PYTHON} AS python
 
 FROM ${BASE}
 USER root
@@ -30,14 +44,17 @@ ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 ARG TZ=Etc/UTC
 ENV TZ=${TZ}
 
+# unzip unpacks the extension packages below (and R needs it).
+COPY --chmod=0755 vsix-install.sh /usr/local/sbin/vsix-install
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
+
 # R for VS Code: R itself (Debian's r-base, with compilers for packages built from
-# source), tmux, which krarkode's console runs in, and unzip (R needs it, and it
-# unpacks krarkode below). R=0 leaves R out.
+# source) and tmux, which krarkode's console runs in. R=0 leaves R out.
 ARG R
 ARG CRAN_URL=https://cloud.r-project.org
 RUN if [ "$R" = 1 ]; then \
       apt-get update \
-      && apt-get install -y --no-install-recommends r-base-core r-base-dev tmux unzip \
+      && apt-get install -y --no-install-recommends r-base-core r-base-dev tmux \
       && rm -rf /var/lib/apt/lists/* \
       && printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /etc/R/Rprofile.site; \
     fi
@@ -59,16 +76,37 @@ ARG KRARKODE_DEFAULTS='const f=process.argv[1],fs=require("fs"),p=JSON.parse(fs.
 RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     if [ "$R" = 1 ]; then \
       dir=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode \
-      && mkdir -p /tmp/krarkode "$dir" \
-      && unzip -q /tmp/krarkode-src/krarkode.vsix 'extension/*' -d /tmp/krarkode \
-      && cp -R /tmp/krarkode/extension/. "$dir"/ \
+      && vsix-install /tmp/krarkode-src/krarkode.vsix tttpob.krarkode \
       && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
-      && /usr/lib/code-server/lib/node -e "$KRARKODE_DEFAULTS" "$dir/package.json" \
-      && rm -rf /tmp/krarkode; \
+      && /usr/lib/code-server/lib/node -e "$KRARKODE_DEFAULTS" "$dir/package.json"; \
+    fi
+
+# Python for VS Code: Debian's Python 3 with venv and pip (Debian marks its own Python
+# as system-managed, so users install packages into a virtual environment, which the
+# Python extension creates for them: "Python: Create Environment"), and ipykernel, so
+# notebooks and Quarto documents can run Python. PYTHON=0 leaves it out. The debugger
+# keeps endpoint files in a folder inside its own extension folder, and fails to
+# start if it can't create it; it is made writable here (in the session's container
+# only, which has one user). Debian's debugpy command (ipykernel's dependency, which only
+# needs the module) is moved aside, so that "debugpy script.py" in a VS Code terminal
+# is the debugger's own command, which stops in VS Code; the extension puts its folder
+# last on the PATH. python3 -m debugpy still works.
+ARG PYTHON
+ARG PIP_INDEX_URL=
+RUN --mount=type=bind,from=python,target=/tmp/python-src \
+    if [ "$PYTHON" = 1 ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-ipykernel \
+      && rm -rf /var/lib/apt/lists/* \
+      && vsix-install /tmp/python-src/python.vsix ms-python.python \
+      && vsix-install /tmp/python-src/debugpy.vsix ms-python.debugpy \
+      && mkdir -m 1777 /usr/lib/code-server/lib/vscode/extensions/ms-python.debugpy/.noConfigDebugAdapterEndpoints \
+      && dpkg-divert --quiet --rename --divert /usr/bin/debugpy.debian /usr/bin/debugpy \
+      && if [ -n "$PIP_INDEX_URL" ]; then printf '[global]\nindex-url = %s\n' "$PIP_INDEX_URL" > /etc/pip.conf; fi; \
     fi
 
 # Add tools every user needs here, for example:
-# RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \
+# RUN apt-get update && apt-get install -y --no-install-recommends git-lfs \
 #  && rm -rf /var/lib/apt/lists/*
 
 USER 1000

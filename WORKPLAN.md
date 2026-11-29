@@ -282,7 +282,8 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   (the definition's image plus the site CA, CRAN or pip mirror, time zone) and
   scripts/build-images.sh, which prints the images: lines for atelier.yaml. The VS Code
   image also has R 4.5 and krarkode (an R console, plots, variables and help on Posit's
-  Ark kernel), the user's request of 2026-11-29. Building them with Forge comes in a later
+  Ark kernel), the user's request of 2026-11-29, and Python 3.13 with VS Code's Python
+  extension and debugger (after v1's main work, the user's request). Building them with Forge comes in a later
   version, once Forge has matured.
 - [x] Migration: a pilot group uses Atelier alongside Workbench for 2-4 weeks, then
   everyone switches on a set day.

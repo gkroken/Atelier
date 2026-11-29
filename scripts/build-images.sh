@@ -7,11 +7,13 @@
 #
 # Settings, from the environment (all optional):
 #   CRAN_URL       an internal CRAN mirror for R (RStudio image)
-#   PIP_INDEX_URL  an internal Python package index (JupyterLab image)
+#   PIP_INDEX_URL  an internal Python package index (JupyterLab and VS Code images)
 #   TZ             the time zone sessions report (default Etc/UTC)
 #   IMAGE_PREFIX   the image name prefix (default atelier/; a registry path also works)
 #   IDES           which to build (default: rstudio code-server jupyterlab)
 #   R              0 leaves R and krarkode out of the VS Code image (default 1)
+#   PYTHON         0 leaves Python and its extensions out of the VS Code image
+#                  (default 1)
 #   BUILD_NETWORK  docker build --network (e.g. host, where containers' own network
 #                  drops large packets and downloads stall)
 #
@@ -27,10 +29,12 @@ case $tag in
   *[!A-Za-z0-9_.-]*|""|[.-]*) echo "build-images: bad tag \"$tag\"" >&2; exit 2 ;;
 esac
 
-case ${R:-1} in
-  0|1) ;;
-  *) echo "build-images: R must be 0 or 1, got \"$R\"" >&2; exit 2 ;;
-esac
+for v in R PYTHON; do
+  case ${!v:-1} in
+    0|1) ;;
+    *) echo "build-images: $v must be 0 or 1, got \"${!v}\"" >&2; exit 2 ;;
+  esac
+done
 
 ncrt=$(find "$root/images/ca" -maxdepth 1 -name '*.crt' | wc -l)
 echo "build-images: tag $tag, $ncrt site CA certificate(s) from images/ca"
@@ -46,6 +50,7 @@ for ide in $ides; do
     --build-arg "PIP_INDEX_URL=${PIP_INDEX_URL:-}" \
     --build-arg "TZ=${TZ:-Etc/UTC}" \
     --build-arg "R=${R:-1}" \
+    --build-arg "PYTHON=${PYTHON:-1}" \
     ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} \
     --tag "$ref" "$root/images"
   built+=("$ide=$ref")
