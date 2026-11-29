@@ -195,6 +195,7 @@ func run() error {
 	defer stop()
 	go logins.Run(ctx, time.Minute)
 	go l.RunIdle(ctx)
+	go l.RunUsage(ctx)
 	go pruneHistory(ctx, pool, time.Duration(cfg.Database.RetentionDays)*24*time.Hour, log)
 	errc := make(chan error, 1)
 	go func() {

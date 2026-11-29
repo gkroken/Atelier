@@ -407,6 +407,7 @@ var adminSessionPage = page("admin-session", "Session · Administration · Ateli
 <dt>Profile</dt><dd>{{.Profile}} <span class="muted">· {{.Limits}}</span>{{with .ProfileNote}}<div class="note warn" id="profile-note">`+iconAlert+`<span>{{.}}</span></div>{{end}}</dd>
 <dt>Folder</dt><dd>{{if .Folder}}<span class="mono">{{.Folder}}</span>{{else}}Home folder{{end}}</dd>
 <dt>Started</dt><dd>{{.Created}} <span class="muted">· {{.Age}} ago</span></dd>
+{{if .Running}}<dt>Using</dt><dd id="usage">{{if .MemoryUse}}{{with .CPUUse}}CPU {{.}} <span class="muted">· {{$.S.CPUSpan}}</span><br>{{end}}Memory {{.MemoryUse}}{{else}}<span class="muted">Not measured yet: read once a minute</span>{{end}}</dd>{{end}}
 {{if .Running}}<dt>Idle</dt><dd id="idle">{{with .IdleRule}}{{.}}{{with $.S.IdleAt}} <span class="muted">· at {{.}} if nobody uses it before then</span>{{end}}{{else}}Not suspended for being idle{{end}}</dd>{{end}}
 <dt>Session ID</dt><dd><code title="{{.ID}}">{{.ShortID}}</code></dd></dl>
 <details class="tech"><summary>Technical details</summary><dl class="kv"><dt>Session ID</dt><dd><code>{{.ID}}</code></dd><dt>Container</dt><dd><code>{{.ContainerID}}</code></dd>{{with .ImageID}}<dt>Image ID</dt><dd><code>{{.}}</code></dd>{{end}}</dl></details></section>

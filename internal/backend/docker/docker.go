@@ -391,25 +391,48 @@ func (b *Backend) Remove(ctx context.Context, id string) error {
 	return nil
 }
 
-// Inspect implements backend.Backend.
 var _ backend.CPUReader = (*Backend)(nil)
 
 // CPUTime implements backend.CPUReader with one stats sample: one-shot, so Docker
 // doesn't sample twice a second apart (atelier-0369a0a-N2).
 func (b *Backend) CPUTime(ctx context.Context, id string) (time.Duration, error) {
+	u, err := b.Usage(ctx, id)
+	return u.CPU, err
+}
+
+var _ backend.UsageReader = (*Backend)(nil)
+
+// Usage implements backend.UsageReader from the same one-shot stats sample. Memory is
+// the working set as `docker stats` shows it: usage less the inactive file cache
+// (cgroup v2 "inactive_file", v1 "total_inactive_file"), which the kernel reclaims
+// before it would hit the limit.
+func (b *Backend) Usage(ctx context.Context, id string) (backend.Usage, error) {
 	var out struct {
 		CPUStats struct {
 			CPUUsage struct {
 				TotalUsage uint64 `json:"total_usage"` // nanoseconds
 			} `json:"cpu_usage"`
 		} `json:"cpu_stats"`
+		MemoryStats struct {
+			Usage uint64            `json:"usage"`
+			Stats map[string]uint64 `json:"stats"`
+		} `json:"memory_stats"`
 	}
 	if err := b.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats", nil, "stream=false&one-shot=true", &out); err != nil {
-		return 0, fmt.Errorf("read CPU of container %s: %w", short(id), err)
+		return backend.Usage{}, fmt.Errorf("read usage of container %s: %w", short(id), err)
 	}
-	return time.Duration(out.CPUStats.CPUUsage.TotalUsage), nil
+	mem := out.MemoryStats.Usage
+	inactive, ok := out.MemoryStats.Stats["inactive_file"]
+	if !ok {
+		inactive = out.MemoryStats.Stats["total_inactive_file"]
+	}
+	if inactive < mem {
+		mem -= inactive
+	}
+	return backend.Usage{CPU: time.Duration(out.CPUStats.CPUUsage.TotalUsage), Memory: int64(mem)}, nil
 }
 
+// Inspect implements backend.Backend.
 func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error) {
 	var out struct {
 		Image string `json:"Image"`

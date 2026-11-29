@@ -121,6 +121,9 @@ type Launcher struct {
 	// writes it, IdleAt reads it for the pages.
 	idleMu sync.Mutex
 	idleSt map[string]*idleState
+	// usage is what RunUsage last read per running session, under usageMu.
+	usageMu sync.Mutex
+	usage   map[string]*usageState
 	// lookup is Options.Lookup; tests in this package replace it.
 	lookup func(name string) (ide.Definition, error)
 

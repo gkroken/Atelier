@@ -2,7 +2,9 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/config"
@@ -27,6 +29,8 @@ type detailsView struct {
 	Timeline              []timelineEntry
 	TimelineErr           bool
 	IdleRule, IdleAt      string // "Suspends after 4 h idle", and the time it would
+	CPUUse, MemoryUse     string // "0.42 of 2 cores", "1.2 GB of 4 GB"; empty: not read yet
+	CPUSpan               string // "last 5 min", what CPUUse averages over
 }
 
 // adminSession renders /admin/sessions/<id> (ui-spec §6.2): one session, its timeline
@@ -52,6 +56,9 @@ func (f *Front) adminSession(w http.ResponseWriter, r *http.Request, actor, id s
 		if at, ok := f.o.Launcher.IdleAt(s.ID); ok {
 			v.IdleAt = f.when(at)
 		}
+	}
+	if u, ok := f.o.Launcher.UsageOf(s.ID); ok && s.State == launcher.StateRunning {
+		v.CPUUse, v.CPUSpan, v.MemoryUse = usageText(u, s.CPUs, s.Memory)
 	}
 	evs, err := f.o.Launcher.AdminTimeline(r.Context(), actor, id)
 	if err != nil {
@@ -155,4 +162,38 @@ func timelineText(ev audit.Event) timelineEntry {
 		return timelineEntry{Text: "Container removed", Detail: d["why"]}
 	}
 	return timelineEntry{Text: ev.Kind}
+}
+
+// usageText puts a session's usage in words, against its limits (0: none): CPU in
+// cores, with the span it averages over ("" until there are two readings), and memory.
+func usageText(u launcher.Usage, cpus int, mem int64) (cpu, span, memory string) {
+	if u.Span > 0 {
+		c := u.Cores
+		if c < 0 {
+			c = 0
+		}
+		cpu = strconv.FormatFloat(c, 'f', 2, 64)
+		if cpus > 0 {
+			cpu += " of " + strconv.Itoa(cpus)
+		}
+		if cpus == 1 {
+			cpu += " core"
+		} else {
+			cpu += " cores"
+		}
+		span = "last " + durText(u.Span.Round(time.Minute))
+	}
+	memory = bytesText(u.Memory)
+	if mem > 0 {
+		memory += " of " + memText(mem)
+	}
+	return cpu, span, memory
+}
+
+// bytesText is an amount of memory in use: GB with one decimal from 1 GB, else MB.
+func bytesText(b int64) string {
+	if b >= 1<<30 {
+		return strconv.FormatFloat(float64(b)/(1<<30), 'f', 1, 64) + " GB"
+	}
+	return strconv.FormatInt(b>>20, 10) + " MB"
 }

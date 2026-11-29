@@ -236,8 +236,10 @@ Dependency-ordered. Each item lists what "done" means.
   the image choice in New Session; /admin/images with Retry pull (D5); /admin/access,
   read-only, with Check a user from the launcher's own Grant; the config source line.
   Session details (/admin/sessions/<id>) with the timeline from the events table.
-  Left: the terminate message and the owner's notice; image details; live CPU and
-  memory figures and the last output lines; the idle line on /admin/access (with #5).)
+  2026-11-29: CPU (5-min average) and memory against the session's size on its
+  details, read once a minute for every running session. Left: the terminate message
+  and the owner's notice; image details; the last output lines (a user's output may
+  hold secrets: ask first).)
 - [x] **#8 Smoke script** for the Definition of Done, two users, deny cases. (Done
   2026-11-29: scripts/smoke.sh, 39 checks. A stand-in server in Docker (ubuntu:24.04,
   the host's network and Docker) with real accounts alice and bob signing in through

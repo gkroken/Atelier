@@ -91,6 +91,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(500)
         pg.reload()
     check("the session details show its timeline from the database", pg.url.endswith("/admin/sessions/" + sid) and "Started by " + user in pg.inner_text("ol.timeline"), pg.content()[-2000:])
+    check("the session details say what it uses, or that it isn't measured yet",
+          re.search(r"Memory \d|Not measured yet", pg.inner_text("#usage") if pg.locator("#usage").count() else "") is not None, pg.content()[-2000:])
     check("the session details have no way into the IDE", pg.locator(f"main a[href*='/open/'], main a[href*='/s/{sid}']").count() == 0)
     check("no CSP violation on the session details", not csp_errors(), str(csp_errors()))
     pg.click("nav.crumbs a:has-text('Sessions')")

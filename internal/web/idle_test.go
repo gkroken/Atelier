@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gkroken/Atelier/internal/launcher"
 )
 
 // A running session of an IDE the idle timer covers says when it would be suspended:
@@ -54,5 +56,54 @@ func TestDurText(t *testing.T) {
 	}
 	if idleText(0) != "" {
 		t.Error("idleText(0) isn't empty")
+	}
+}
+
+func TestUsageText(t *testing.T) {
+	for _, c := range []struct {
+		u                  launcher.Usage
+		cpus               int
+		mem                int64
+		cpu, span, memText string
+	}{
+		{launcher.Usage{Cores: 0.4234, Span: 5 * time.Minute, Memory: 1288490189}, 2, 4 << 30, "0.42 of 2 cores", "last 5 min", "1.2 GB of 4 GB"},
+		{launcher.Usage{Cores: 0.004, Span: 61 * time.Second, Memory: 300 << 20}, 1, 512 << 20, "0.00 of 1 core", "last 1 min", "300 MB of 512 MB"},
+		{launcher.Usage{Memory: 2 << 30}, 0, 0, "", "", "2.0 GB"}, // one reading, no limits
+	} {
+		cpu, span, mem := usageText(c.u, c.cpus, c.mem)
+		if cpu != c.cpu || span != c.span || mem != c.memText {
+			t.Errorf("%+v: %q %q %q; want %q %q %q", c.u, cpu, span, mem, c.cpu, c.span, c.memText)
+		}
+	}
+}
+
+// Before the first reading, the details say so rather than showing zeros.
+func TestUsageNotMeasuredYet(t *testing.T) {
+	_, admin, _, bobID := adminEnv(t)
+	det := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID, nil, nil).Body.String()
+	if !strings.Contains(det, `<dd id="usage"><span class="muted">Not measured yet`) {
+		t.Errorf("details lack the usage line: %s", det[strings.Index(det, "<main"):])
+	}
+}
+
+// With readings, the details page shows CPU (with its span) and memory; rendered
+// through the real template, both branches.
+func TestUsageOnTheDetailsPage(t *testing.T) {
+	for _, c := range []struct {
+		v    detailsView
+		want []string
+	}{
+		{detailsView{adminRow: adminRow{Running: true}, CPUUse: "0.42 of 2 cores", CPUSpan: "last 5 min", MemoryUse: "1.2 GB of 4 GB"},
+			[]string{`<dd id="usage">CPU 0.42 of 2 cores <span class="muted">· last 5 min</span><br>Memory 1.2 GB of 4 GB</dd>`}},
+		{detailsView{adminRow: adminRow{Running: true}, MemoryUse: "300 MB of 4 GB"},
+			[]string{`<dd id="usage">Memory 300 MB of 4 GB</dd>`}},
+	} {
+		var b strings.Builder
+		err := adminSessionPage.Execute(&b, map[string]any{"User": "admin", "Admin": true, "Tab": "sessions", "S": c.v})
+		for _, w := range c.want {
+			if err != nil || !strings.Contains(b.String(), w) {
+				t.Errorf("%v; want %s in:\n%s", err, w, b.String())
+			}
+		}
 	}
 }

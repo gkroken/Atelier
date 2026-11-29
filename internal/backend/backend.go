@@ -123,6 +123,18 @@ type CPUReader interface {
 	CPUTime(ctx context.Context, id string) (time.Duration, error)
 }
 
+// Usage is one reading of what a running container uses.
+type Usage struct {
+	CPU    time.Duration // cumulative CPU time since it last started
+	Memory int64         // working set in bytes: in use, not counting reclaimable file cache
+}
+
+// UsageReader is a Backend that can read a container's CPU and memory in one call:
+// what admins see on a session's details. Optional, like CPUReader.
+type UsageReader interface {
+	Usage(ctx context.Context, id string) (Usage, error)
+}
+
 var (
 	nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 	// imageRE allows the characters of a Docker image reference (registry/repo:tag or

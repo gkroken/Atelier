@@ -566,3 +566,23 @@ func TestCPUTime(t *testing.T) {
 		t.Error("a missing container read as zero CPU")
 	}
 }
+
+// Memory is the working set: usage less the inactive file cache, cgroup v2 or v1.
+func TestUsage(t *testing.T) {
+	f, b := newFake(t)
+	f.on("GET /containers/v2/stats?stream=false&one-shot=true", 200,
+		`{"cpu_stats":{"cpu_usage":{"total_usage":2000000000}},"memory_stats":{"usage":1000,"stats":{"inactive_file":300}}}`)
+	f.on("GET /containers/v1/stats?stream=false&one-shot=true", 200,
+		`{"cpu_stats":{"cpu_usage":{"total_usage":1}},"memory_stats":{"usage":1000,"stats":{"total_inactive_file":100}}}`)
+	f.on("GET /containers/odd/stats?stream=false&one-shot=true", 200,
+		`{"memory_stats":{"usage":100,"stats":{"inactive_file":500}}}`)
+	for id, want := range map[string]backend.Usage{"v2": {CPU: 2 * time.Second, Memory: 700}, "v1": {CPU: 1, Memory: 900}, "odd": {Memory: 100}} {
+		got, err := b.Usage(context.Background(), id)
+		if err != nil || got != want {
+			t.Errorf("%s: Usage = %+v, %v; want %+v", id, got, err, want)
+		}
+	}
+	if _, err := b.Usage(context.Background(), "gone"); err == nil {
+		t.Error("a missing container read as zero use")
+	}
+}

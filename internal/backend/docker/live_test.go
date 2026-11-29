@@ -437,6 +437,18 @@ func TestLiveCPUTime(t *testing.T) {
 	if used := busy - idle; err != nil || used < 900*time.Millisecond || used > 3500*time.Millisecond {
 		t.Errorf("a ~2 s busy loop used %v of CPU (%v)", used, err)
 	}
+	// Memory: a process holding 64 MB shows up in the working set.
+	before2, err := b.Usage(ctx, id)
+	if err != nil || before2.Memory <= 0 || before2.CPU < busy {
+		t.Fatalf("Usage = %+v, %v", before2, err)
+	}
+	go b.Exec(ctx, id, []string{"/bin/sh", "-c", `a=$(head -c 67108864 /dev/zero | tr '\0' x); sleep 5`})
+	time.Sleep(3 * time.Second)
+	held, err := b.Usage(ctx, id)
+	if err != nil || held.Memory-before2.Memory < 48<<20 {
+		t.Errorf("holding 64 MB: memory %d -> %d (%v)", before2.Memory, held.Memory, err)
+	}
+	t.Logf("memory idle %d MB, holding 64 MB %d MB", before2.Memory>>20, held.Memory>>20)
 }
 
 // TestLiveImageHealthcheckOff: an image with its own HEALTHCHECK (Jupyter's docker-stacks

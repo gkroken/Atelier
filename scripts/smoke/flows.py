@@ -187,6 +187,16 @@ with sync_playwright() as p:
     check("the admin overview lists both users' sessions", all(apg.locator(f"#a-{s}").count() == 1 for s in (a1, a2, a3, b1)) and "bob" in rows and "alice" in rows)
     row = " ".join(apg.locator(f"#a-{b1} td").all_text_contents())
     check("the admin row shows owner, IDE, size and age", row.startswith("bob") and "VS Code" in row and "Small" in row and "1 CPU" in row and "min" in row, row)
+    usage = ""
+    for _ in range(25):  # read once a minute
+        apg.goto(f"{main}/admin/sessions/{b1}")
+        usage = apg.inner_text("#usage")
+        if "Memory" in usage and "CPU" in usage:
+            break
+        time.sleep(3)
+    check("the session details show its CPU and memory against its size", re.search(r"CPU \d+\.\d\d of 1 core", usage) is not None
+          and re.search(r"Memory \d+(\.\d)? [MG]B of \d+ [MG]B", usage) is not None, usage)
+    print(f"info bob's session uses: {' '.join(usage.split())}", flush=True)
     apg.goto(f"{main}/admin/suspend?id={b1}")
     apg.click("button:has-text('Suspend session')")
     for _ in range(60):
