@@ -15,6 +15,7 @@ import (
 const (
 	suspendHookTimeout = 60 * time.Second // the definition's Suspend (RStudio saving R)
 	busyCheckTimeout   = 20 * time.Second // the definition's BusyCheck, before idle only
+	inputCheckTimeout  = 10 * time.Second // the definition's InputCheck, before idle only
 	stopTimeout        = 30 * time.Second // then SIGTERM, then SIGKILL
 )
 

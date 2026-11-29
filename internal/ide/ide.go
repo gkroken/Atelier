@@ -77,6 +77,17 @@ type Definition struct {
 	// is skipped and the idle clock starts again, as when a Suspend step refuses.
 	// Bounded and read-only.
 	BusyCheck []string
+	// InputCheck, if set, says the IDE's own traffic tells nothing about whether anyone
+	// is using it (code-server's protocol keeps exchanging messages while the tab is
+	// open), so the proxy's activity doesn't count for it. Instead, when the idle timer
+	// would suspend the session, InputCheck runs in its container, as its account, and
+	// prints the Unix time (seconds) of the user's last input; the idle clock moves to
+	// that time. If it fails, or prints anything else, the session isn't suspended (a
+	// broken check must never suspend someone at work). Bounded and read-only.
+	InputCheck []string
+	// Files are written into the container after it is created and before it starts
+	// (for example an extension the IDE loads). Never under the home folder.
+	Files []File
 	// Background are path prefixes, relative to the session's root like Health.Path,
 	// of requests the IDE makes on its own (its polling): they aren't user activity.
 	// "GET /api/contents" limits an entry to one method, for an IDE that polls and
@@ -227,6 +238,13 @@ func (p Params) Validate() error {
 		}
 	}
 	return nil
+}
+
+// File is a file a definition puts into its containers (Definition.Files).
+type File struct {
+	Path    string // absolute, outside the home folder
+	Mode    int64  // permission bits
+	Content []byte
 }
 
 var registry = map[string]Definition{}

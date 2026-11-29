@@ -129,6 +129,12 @@ type Usage struct {
 	Memory int64         // working set in bytes: in use, not counting reclaimable file cache
 }
 
+// OutputExecer is a Backend that can run a command in a container and return what it
+// wrote to stdout (at most 1 MiB), as Exec does otherwise. Optional.
+type OutputExecer interface {
+	ExecOutput(ctx context.Context, id string, cmd []string) (code int, stdout []byte, err error)
+}
+
 // OutputReader is a Backend that can return the last lines a container wrote to its
 // stdout and stderr (the IDE's log). Optional.
 type OutputReader interface {

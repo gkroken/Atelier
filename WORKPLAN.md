@@ -9,13 +9,13 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 **Current status (2026-11-29):** spines #0, #1, #1b, #3, #6 and #8 done; #2 done except
 trying OIDC against a real provider (the user is fine leaving that); #5 idle on for
-RStudio and JupyterLab; #4 and #7 nearly done. The user approved on 2026-11-29: migration
+RStudio, JupyterLab and VS Code; #4 and #7 nearly done. The user approved on 2026-11-29: migration
 0006 for the terminate message and the owner's notice; a session column for Keep
 running; admins seeing a session's last output lines only behind an atelier.yaml
 setting, off by default; and answered the open questions (§7). **NEXT, in order:** the
 terminate message and notice (0006, done); Keep running (done); the output-lines setting (done); the example
-config for a medium host and images/ Dockerfiles (done); then a VS Code extension that reports
-real typing and clicks, so VS Code's idle suspension can be switched on. Keycloak and
+config for a medium host and images/ Dockerfiles (done); a VS Code extension that reports
+real typing and clicks, so VS Code's idle suspension is on (done). Keycloak and
 SSSD in containers stand in for the real OIDC and SSSD checks; the bare-metal firewall
 run and the start-time re-measure wait for the work server.
 
@@ -207,7 +207,9 @@ Dependency-ordered. Each item lists what "done" means.
   image healthchecks off (Jupyter's was all its idle CPU), Background entries per
   method, websocket control frames not counted, and a BusyCheck (kernel busy, or a
   process under a kernel or terminal, or a detached job) run before idle suspends
-  only. VS Code stays off: its protocol acknowledgements can't be told from typing.
+  only. 5e (2026-11-29): on for VS Code too, from an extension reporting real input
+  (as Workbench does), not traffic: Definition.InputCheck and Files, a BusyCheck,
+  and an R hook in the site image for typing at the R prompt (docs/design/idle.md).
   5c (part): "Suspends after 4 h idle" on the running row, the admin details (with
   the time) and /admin/access (which IDEs). Keep running (2026-11-29, migration 0007,
   limits.keepRunningMax): from the row's menu, until a cap, 7 days by default. Started early while #3 waited

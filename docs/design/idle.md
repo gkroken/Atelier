@@ -93,8 +93,10 @@ traffic doesn't separate this from noise.
 - For **JupyterLab**, its BusyCheck does the same: a kernel waiting is not idle, a
   terminal command waiting is a process under the shell, and a detached job is a
   second child of the init.
-- For **code-server**, a terminal waiting on I/O is invisible (its idle suspension is
-  off).
+- For **code-server**, typing into a program running in a terminal (a Python prompt, a
+  REPL other than R) is invisible to the activity extension: VS Code reports terminal
+  commands, not keystrokes. R is covered by the image's R hook (below); the rest by
+  the CPU rule and Keep running.
 - **Cover:** a per-session **Keep running** option (the user's choice, shown on the
   session row), which skips idle suspension until a cap (default 7 days,
   `atelier.yaml`) or until the user turns it off. Admin and cap-driven actions still
@@ -149,7 +151,7 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
 | IDE | Idle requests (per 10 min) | Websocket from the browser | Idle CPU | Result |
 |---|---|---|---|---|
 | RStudio | `POST /events/get_events` ×60, `/auth-update-credentials` ×1 | none | 0.003 cores | **on** |
-| VS Code | none | ~5.2 KB/min, spikes to 12 KB | 0.021 cores | off |
+| VS Code | none | ~5.2 KB/min, spikes to 12 KB | 0.021 cores | **on** (2026-11-29), by the activity extension, not traffic |
 | JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | pongs only: 6 bytes per kernel websocket every 30 s | 0.047 cores, all from the image's HEALTHCHECK (now off; see below) | **on** (2026-11-29) |
 
 - **RStudio** is on: `Background` is its event long-poll and its credential refresh;
@@ -165,11 +167,46 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
   suspending) does anyway; the workspace is saved and the next page load restores it,
   which the live test checks; what is lost is live connections, as with any suspend.
   The manual Suspend button behaves the same when R is busy.
-- **VS Code** stays off. Its browser sends protocol acknowledgements whenever the
-  server talks, so one typed terminal command a minute (6.2-6.4 KB) can't be told from
-  idle noise; telling them apart would mean reading VS Code's protocol, IDE-specific
-  code in the proxy (ADR-0008). And it has no save step yet: an idle suspend would
-  drop terminals and unsaved editors with nobody there to see it.
+- **VS Code** is on (2026-11-29), but not from its traffic. Its browser sends protocol
+  acknowledgements whenever the server talks, so one typed terminal command a minute
+  (6.2-6.4 KB) can't be told from idle noise without reading VS Code's protocol in the
+  proxy (ADR-0008). Instead, as Posit Workbench does for VS Code, an extension inside
+  the IDE reports real input:
+  - **The Atelier activity extension** (`internal/ide/codeserver_activity/`, embedded
+    in the binary) is written by the definition (`Definition.Files`) into code-server's
+    built-in extensions before the container starts: never the home folder (ADR-0006),
+    the same version in every session, and users can't uninstall it. It declares
+    untrusted-workspace support (it only listens), so it runs in Restricted Mode too.
+    It writes the Unix time to `/tmp/atelier-activity`, at most every 10 s, on: cursor
+    moves from the keyboard, mouse or a command (not from an extension or a reload);
+    the tab regaining focus; switching editors, notebooks or terminals; a terminal's
+    first keystroke and every command run (shell integration); starting a debug
+    session or a task; and when a browser connects. A background job rewriting an open
+    file changes the document, not the selection, and doesn't count.
+  - **The R hook** (`images/code-server/atelier-activity.R`, in the site image's
+    `Rprofile.site`): in interactive R only, a task callback writes the same file
+    after each top-level command, so working only in krarkode's Ark console (a
+    terminal the extension can't see into) counts. `Rscript` doesn't.
+  - **`InputCheck`** (a definition field): for an IDE that sets it, the proxy's
+    activity doesn't count. When the idle timer would suspend the session (timeout
+    reached, CPU quiet), it runs the check in the container, which prints the time
+    in the file; the idle clock moves to it, and the session is suspended only if
+    that, too, is a whole timeout ago. A check that fails (no file, anything but a
+    number, an error, a backend that can't run it) never suspends: the skip is
+    recorded ("input check failed") and the clock starts again. It runs only for
+    sessions already due, so about once per timeout per session.
+  - **`BusyCheck`**: still working while a command runs in a VS Code terminal, a job
+    detached from one (adopted by the init), or a tmux pane runs a program;
+    krarkode's R console and its idle kernel (tmux session `krarkode-ark`) don't
+    count, R running a program of its own does.
+  - No save step is needed: VS Code's hot exit already keeps unsaved editors through
+    a suspend (smoke check).
+  Checked in Chromium through Atelier with `codercom/code-server:4.145.2` and the
+  `images/code-server` image: the time is set when the tab opens and stays put while
+  it sits open untouched; typing moves it; a command typed only at the R prompt moves
+  it; `sleep 30` in a terminal is busy and Ctrl+C makes it idle again; an open,
+  idle Ark console isn't busy. `TestInputCheckDecidesIdle` and
+  `TestInputCheckFailureKeepsRunning` cover the timer.
 - **JupyterLab** is on (2026-11-29), with three pieces it needed:
   - **Method-aware `Background`.** The tab polls with GET under the same
     `/api/contents/` paths it saves to with PUT and POST, so its entries are

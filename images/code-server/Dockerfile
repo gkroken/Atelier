@@ -41,6 +41,9 @@ RUN if [ "$R" = 1 ]; then \
       && rm -rf /var/lib/apt/lists/* \
       && printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /etc/R/Rprofile.site; \
     fi
+# Typing at an R prompt counts as using the session (Atelier's idle timer).
+COPY code-server/atelier-activity.R /tmp/atelier-activity.R
+RUN if [ "$R" = 1 ]; then cat /tmp/atelier-activity.R >> /etc/R/Rprofile.site; fi; rm -f /tmp/atelier-activity.R
 
 # krarkode (MIT, github.com/TTTPOB/krarkode): an R console, variables, plots, help, a
 # data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the

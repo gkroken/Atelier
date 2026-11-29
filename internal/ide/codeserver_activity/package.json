@@ -1,0 +1,16 @@
+{
+  "name": "activity",
+  "displayName": "Atelier activity",
+  "description": "Tells Atelier when you last typed, clicked or ran something, so an open tab nobody uses can be suspended and a session someone is working in is not.",
+  "publisher": "atelier",
+  "version": "1.0.0",
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./extension.js",
+  "activationEvents": ["*"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": true
+  }
+}

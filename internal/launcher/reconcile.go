@@ -197,7 +197,7 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		Name: r.Name, SuspendedBy: r.SuspendedBy, Folder: r.Folder, KeepUntil: r.KeepUntil,
 		Image: r.Image, ImageID: r.ImageID,
 		State:   StateSuspended,
-		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend,
+		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend, inputCheck: def.InputCheck,
 		port: port,
 	}
 	if r.State == StateRunning && st.Running && st.IP != "" {

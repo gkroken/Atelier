@@ -620,3 +620,37 @@ func TestOutput(t *testing.T) {
 		t.Errorf("calls %v", f.callList())
 	}
 }
+
+// ExecOutput attaches stdout (not stderr), starts undetached, takes Docker's framing
+// apart, and returns the exit code with the output.
+func TestExecOutput(t *testing.T) {
+	f, b := newFake(t)
+	f.on("POST /containers/c0ffee/exec", 201, `{"Id":"e2"}`)
+	f.mu.Lock()
+	f.handlers["POST /exec/e2/start"] = func(w http.ResponseWriter, _ []byte) {
+		// Framed, but labelled raw, as Docker 27 does without a connection upgrade.
+		w.Header().Set("Content-Type", "application/vnd.docker.raw-stream")
+		w.Write(append([]byte{1, 0, 0, 0, 0, 0, 0, 11}, "1795946499\n"...))
+	}
+	f.handlers["GET /exec/e2/json"] = func(w http.ResponseWriter, _ []byte) {
+		io.WriteString(w, `{"Running":false,"ExitCode":0}`)
+	}
+	f.mu.Unlock()
+	code, out, err := b.ExecOutput(context.Background(), "c0ffee", []string{"cat", "/tmp/x"})
+	if err != nil || code != 0 || string(out) != "1795946499\n" {
+		t.Fatalf("ExecOutput = %d, %q, %v", code, out, err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(f.bodies["POST /containers/c0ffee/exec"], &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["AttachStdout"] != true || body["AttachStderr"] != false {
+		t.Errorf("exec body %v", body)
+	}
+	if !strings.Contains(string(f.bodies["POST /exec/e2/start"]), `"Detach":false`) {
+		t.Errorf("start body %s", f.bodies["POST /exec/e2/start"])
+	}
+	if _, _, err := b.ExecOutput(context.Background(), "gone", []string{"true"}); err == nil {
+		t.Error("a missing container gave output")
+	}
+}

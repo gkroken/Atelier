@@ -68,6 +68,7 @@ type Session struct {
 
 	cleanup     []string // the definition's Cleanup
 	idleSuspend bool     // the definition's IdleSuspend
+	inputCheck  []string // the definition's InputCheck
 	port        int      // the IDE's port in the container, as started
 	// Doing is "suspending" or "resuming" while that is under way, else "". Only one
 	// suspend, resume or quit runs at a time; Resolve doesn't route while one does.
@@ -283,6 +284,9 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 			StripPrefixLabel: strconv.FormatBool(def.StripPrefix),
 		},
 	}
+	for _, f := range def.Files {
+		spec.Files = append(spec.Files, backend.File{Path: f.Path, Mode: f.Mode, Content: f.Content})
+	}
 	// The row first: a crash after Create then leaves a row naming the session, and
 	// Reconcile removes its container; never a container nothing knows about.
 	now := time.Now()
@@ -351,7 +355,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		Folder: folder,
 		Image:  image, ImageID: st.Image,
 		State:   StateRunning,
-		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend,
+		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend, inputCheck: def.InputCheck,
 		port: def.Port,
 	}
 	// The caller gets a copy, as from Resume and List: State, Since, Doing and Route

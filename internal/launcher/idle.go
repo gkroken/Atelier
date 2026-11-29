@@ -3,6 +3,9 @@ package launcher
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -150,8 +153,11 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		if l.cpuBusy(st, now, used[i], ok[i]) {
 			st.busy = now
 		}
-		if t := l.opts.Activity.LastActive(s.ID); t.After(st.busy) {
-			st.busy = t
+		// An IDE with an InputCheck: its traffic isn't the user (below instead).
+		if len(s.inputCheck) == 0 {
+			if t := l.opts.Activity.LastActive(s.ID); t.After(st.busy) {
+				st.busy = t
+			}
 		}
 		if now.Sub(st.busy) >= l.opts.IdleTimeout {
 			due = append(due, s)
@@ -159,6 +165,9 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 	}
 	l.idleMu.Unlock()
 	for _, s := range due {
+		if len(s.inputCheck) > 0 && !l.stillIdle(ctx, s, now) {
+			continue
+		}
 		err := l.suspend(ctx, s.Owner, s.ID, SuspendedByIdle, "")
 		l.idleMu.Lock()
 		switch st := l.idleSt[s.ID]; {
@@ -181,6 +190,63 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		}
 		l.idleMu.Unlock()
 	}
+}
+
+// stillIdle runs session s's InputCheck, moves its idle clock to the user's last
+// input, and says whether it is still idle for the whole timeout. A check that fails
+// counts as busy: the clock starts again from now and the skip is recorded.
+func (l *Launcher) stillIdle(ctx context.Context, s Session, now time.Time) bool {
+	t, err := l.lastInput(ctx, s)
+	l.idleMu.Lock()
+	defer l.idleMu.Unlock()
+	st := l.idleSt[s.ID]
+	if st == nil {
+		return false // gone meanwhile
+	}
+	if err != nil {
+		st.busy = now
+		l.log.Warn("idle session not suspended: its input check failed", "session", s.ID, "owner", s.Owner, "err", err)
+		l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "input check failed")
+		return false
+	}
+	if t.After(now) {
+		t = now
+	}
+	if t.After(st.busy) {
+		st.busy = t
+	}
+	return now.Sub(st.busy) >= l.opts.IdleTimeout
+}
+
+// lastInput runs session s's InputCheck: the time of the user's last input.
+func (l *Launcher) lastInput(ctx context.Context, s Session) (time.Time, error) {
+	ex, ok := l.be.(backend.OutputExecer)
+	if !ok {
+		return time.Time{}, errors.New("the backend can't run an input check")
+	}
+	cctx, cancel := context.WithTimeout(ctx, inputCheckTimeout)
+	defer cancel()
+	code, out, err := ex.ExecOutput(cctx, s.ContainerID, s.inputCheck)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if code != 0 {
+		return time.Time{}, fmt.Errorf("input check exited %d", code)
+	}
+	v := strings.TrimSpace(string(out))
+	sec, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || sec <= 0 || len(v) > 12 {
+		return time.Time{}, fmt.Errorf("input check printed %q, not a Unix time", truncate(v, 40))
+	}
+	return time.Unix(sec, 0), nil
+}
+
+// truncate cuts s to n bytes for a log line.
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…"
+	}
+	return s
 }
 
 // cpuBusy adds a CPU reading to st and says whether the session counts as busy on CPU:
