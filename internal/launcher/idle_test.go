@@ -418,3 +418,47 @@ func TestIdleProgramCap(t *testing.T) {
 		t.Error("no skip recorded for the refused save step")
 	}
 }
+
+// The cap's other two sources of use (atelier-39dfeab-N1): a code-server session whose
+// InputCheck shows input now and then is never capped, though its BusyCheck always
+// says a program is running; and the count starts from the end of Keep running.
+func TestIdleProgramCapUse(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.IdleSuspend, def.Suspend, def.BusyCheck = true, nil, []string{"busy?"}
+
+	l, be, act, _, s := inputEnv(t)
+	l.lookup = func(string) (ide.Definition, error) { return def, nil }
+	be.execCode = 1 // a REPL left open in a terminal
+	start := time.Now().Add(time.Second)
+	now := start
+	// Typing in the editor every 1.5 timeouts, for 6: the session comes due between
+	// (the BusyCheck runs and says "still working"), but the cap never does.
+	every := testIdle * 3 / 2
+	for i := 0; i < 4; i++ {
+		be.set(func(b *inputBackend) { b.last = now })
+		now = inputTick(l, be, act, s, now, every, false)
+	}
+	if be.calls == 0 {
+		t.Fatal("the session never came due: the test checks nothing")
+	}
+	if st, by := state(l, s.ID); st != StateRunning {
+		t.Fatalf("capped %v in, though the user typed every %v: %s by %q", now.Sub(start), every, st, by)
+	}
+
+	l2, be2, _, _, s2 := idleEnv(t, 1)
+	l2.lookup = func(string) (ide.Definition, error) { return def, nil }
+	be2.execCode = 1
+	keep := start.Add(4 * testIdle)
+	l2.mu.Lock()
+	l2.sessions[s2.ID].KeepUntil = keep
+	l2.mu.Unlock()
+	now = tick(l2, be2, s2, start, 4*testIdle, 0)
+	now = tick(l2, be2, s2, now, programCap*testIdle-2*time.Minute-now.Sub(keep), 0)
+	if st, by := state(l2, s2.ID); st != StateRunning {
+		t.Fatalf("capped %v after Keep running ended, before %d timeouts: %s by %q", now.Sub(keep), programCap, st, by)
+	}
+	tick(l2, be2, s2, now, testIdle+cpuWindow, 0)
+	if st, by := state(l2, s2.ID); st != StateSuspended || by != SuspendedByIdleProgram {
+		t.Fatalf("%d timeouts after Keep running ended: %s by %q", programCap, st, by)
+	}
+}

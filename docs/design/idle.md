@@ -126,11 +126,18 @@ idle-suspends (atelier-39e7eb2-N2). The user chose a fixed cap (2026-11-29):
 - It is stored as its own reason, `idle-program` (migration 0008). The row says
   "Suspended … after a long time unused; a program left running in it was stopped",
   and the timeline says for how long ("unused" in the audit record).
+- What it stops besides forgotten programs (atelier-39dfeab-N2): a job left running
+  on purpose that waits rather than computes (a remote SQL query, a slow download, a
+  script polling a cluster queue, a notebook cell awaiting a remote result) uses
+  under busyCores and gets no input, so it too is stopped after the cap, where before
+  it ran for ever. Keep running is the way to protect it, and its button's hint says
+  so. The user chose the cap having been told that anything else running is
+  stopped (2026-11-29).
 - Blind spot: in VS Code, typing into a program in a terminal isn't seen as use
   (above). Someone typing only into one terminal program for 12 h, without switching
   editor, terminal or window, would be capped. R is covered by its own hook.
 
-TestIdleProgramCap, TestSessionsSuspendReasons, TestTimelineText.
+TestIdleProgramCap, TestIdleProgramCapUse, TestSessionsSuspendReasons, TestTimelineText.
 
 ## Where it lives
 

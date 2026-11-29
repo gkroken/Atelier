@@ -306,7 +306,7 @@ var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 {{else if .Suspended}}<form method="post" action="/resume" target="atelier-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><button class="outline">Resume</button></form>{{end}}
 {{if not .Busy}}<details class="menu more"><summary aria-label="More actions for {{.Name}}">⋯</summary><div class="pop">
 <a href="/rename?id={{.ID}}">Rename</a>{{if .Running}}<a href="/suspend?id={{.ID}}">Suspend</a>{{end}}
-{{if .KeepFor}}<form method="post" action="/keep"><input type="hidden" name="id" value="{{.ID}}">{{if .Kept}}<input type="hidden" name="on" value="0"><button>Let it suspend when idle</button>{{else}}<input type="hidden" name="on" value="1"><button title="For a job that waits without using CPU. You can still suspend or quit it.">Keep running for {{.KeepFor}}</button>{{end}}</form>{{end}}<hr><a class="danger" href="/quit?id={{.ID}}">Quit</a></div></details>{{end}}</div></li>{{end}}`+limitsParts)
+{{if .KeepFor}}<form method="post" action="/keep"><input type="hidden" name="id" value="{{.ID}}">{{if .Kept}}<input type="hidden" name="on" value="0"><button>Let it suspend when idle</button>{{else}}<input type="hidden" name="on" value="1"><button title="For a job that waits without using CPU: a remote query, a download, a script polling a queue. Without it, a session nobody uses is suspended in the end, even with a program still running. You can still suspend or quit it.">Keep running for {{.KeepFor}}</button>{{end}}</form>{{end}}<hr><a class="danger" href="/quit?id={{.ID}}">Quit</a></div></details>{{end}}</div></li>{{end}}`+limitsParts)
 
 // limitsParts are the cap counter and notice, on the dashboard and the New Session
 // page.
