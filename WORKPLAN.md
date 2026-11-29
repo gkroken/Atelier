@@ -201,7 +201,11 @@ Dependency-ordered. Each item lists what "done" means.
   it fails. 5b: measured live (docs/design/idle.md, "Measured"); on for RStudio only,
   with TestLiveRStudioIdle. VS Code and JupyterLab stay off: no save step, and their
   traffic can't separate use from idle (needs their save steps, and Jupyter's own
-  last_activity). 5c (part): "Suspends after 4 h idle" on the running row, the admin
+  last_activity). 5d (2026-11-29): on for JupyterLab too, with TestLiveJupyterLabIdle:
+  image healthchecks off (Jupyter's was all its idle CPU), Background entries per
+  method, websocket control frames not counted, and a BusyCheck (kernel busy, or a
+  process under a kernel or terminal) run before idle suspends only. VS Code stays
+  off: its protocol acknowledgements can't be told from typing. 5c (part): "Suspends after 4 h idle" on the running row, the admin
   details (with the time) and /admin/access (which IDEs). Left: Keep running, which
   needs a session column (waiting on the user's OK for a migration). Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and

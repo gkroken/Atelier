@@ -90,7 +90,10 @@ on every signal except, for RStudio, the save step. Counting the container's own
 traffic doesn't separate this from noise.
 
 - For **RStudio**, the save step catches most of these: R is busy while it waits.
-- For **code-server and JupyterLab**, a terminal or a kernel waiting on I/O is invisible.
+- For **JupyterLab**, its BusyCheck does the same: a kernel waiting is not idle, and a
+  terminal command waiting is a process under the shell.
+- For **code-server**, a terminal waiting on I/O is invisible (its idle suspension is
+  off).
 - **Cover:** a per-session **Keep running** option (the user's choice, shown on the
   session row), which skips idle suspension until a cap (default 7 days,
   `atelier.yaml`) or until the user turns it off. Admin and cap-driven actions still
@@ -140,7 +143,7 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
 |---|---|---|---|---|
 | RStudio | `POST /events/get_events` ×60, `/auth-update-credentials` ×1 | none | 0.003 cores | **on** |
 | VS Code | none | ~5.2 KB/min, spikes to 12 KB | 0.021 cores | off |
-| JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | none idle | 0.047 cores, all from the image's HEALTHCHECK (now off; see below) | off |
+| JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | pongs only: 6 bytes per kernel websocket every 30 s | 0.047 cores, all from the image's HEALTHCHECK (now off; see below) | **on** (2026-11-29) |
 
 - **RStudio** is on: `Background` is its event long-poll and its credential refresh;
   everything a user does is an `/rpc/` call or a terminal websocket, and any terminal
@@ -160,11 +163,28 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
   idle noise; telling them apart would mean reading VS Code's protocol, IDE-specific
   code in the proxy (ADR-0008). And it has no save step yet: an idle suspend would
   drop terminals and unsaved editors with nobody there to see it.
-- **JupyterLab** stays off. Its file browser polls the folder it shows, under the same
-  `/api/contents/` paths as opening and saving a file, so no path prefix separates
-  polling from use; and it has no save step, so the kernel's state would be lost. Jupyter Server's own `last_activity`
-  (`/api/status`) is no route: the tab's polling (`GET /api/contents`, `/api/kernels`,
-  ...) moves it, checked 2026-11-29.
+- **JupyterLab** is on (2026-11-29), with three pieces it needed:
+  - **Method-aware `Background`.** The tab polls with GET under the same
+    `/api/contents/` paths it saves to with PUT and POST, so its entries are
+    `"GET /api/contents"` and the like. Saving, creating, running a cell or typing in
+    a terminal counts; opening and reading a file without changing it doesn't.
+  - **Control frames don't count.** Jupyter Server pings every websocket every 30 s
+    and the browser's 6-byte pongs were the only frames an idle tab sent (three tabs,
+    each with a notebook and a kernel, measured through a byte-counting relay). The
+    proxy now counts websocket data frames only, so `KeepaliveBytes` is 0 however many
+    notebooks are open.
+  - **`BusyCheck`** instead of a save step: kernel memory can't be saved, so there
+    is nothing to save, but an idle suspend is skipped while a kernel is not idle
+    (a cell running, even one waiting on I/O) or a process runs under a kernel or a
+    terminal shell. The Suspend button doesn't run it: the user has been told what
+    is lost (no `SuspendKeeps`). An idle kernel's variables are lost by an idle
+    suspend, as with JupyterHub's culler; the notebooks are files, autosaved every
+    2 minutes while edited.
+  `TestLiveJupyterLabIdle`, with the timing shrunk: a cell in `time.sleep` and a
+  `sleep` in the terminal are each skipped as still working; with the tab polling
+  and pongs answering the server's pings, the session suspends a whole timeout after
+  the last keystroke. Jupyter Server's own `last_activity` (`/api/status`) was no
+  route: the tab's polling moves it.
 - **Image healthchecks** (2026-11-29). The 0.047 cores measured for JupyterLab were not
   the tab or the server: the docker-stacks image's HEALTHCHECK runs a Python script every
   3 s. The jupyter-lab process itself used 0.0003 cores; the container with the check off
