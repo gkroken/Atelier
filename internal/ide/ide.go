@@ -71,6 +71,8 @@ type Definition struct {
 	IdleSuspend bool
 	// Background are path prefixes, relative to the session's root like Health.Path,
 	// of requests the IDE makes on its own (its polling): they aren't user activity.
+	// "GET /api/contents" limits an entry to one method, for an IDE that polls and
+	// saves under the same path.
 	Background []string
 	// KeepaliveBytes is the most websocket data from the browser in a minute that is
 	// still only heartbeats; more is user activity.

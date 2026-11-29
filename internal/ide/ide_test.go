@@ -50,7 +50,13 @@ func TestDefinitionsAreComplete(t *testing.T) {
 				t.Error("IdleSuspend without a Suspend step: an idle suspend would lose the session's work")
 			}
 			for _, b := range d.Background {
-				if !strings.HasPrefix(b, "/") || len(b) < 2 {
+				if m, path, ok := strings.Cut(b, " "); ok {
+					if !slices.Contains([]string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}, m) {
+						t.Errorf("Background %q: unknown method %q", b, m)
+					}
+					b = path
+				}
+				if !strings.HasPrefix(b, "/") || len(b) < 2 || strings.Contains(b, " ") {
 					t.Errorf("Background %q: want a path under the session root", b)
 				}
 			}

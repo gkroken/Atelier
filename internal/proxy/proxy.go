@@ -38,7 +38,7 @@ type Route struct {
 	// StripPrefix: forward /s/<id>/x as /x (the IDE adds the prefix back itself).
 	StripPrefix bool
 	// Background and KeepaliveBytes are the IDE definition's: requests under these
-	// path prefixes, and websocket data from the browser up to this many bytes a
+	// path prefixes (each optionally "METHOD /prefix"), and websocket data from the browser up to this many bytes a
 	// minute, aren't user activity (docs/design/idle.md).
 	Background     []string
 	KeepaliveBytes int
@@ -146,7 +146,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.activity != nil {
-		if !background("/"+rest, route.Background) {
+		if !background(r.Method, "/"+rest, route.Background) {
 			p.activity.touch(id)
 		}
 		if r.Header.Get("Upgrade") != "" {

@@ -49,6 +49,27 @@ func TestActivityFromRequests(t *testing.T) {
 	}
 }
 
+func TestBackgroundMatch(t *testing.T) {
+	entries := []string{"/events/", "GET /api/contents", "GET /api/kernels"}
+	for _, c := range []struct {
+		method, rest string
+		want         bool
+	}{
+		{"POST", "/events/get_events", true}, // no method: every method
+		{"GET", "/events", false},
+		{"GET", "/api/contents/work?content=1", true},
+		{"PUT", "/api/contents/work/a.ipynb", false}, // a save is the user
+		{"POST", "/api/contents/work", false},
+		{"GET", "/api/kernels/k1/channels", true}, // the upgrade: its bytes decide
+		{"POST", "/api/kernels", false},
+		{"GET", "/lab", false},
+	} {
+		if got := background(c.method, c.rest, entries); got != c.want {
+			t.Errorf("%s %s: background %v, want %v", c.method, c.rest, got, c.want)
+		}
+	}
+}
+
 // On a websocket, data from the browser counts once a minute's total passes the
 // keepalive level; heartbeats below it don't, and data from the IDE never does.
 func TestActivityFromWebsocket(t *testing.T) {

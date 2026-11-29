@@ -71,11 +71,17 @@ func (a *Activity) wsRead(id string, n, keepalive int) {
 	}
 }
 
-// background says whether rest (the escaped path after /s/<id>) is one of the IDE's
-// own polling requests.
-func background(rest string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(rest, p) {
+// background says whether a request (its method, and rest: the escaped path after
+// /s/<id>) is one of the IDE's own polling requests. An entry is a path prefix, for
+// every method, or "METHOD /prefix" for that method only: JupyterLab polls with GET
+// under the same paths it saves to with PUT.
+func background(method, rest string, entries []string) bool {
+	for _, e := range entries {
+		if m, path, ok := strings.Cut(e, " "); ok {
+			if m == method && strings.HasPrefix(rest, path) {
+				return true
+			}
+		} else if strings.HasPrefix(rest, e) {
 			return true
 		}
 	}
