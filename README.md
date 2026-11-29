@@ -5,8 +5,11 @@ several at once per user, on a shared server. A replacement for Posit Workbench,
 alongside [forge](https://github.com/gkroken/forge) (replaces Package Manager) and
 [Skald](https://github.com/gkroken/Skald) (replaces Connect).
 
-**Status: planning. No code yet.** The plan is in [`WORKPLAN.md`](WORKPLAN.md) and the
-locked decisions, with their reasons, are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+**Status: working toward v1.** Sign-in (PAM, OIDC), sessions in all three IDEs, idle
+suspension and resume, resource limits, the admin dashboard and image management all
+run, and `scripts/smoke.sh` checks the v1 Definition of Done for two users, deny cases
+included. What is left for v1 is in [`WORKPLAN.md`](WORKPLAN.md); the locked decisions,
+with their reasons, are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## How it works
 
@@ -46,8 +49,31 @@ Atelier prints at startup (development sign-in: no PAM, no real password, a new
 password each start; refused beyond loopback). Sessions open on `sessions.localhost:8080`, which browsers send to this
 machine without a DNS entry. A session mounts your real home folder. For a server,
 start from [`deploy/config/atelier.example.yaml`](deploy/config/atelier.example.yaml).
-For session images with your internal CA and package mirrors, put the CA in
-[`images/ca/`](images/ca/README.md) and run `scripts/build-images.sh` on the server.
+
+## Session images
+
+[`images/`](images/) has one Dockerfile per IDE: the IDE's upstream image plus your
+site's CA certificates, package mirrors and time zone. Put the CA in
+[`images/ca/`](images/ca/README.md) and run `scripts/build-images.sh` on the server; it
+prints the `images:` section for `atelier.yaml`. Publishing an image there pulls it
+onto the host before anyone can start a session from it.
+
+The **VS Code** image is set up to work like Positron: R 4.5 with Posit's Ark kernel
+through krarkode (console, plots, variables, help; the R workspace is saved on suspend
+and comes back on resume), Python 3 with VS Code's Python extension and debugger, and
+Quarto rendering R and Python. VS Code's built-in AI features are off by default.
+`R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
+
+## Checks
+
+```bash
+scripts/check.sh          # fmt, vet, build and unit tests
+scripts/db-test.sh        # tests against PostgreSQL
+scripts/browser-check.sh  # sign in, start, open, suspend, resume, quit in Chromium
+scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
+```
+
+Each prints one line on success and only failures otherwise; full logs go to `.logs/`.
 
 ## Documentation
 
@@ -55,10 +81,12 @@ For session images with your internal CA and package mirrors, put the CA in
 |---|---|
 | [`WORKPLAN.md`](WORKPLAN.md) | Scope, v1 features, spine of work items, open questions |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Architecture decisions and why |
+| [`docs/design/`](docs/design/) | Schema, idle detection, UI spec |
 | [`docs/research/workbench.md`](docs/research/workbench.md) | How Workbench works, and session startup timings |
 | [`docs/research/positron.md`](docs/research/positron.md) | Positron licensing and the paths we have |
 | [`CLAUDE.md`](CLAUDE.md) | Guidance for Claude Code in this repo |
 
 ## License
 
-Not chosen yet.
+Proprietary, for internal use, for now (see [`NOTICE`](NOTICE) for third-party
+parts).

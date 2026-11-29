@@ -7,17 +7,17 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-29):** spines #0, #1, #1b, #3, #6 and #8 done; #2 done except
-trying OIDC against a real provider (the user is fine leaving that); #5 idle on for
-RStudio, JupyterLab and VS Code; #4 and #7 nearly done. The user approved on 2026-11-29: migration
-0006 for the terminate message and the owner's notice; a session column for Keep
-running; admins seeing a session's last output lines only behind an atelier.yaml
-setting, off by default; and answered the open questions (§7). **NEXT, in order:** the
-terminate message and notice (0006, done); Keep running (done); the output-lines setting (done); the example
-config for a medium host and images/ Dockerfiles (done); a VS Code extension that reports
-real typing and clicks, so VS Code's idle suspension is on (done). Keycloak and
-SSSD in containers stand in for the real OIDC and SSSD checks; the bare-metal firewall
-run and the start-time re-measure wait for the work server.
+**Current status (2026-11-29):** spines #0, #1, #1b, #3, #5, #6 and #8 done; #2 done
+except trying OIDC against a real provider (the user is fine leaving that); idle
+suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the cap on
+programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
+the Positron way, with VS Code's built-in AI off. A link deep into a session survives
+sign-in. **Left for v1, in order:** Resume keeps a deep link (#4); image details on the
+admin pages (#7); live updates and dialogs on the home page (#4); in VS Code, the R
+data viewer and plots pane, then Python environments per project (#9); a short
+implementation document in docs/ (#10). Keycloak and SSSD in containers stand in for the real
+OIDC and SSSD checks; the bare-metal firewall run and the start-time re-measure wait
+for the work server.
 
 ---
 
@@ -186,14 +186,15 @@ Dependency-ordered. Each item lists what "done" means.
   in words, the actions the availability table allows; a New Session page choosing the
   IDE; confirmation pages for Suspend and Quit naming what is kept. Since: sizes and the
   cap (#6); session names (at start, Rename) and who suspended a session, migration
-  0004; the start folder, migration 0005, checked live in all three IDEs. Left: the
-  image choice (#7's catalogue); live updates and dialogs with JavaScript.)
-- [~] **#5 Suspend and resume**, idle detection per IDE. (2026-11-28: launcher Suspend/
+  0004; the start folder, migration 0005, checked live in all three IDEs. The image
+  choice came with #7's catalogue; deep links through sign-in (2026-11-29). Left: Resume
+  keeping a deep link; live updates and dialogs with JavaScript.)
+- [x] **#5 Suspend and resume**, idle detection per IDE. (2026-11-28: launcher Suspend/
   Resume, suspended sessions kept across restarts, RStudio's suspend step; the live
   test keeps an R variable through suspend and resume. A save step that fails refuses
   the suspend, leaving the session running (atelier-0740cf8-N1). Web: Suspend and
   Resume on the home page; opening a suspended session, from /open or its own URL,
-  offers Resume rather than resuming on a GET. Left: the code-server/Jupyter steps,
+  offers Resume rather than resuming on a GET. Then (all done since): the code-server/Jupyter steps,
   idle detection (docs/design/idle.md, accepted 2026-11-28: an open tab alone doesn't
   keep a session awake). 2026-11-29, 5a: the idle mechanism, off for every IDE until
   5b validates it live: limits.idleTimeout (default 4h, "never"), the proxy's
@@ -212,7 +213,9 @@ Dependency-ordered. Each item lists what "done" means.
   and an R hook in the site image for typing at the R prompt (docs/design/idle.md).
   5c (part): "Suspends after 4 h idle" on the running row, the admin details (with
   the time) and /admin/access (which IDEs). Keep running (2026-11-29, migration 0007,
-  limits.keepRunningMax): from the row's menu, until a cap, 7 days by default. Started early while #3 waited
+  limits.keepRunningMax): from the row's menu, until a cap, 7 days by default. The cap on
+  programs left running (2026-11-29, migration 0008): a session busy only because a
+  program sits in a terminal is suspended after 3 idle timeouts unused. Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the
@@ -254,6 +257,16 @@ Dependency-ordered. Each item lists what "done" means.
   files intact. It prints the start-to-IDE times; the 20-start median and idle
   suspension are measured elsewhere (spine #0, TestLiveRStudioIdle). Stand-in: on the
   work server pam_sss replaces the shadow-group access the stand-in needs.)
+
+- [ ] **#9 VS Code like Positron, before v1 ships** (the user, 2026-11-29). Check what
+  Positron does first and match it.
+  - [ ] R data viewer and plots: `View(df)` opens a table panel, plots show in a plots
+    pane, through Atelier's proxy (check what krarkode already offers first).
+  - [ ] Python environments per project: create or select a venv (python3-venv is in
+    the image), and the Python extension finds it again after a suspend and resume.
+- [ ] **#10 Implementation document**: a short docs/ page on how Atelier is built
+  (components, request flow, session lifecycle, idle, images, security invariants),
+  for readers new to the code.
 
 ## 6. Non-goals for v1
 
