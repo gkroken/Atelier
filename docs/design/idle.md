@@ -191,10 +191,13 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
     activity doesn't count. When the idle timer would suspend the session (timeout
     reached, CPU quiet), it runs the check in the container, which prints the time
     in the file; the idle clock moves to it, and the session is suspended only if
-    that, too, is a whole timeout ago. No file yet, with the extension installed,
-    means nobody has opened the session (the extension writes when a browser
-    connects): the clock stays at the session's start, so an unopened session
-    suspends a timeout after it started (atelier-39e7eb2-N1). A check that fails
+    that, too, is a whole timeout ago. No file yet (with the extension installed)
+    while the proxy has seen no traffic for the session since it started or
+    resumed means nobody has opened it: the clock stays at the session's start, so
+    an unopened session suspends a timeout after it started (atelier-39e7eb2-N1).
+    No file although the proxy has seen the session means the extension isn't
+    working (a site image that moved code-server, a crashed extension host), which
+    is a failure, never "unused" (atelier-1f4193e-F1). A check that fails
     otherwise (anything but a number, an error, a backend that can't run it, no
     extension in an adopted older session) never suspends: the skip is recorded
     ("input check failed") and the clock starts again. It runs only for

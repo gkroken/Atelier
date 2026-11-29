@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/gkroken/Atelier/internal/ide"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gkroken/Atelier/internal/audit"
+	"github.com/gkroken/Atelier/internal/ide"
 )
 
 // inputBackend is cpuBackend with an InputCheck answer: the last input time it prints
@@ -162,18 +162,26 @@ func TestInputCheckWithoutOutputExec(t *testing.T) {
 	}
 }
 
-// A session nobody opened (InputNone: no input recorded since it started) is
-// suspended by idle once due, despite traffic, and no skip is recorded; until then
-// it runs.
+// A session nobody opened (InputNone, and no traffic since it started) is suspended
+// by idle once due, and no skip is recorded; until then it runs.
 func TestInputCheckNoInputYet(t *testing.T) {
 	l, be, act, rec, s := inputEnv(t)
 	be.set(func(b *inputBackend) { b.out, b.code = "", ide.InputNone })
 	start := time.Now().Add(time.Second)
-	now := inputTick(l, be, act, s, start, testIdle-2*time.Minute, false)
+	tick := func(from time.Time, d time.Duration) time.Time {
+		now := from
+		for end := from.Add(d); !now.After(end); now = now.Add(time.Minute) {
+			act.set(s.ID, time.Time{})
+			l.idleTick(context.Background(), now)
+			be.run(s.ContainerID, 0, time.Minute)
+		}
+		return now
+	}
+	now := tick(start, testIdle-2*time.Minute)
 	if st, _ := state(l, s.ID); st != StateRunning {
 		t.Fatalf("suspended before a timeout: %s", st)
 	}
-	inputTick(l, be, act, s, now, cpuWindow+3*time.Minute, false)
+	tick(now, cpuWindow+3*time.Minute)
 	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdle {
 		t.Fatalf("an unopened session after a timeout: %s by %q", st, by)
 	}
@@ -181,5 +189,26 @@ func TestInputCheckNoInputYet(t *testing.T) {
 		if e.Kind == audit.SessionIdleSkipped {
 			t.Errorf("idle skip recorded for no input yet: %v", e.Detail)
 		}
+	}
+}
+
+// InputNone from a session the proxy has seen traffic for means the input recorder
+// isn't working (atelier-1f4193e-F1): never suspended, and the skip is recorded.
+func TestInputCheckNoInputButOpened(t *testing.T) {
+	l, be, act, rec, s := inputEnv(t)
+	be.set(func(b *inputBackend) { b.out, b.code = "", ide.InputNone })
+	start := time.Now().Add(time.Second)
+	inputTick(l, be, act, s, start, 2*testIdle+cpuWindow, false)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended with traffic but nothing recorded: %s", st)
+	}
+	var why string
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionIdleSkipped {
+			why = e.Detail["why"]
+		}
+	}
+	if why != "input check failed" {
+		t.Errorf("skip recorded as %q", why)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/gkroken/Atelier/internal/ide"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/backend"
+	"github.com/gkroken/Atelier/internal/ide"
 )
 
 // ActivitySource says when a session last saw user activity through the proxy
@@ -220,7 +220,7 @@ func (l *Launcher) stillIdle(ctx context.Context, s Session, now time.Time) bool
 }
 
 // lastInput runs session s's InputCheck: the time of the user's last input, or the
-// zero time if none has been recorded since the container started.
+// zero time if nothing has been recorded and no browser has opened the session.
 func (l *Launcher) lastInput(ctx context.Context, s Session) (time.Time, error) {
 	ex, ok := l.be.(backend.OutputExecer)
 	if !ok {
@@ -233,7 +233,16 @@ func (l *Launcher) lastInput(ctx context.Context, s Session) (time.Time, error) 
 		return time.Time{}, err
 	}
 	if code == ide.InputNone {
-		return time.Time{}, nil // no input yet: the clock stays at its own start
+		// Nothing recorded. That means nobody opened the session only if no browser
+		// has reached it either: the proxy's record is independent of whatever
+		// records input in the container. If the proxy has seen the session since it
+		// started or resumed, the recorder isn't working, which must never suspend
+		// someone at work (atelier-1f4193e-F1). After an Atelier restart the proxy's
+		// record is empty until an open tab reconnects, which it does within seconds.
+		if seen := l.opts.Activity.LastActive(s.ID); !seen.IsZero() && !seen.Before(s.Since) {
+			return time.Time{}, errors.New("no input recorded, though a browser has opened the session")
+		}
+		return time.Time{}, nil // nobody opened it: the clock stays at its own start
 	}
 	if code != 0 {
 		return time.Time{}, fmt.Errorf("input check exited %d", code)
