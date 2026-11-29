@@ -101,8 +101,12 @@ done
 exit 0`},
 	// Prints the time of the user's last input; fails (so the session isn't suspended)
 	// when the file is missing or holds anything but a number.
-	InputCheck: []string{"/bin/sh", "-c", `t=$(head -c 16 /tmp/atelier-activity) && case $t in ''|*[!0-9]*) exit 2 ;; esac && echo "$t"`},
-	Files:      activityExtension(),
+	// No file yet means no browser has opened the session (the extension writes on
+	// connect): InputNone, but only when the extension is in this container. One
+	// adopted from before it was added has none, and must not look unused.
+	InputCheck: []string{"/bin/sh", "-c", `[ -e /tmp/atelier-activity ] || { [ -e ` + activityDir + `extension.js ] && exit 3; exit 1; }
+t=$(head -c 16 /tmp/atelier-activity) && case $t in ''|*[!0-9]*) exit 2 ;; esac && echo "$t"`},
+	Files: activityExtension(),
 	Cleanup: []string{"/bin/sh", "-c", `set -eu
 : "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
 rm -rf -- "$ATELIER_HOME/.local/share/code-server/atelier/$ATELIER_SESSION_ID"`},

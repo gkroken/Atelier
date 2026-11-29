@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/gkroken/Atelier/internal/ide"
 	"strconv"
 	"strings"
 	"sync"
@@ -218,7 +219,8 @@ func (l *Launcher) stillIdle(ctx context.Context, s Session, now time.Time) bool
 	return now.Sub(st.busy) >= l.opts.IdleTimeout
 }
 
-// lastInput runs session s's InputCheck: the time of the user's last input.
+// lastInput runs session s's InputCheck: the time of the user's last input, or the
+// zero time if none has been recorded since the container started.
 func (l *Launcher) lastInput(ctx context.Context, s Session) (time.Time, error) {
 	ex, ok := l.be.(backend.OutputExecer)
 	if !ok {
@@ -229,6 +231,9 @@ func (l *Launcher) lastInput(ctx context.Context, s Session) (time.Time, error) 
 	code, out, err := ex.ExecOutput(cctx, s.ContainerID, s.inputCheck)
 	if err != nil {
 		return time.Time{}, err
+	}
+	if code == ide.InputNone {
+		return time.Time{}, nil // no input yet: the clock stays at its own start
 	}
 	if code != 0 {
 		return time.Time{}, fmt.Errorf("input check exited %d", code)

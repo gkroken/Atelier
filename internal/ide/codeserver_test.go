@@ -2,6 +2,7 @@ package ide
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,8 +61,25 @@ func TestCodeServerInputCheck(t *testing.T) {
 		out, err := exec.Command(CodeServer.InputCheck[0], CodeServer.InputCheck[1], script).Output()
 		return string(out), err
 	}
-	if out, err := run(); err == nil {
-		t.Errorf("no file: %q, exit 0", out)
+	exitCode := func() int {
+		_, err := run()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode()
+		}
+		return 0
+	}
+	// No file: InputNone only when the extension is installed.
+	if code := exitCode(); code == InputNone || code == 0 {
+		t.Errorf("no file, no extension: exit %d, want a failure", code)
+	}
+	ext := t.TempDir() + "/"
+	script = strings.ReplaceAll(script, activityDir, ext)
+	if err := os.WriteFile(ext+"extension.js", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := exitCode(); code != InputNone {
+		t.Errorf("no file, extension installed: exit %d, want %d", code, InputNone)
 	}
 	for _, c := range []struct{ content, want string }{
 		{"1795946499\n", "1795946499\n"},

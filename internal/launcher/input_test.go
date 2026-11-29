@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/gkroken/Atelier/internal/ide"
 	"strconv"
 	"sync"
 	"testing"
@@ -158,5 +159,27 @@ func TestInputCheckWithoutOutputExec(t *testing.T) {
 	}
 	if st, _ := state(l, s.ID); st != StateRunning {
 		t.Fatalf("suspended without a way to check input: %s", st)
+	}
+}
+
+// A session nobody opened (InputNone: no input recorded since it started) is
+// suspended by idle once due, despite traffic, and no skip is recorded; until then
+// it runs.
+func TestInputCheckNoInputYet(t *testing.T) {
+	l, be, act, rec, s := inputEnv(t)
+	be.set(func(b *inputBackend) { b.out, b.code = "", ide.InputNone })
+	start := time.Now().Add(time.Second)
+	now := inputTick(l, be, act, s, start, testIdle-2*time.Minute, false)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended before a timeout: %s", st)
+	}
+	inputTick(l, be, act, s, now, cpuWindow+3*time.Minute, false)
+	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdle {
+		t.Fatalf("an unopened session after a timeout: %s by %q", st, by)
+	}
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionIdleSkipped {
+			t.Errorf("idle skip recorded for no input yet: %v", e.Detail)
+		}
 	}
 }

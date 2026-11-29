@@ -82,8 +82,11 @@ type Definition struct {
 	// open), so the proxy's activity doesn't count for it. Instead, when the idle timer
 	// would suspend the session, InputCheck runs in its container, as its account, and
 	// prints the Unix time (seconds) of the user's last input; the idle clock moves to
-	// that time. If it fails, or prints anything else, the session isn't suspended (a
-	// broken check must never suspend someone at work). Bounded and read-only.
+	// that time. Exit status 3 (InputNone) means no input has been recorded since the
+	// container started (no browser has opened it yet): the clock stays where it is,
+	// so a session nobody opened suspends a timeout after it started. If it fails
+	// otherwise, or prints anything else, the session isn't suspended (a broken check
+	// must never suspend someone at work). Bounded and read-only.
 	InputCheck []string
 	// Files are written into the container after it is created and before it starts
 	// (for example an extension the IDE loads). Never under the home folder.
@@ -239,6 +242,9 @@ func (p Params) Validate() error {
 	}
 	return nil
 }
+
+// InputNone is the InputCheck exit status for "no input recorded yet".
+const InputNone = 3
 
 // File is a file a definition puts into its containers (Definition.Files).
 type File struct {
