@@ -149,6 +149,14 @@ RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
       && vsix-install /tmp/quarto-src/quarto.vsix quarto.quarto; \
     fi
 
+# The site's default settings, as a built-in extension (atelier-defaults/package.json,
+# contributes.configurationDefaults). Users' own settings still win. Built-in AI
+# features are off: without a Copilot account the Chat panel only asks the user to
+# sign in, and when a session reloads it can take the keyboard focus, so typing went
+# into the chat box instead of the editor. Users who want it switch it back on
+# (chat.disableAIFeatures: false). Add other defaults there.
+COPY code-server/atelier-defaults/ /usr/lib/code-server/lib/vscode/extensions/atelier.defaults/
+
 # Add tools every user needs here, for example:
 # RUN apt-get update && apt-get install -y --no-install-recommends git-lfs \
 #  && rm -rf /var/lib/apt/lists/*

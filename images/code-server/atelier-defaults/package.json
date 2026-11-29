@@ -1,0 +1,14 @@
+{
+  "name": "defaults",
+  "publisher": "atelier",
+  "displayName": "Atelier: site defaults",
+  "description": "This site's default VS Code settings. Each user's own settings still win.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.104.0" },
+  "contributes": {
+    "configurationDefaults": {
+      "chat.disableAIFeatures": true
+    }
+  }
+}
