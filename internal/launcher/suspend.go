@@ -14,6 +14,7 @@ import (
 // freed, its files stay, and Resume starts it again, at about the cost of a start.
 const (
 	suspendHookTimeout = 60 * time.Second // the definition's Suspend (RStudio saving R)
+	busyCheckTimeout   = 20 * time.Second // the definition's BusyCheck, before idle only
 	stopTimeout        = 30 * time.Second // then SIGTERM, then SIGKILL
 )
 
@@ -22,6 +23,10 @@ var ErrBusy = errors.New("session busy: try again in a moment")
 
 // ErrNotSaved: the IDE's save step failed, so the session was left running rather
 // than stopped with its unsaved state lost.
+// errStillWorking: the definition's BusyCheck said the IDE is still working, so an idle
+// suspend was not done.
+var errStillWorking = errors.New("the IDE is still working")
+
 var ErrNotSaved = errors.New("the IDE could not save its state, so the session was left running; save your work and try again")
 
 // claim marks user's session id as doing one operation, if it is in state want. A
@@ -77,7 +82,20 @@ func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string) erro
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
-	if def, err := l.lookup(s.IDE); err == nil && len(def.Suspend) > 0 {
+	def, derr := l.lookup(s.IDE)
+	if derr == nil && by == SuspendedByIdle && len(def.BusyCheck) > 0 {
+		hctx, cancel := context.WithTimeout(ctx, busyCheckTimeout)
+		code, err := l.be.Exec(hctx, s.ContainerID, def.BusyCheck)
+		cancel()
+		if err != nil || code != 0 {
+			l.release(s, StateRunning)
+			if err != nil {
+				return fmt.Errorf("suspend session %s: busy check: %w", id, err)
+			}
+			return fmt.Errorf("suspend session %s: %w", id, errStillWorking)
+		}
+	}
+	if derr == nil && len(def.Suspend) > 0 {
 		hctx, cancel := context.WithTimeout(ctx, suspendHookTimeout)
 		code, err := l.be.Exec(hctx, s.ContainerID, def.Suspend)
 		cancel()

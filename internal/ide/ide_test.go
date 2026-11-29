@@ -46,8 +46,8 @@ func TestDefinitionsAreComplete(t *testing.T) {
 			// The idle timer suspends without anyone there to see what is lost, so only
 			// through a save step (docs/design/idle.md), and only with the IDE's own polling
 			// measured: Background paths are relative to the session root.
-			if d.IdleSuspend && len(d.Suspend) == 0 {
-				t.Error("IdleSuspend without a Suspend step: an idle suspend would lose the session's work")
+			if d.IdleSuspend && len(d.Suspend) == 0 && len(d.BusyCheck) == 0 {
+				t.Error("IdleSuspend without a Suspend step or BusyCheck: nothing refuses while the IDE is working")
 			}
 			for _, b := range d.Background {
 				if m, path, ok := strings.Cut(b, " "); ok {

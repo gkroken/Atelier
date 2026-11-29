@@ -148,6 +148,10 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			st.busy = now
 			l.log.Info("idle session not suspended: its save step failed", "session", s.ID, "owner", s.Owner)
 			l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "save step failed")
+		case errors.Is(err, errStillWorking):
+			st.busy = now
+			l.log.Info("idle session not suspended: the IDE is still working", "session", s.ID, "owner", s.Owner)
+			l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "still working")
 		default:
 			st.busy = now
 			l.log.Warn("idle suspend failed", "session", s.ID, "owner", s.Owner, "err", err)

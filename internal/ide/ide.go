@@ -67,8 +67,15 @@ type Definition struct {
 	// Idle detection (docs/design/idle.md). IdleSuspend turns the idle timer on for
 	// this IDE; it stays false until a live validation has measured the IDE's
 	// background traffic and CPU and set the two fields below from what it found.
-	// It needs a Suspend step: nobody is there to see what an idle suspend loses.
+	// It needs a Suspend step or a BusyCheck: nobody is there to see what an idle
+	// suspend loses, so something must refuse while the IDE is still working.
 	IdleSuspend bool
+	// BusyCheck, if set, runs in the session's container, as its account, before an
+	// idle suspend only (never before the Suspend button): a non-zero exit means the
+	// IDE is still working (a kernel running, a terminal command), so the idle suspend
+	// is skipped and the idle clock starts again, as when a Suspend step refuses.
+	// Bounded and read-only.
+	BusyCheck []string
 	// Background are path prefixes, relative to the session's root like Health.Path,
 	// of requests the IDE makes on its own (its polling): they aren't user activity.
 	// "GET /api/contents" limits an entry to one method, for an IDE that polls and

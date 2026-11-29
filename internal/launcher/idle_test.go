@@ -223,6 +223,46 @@ func TestIdleSaveStepFailureKeepsItRunning(t *testing.T) {
 	}
 }
 
+// A BusyCheck runs before an idle suspend only: while it fails, the session stays
+// running (one skipped event, the clock reset); once it passes, the idle suspend goes
+// ahead. The Suspend button never runs it.
+func TestIdleBusyCheck(t *testing.T) {
+	l, be, _, rec, s := idleEnv(t, 1)
+	def, _ := l.lookup("")
+	def.Suspend, def.BusyCheck = nil, []string{"busy?"}
+	l.lookup = func(string) (ide.Definition, error) { return def, nil }
+	be.execCode = 1
+	now := tick(l, be, s, time.Now().Add(time.Second), testIdle+cpuWindow+time.Minute, 0)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended although the IDE is still working: %s", st)
+	}
+	skipped := 0
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionIdleSkipped && e.Session == s.ID && e.Detail["why"] == "still working" {
+			skipped++
+		}
+	}
+	if skipped != 1 || len(be.execs) != 1 || be.execs[0] != s.ContainerID+" busy?" {
+		t.Fatalf("skipped %d (want 1); execs %q (want one busy check)", skipped, be.execs)
+	}
+	be.execCode = 0
+	tick(l, be, s, now, testIdle+time.Minute, 0)
+	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdle {
+		t.Fatalf("after the work ended: %s by %q", st, by)
+	}
+
+	// The button: no busy check, even when it would fail.
+	l2, be2, _, _, s2 := idleEnv(t, 1)
+	l2.lookup = func(string) (ide.Definition, error) { return def, nil }
+	be2.execCode = 1
+	if err := l2.Suspend(context.Background(), "alice", s2.ID); err != nil {
+		t.Fatalf("Suspend button: %v", err)
+	}
+	if len(be2.execs) != 0 {
+		t.Errorf("the Suspend button ran %q", be2.execs)
+	}
+}
+
 // A CPU counter that goes back (the container restarted) or a session resumed since
 // the last tick starts the window again: busy until a whole new window is seen.
 func TestIdleCPUWindow(t *testing.T) {
