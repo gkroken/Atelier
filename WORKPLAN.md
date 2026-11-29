@@ -193,7 +193,13 @@ Dependency-ordered. Each item lists what "done" means.
   Resume on the home page; opening a suspended session, from /open or its own URL,
   offers Resume rather than resuming on a GET. Left: the code-server/Jupyter steps,
   idle detection (docs/design/idle.md, accepted 2026-11-28: an open tab alone doesn't
-  keep a session awake). Started early while #3 waited
+  keep a session awake). 2026-11-29, 5a: the idle mechanism, off for every IDE until
+  5b validates it live: limits.idleTimeout (default 4h, "never"), the proxy's
+  activity record (requests outside the definition's Background, websocket data from
+  the browser above KeepaliveBytes a minute), CPU from Docker stats averaged over
+  5 min against 0.05 cores, suspend through the save step, session_idle_skipped when
+  it fails. Left: 5b, measure each IDE and set IdleSuspend; 5c, Keep running and the
+  idle line in the UI. Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

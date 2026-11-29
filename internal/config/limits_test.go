@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const withLimits = minimal + `limits:
@@ -32,6 +33,9 @@ func TestLimitsLoad(t *testing.T) {
 	if l.Sessions != 3 || len(l.GroupSessions) != 1 || l.GroupSessions[0] != (GroupSessions{"research-hpc", 8}) || len(l.Profiles) != 2 {
 		t.Fatalf("limits %+v", l)
 	}
+	if l.IdleTimeout != DefaultIdle || l.Idle() != 4*time.Hour {
+		t.Errorf("idle default: %q %v", l.IdleTimeout, l.Idle())
+	}
 	if p := l.Profiles[1]; p.Name != "large" || p.CPUs != 8 || p.Memory != "64GiB" || p.Everyone || len(p.Groups) != 2 || p.Groups[1] != "Domain Admins" {
 		t.Errorf("large %+v", p)
 	}
@@ -57,6 +61,10 @@ func TestLimitsRefusals(t *testing.T) {
 		{"zero cap", "sessions: 3\n", "sessions: -1\n", "limits.sessions: want 1-1000"},
 		{"group cap not higher", "      sessions: 8\n", "      sessions: 3\n", "limits.groupSessions[0].sessions: 3 is not more than limits.sessions (3)"},
 		{"group listed twice", "    - group: research-hpc\n      sessions: 8\n", "    - group: research-hpc\n      sessions: 8\n    - group: research-hpc\n      sessions: 9\n", `limits.groupSessions[1].group: "research-hpc" is listed twice`},
+		{"idle not a duration", "sessions: 3\n", "sessions: 3\n  idleTimeout: 4 hours\n", `limits.idleTimeout: want a duration like "4h"`},
+		{"idle a number", "sessions: 3\n", "sessions: 3\n  idleTimeout: 4\n", "limits.idleTimeout: want a string"},
+		{"idle too short", "sessions: 3\n", "sessions: 3\n  idleTimeout: 5m\n", "limits.idleTimeout: want 15m to 720h"},
+		{"idle too long", "sessions: 3\n", "sessions: 3\n  idleTimeout: 1000h\n", "limits.idleTimeout: want 15m to 720h"},
 		{"unknown profile key", "      cpus: 2\n", "      cpus: 2\n      gpus: 1\n", "limits.profiles[0].gpus: unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,6 +76,16 @@ func TestLimitsRefusals(t *testing.T) {
 				t.Errorf("error %v\nwant it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// idleTimeout takes a duration in range, or "never" for 0 (an unquoted "off" would be YAML false).
+func TestIdleTimeout(t *testing.T) {
+	for in, want := range map[string]time.Duration{"90m": 90 * time.Minute, "15m": 15 * time.Minute, "720h": 720 * time.Hour, "never": 0} {
+		c, err := Load([]byte(strings.Replace(withLimits, "sessions: 3\n", "sessions: 3\n  idleTimeout: "+in+"\n", 1)), env(nil))
+		if err != nil || c.Limits.Idle() != want {
+			t.Errorf("%s: %v %v, want %v", in, c, err, want)
+		}
 	}
 }
 

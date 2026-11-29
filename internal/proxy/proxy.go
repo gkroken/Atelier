@@ -37,6 +37,11 @@ type Route struct {
 	Target *url.URL
 	// StripPrefix: forward /s/<id>/x as /x (the IDE adds the prefix back itself).
 	StripPrefix bool
+	// Background and KeepaliveBytes are the IDE definition's: requests under these
+	// path prefixes, and websocket data from the browser up to this many bytes a
+	// minute, aren't user activity (docs/design/idle.md).
+	Background     []string
+	KeepaliveBytes int
 }
 
 // Resolver finds a session's route for a request, and refuses (ErrNoSession) when the
@@ -51,11 +56,14 @@ type Options struct {
 	// before forwarding, and Set-Cookie headers for them are removed from responses.
 	Cookies []string
 	Logger  *slog.Logger
+	// Activity, if set, records user activity per session for the idle timer.
+	Activity *Activity
 }
 
 // Proxy serves /s/<id>/... .
 type Proxy struct {
 	resolver Resolver
+	activity *Activity
 	cookies  map[string]bool
 	log      *slog.Logger
 	rp       *httputil.ReverseProxy
@@ -86,7 +94,7 @@ type routed struct {
 
 // New returns a Proxy.
 func New(res Resolver, opts Options) *Proxy {
-	p := &Proxy{resolver: res, cookies: map[string]bool{}, log: opts.Logger}
+	p := &Proxy{resolver: res, activity: opts.Activity, cookies: map[string]bool{}, log: opts.Logger}
 	if p.log == nil {
 		p.log = slog.Default()
 	}
@@ -136,6 +144,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.NotFound(w, r)
 		return
+	}
+	if p.activity != nil {
+		if !background("/"+rest, route.Background) {
+			p.activity.touch(id)
+		}
+		if r.Header.Get("Upgrade") != "" {
+			keep := route.KeepaliveBytes
+			w = &countingWriter{ResponseWriter: w, read: func(n int) { p.activity.wsRead(id, n, keep) }}
+		}
 	}
 	ctx := context.WithValue(r.Context(), routeKey{}, routed{route: route, rest: "/" + rest, id: id})
 	p.rp.ServeHTTP(w, r.WithContext(ctx))

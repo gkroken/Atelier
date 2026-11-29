@@ -381,6 +381,24 @@ func (b *Backend) Remove(ctx context.Context, id string) error {
 }
 
 // Inspect implements backend.Backend.
+var _ backend.CPUReader = (*Backend)(nil)
+
+// CPUTime implements backend.CPUReader with one stats sample: one-shot, so Docker
+// doesn't sample twice a second apart (atelier-0369a0a-N2).
+func (b *Backend) CPUTime(ctx context.Context, id string) (time.Duration, error) {
+	var out struct {
+		CPUStats struct {
+			CPUUsage struct {
+				TotalUsage uint64 `json:"total_usage"` // nanoseconds
+			} `json:"cpu_usage"`
+		} `json:"cpu_stats"`
+	}
+	if err := b.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats", nil, "stream=false&one-shot=true", &out); err != nil {
+		return 0, fmt.Errorf("read CPU of container %s: %w", short(id), err)
+	}
+	return time.Duration(out.CPUStats.CPUUsage.TotalUsage), nil
+}
+
 func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error) {
 	var out struct {
 		Image string `json:"Image"`

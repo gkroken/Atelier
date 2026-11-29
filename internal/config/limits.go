@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -23,6 +24,20 @@ type Limits struct {
 	// Profiles are the sizes a session can be started with, offered smallest first.
 	// With none, sessions run without CPU or memory limits (Atelier warns at startup).
 	Profiles []Profile `json:"profiles,omitempty"`
+	// IdleTimeout is how long a running session must be idle before Atelier suspends
+	// it (docs/design/idle.md): a duration like "4h" or "90m", or "never". Default 4h.
+	// It applies only to IDEs whose idle detection has been validated.
+	IdleTimeout string `json:"idleTimeout,omitempty"`
+}
+
+// Idle is IdleTimeout as a duration; 0 when idle suspension is off. Load has
+// already validated it.
+func (l Limits) Idle() time.Duration {
+	if l.IdleTimeout == "never" {
+		return 0
+	}
+	d, _ := time.ParseDuration(l.IdleTimeout)
+	return d
 }
 
 // GroupSessions is a higher session cap for one group's members.
@@ -51,6 +66,9 @@ type Profile struct {
 // Defaults and bounds for limits.
 const (
 	DefaultSessions = 4
+	DefaultIdle     = "4h"
+	minIdle         = 15 * time.Minute // below this a short pause would suspend
+	maxIdle         = 30 * 24 * time.Hour
 	maxSessions     = 1000
 	maxCPUs         = 1024
 	minMemory       = 256 << 20 // below this no IDE starts
@@ -81,6 +99,9 @@ func (l *Limits) defaults() {
 	if l.Sessions == 0 {
 		l.Sessions = DefaultSessions
 	}
+	if l.IdleTimeout == "" {
+		l.IdleTimeout = DefaultIdle
+	}
 }
 
 // groupName: an OS group name, which for AD may hold spaces ("Domain Users") or a
@@ -92,6 +113,15 @@ func groupName(s string) bool {
 func (l *Limits) validate(bad func(key, format string, args ...any)) {
 	if l.Sessions < 1 || l.Sessions > maxSessions {
 		bad("limits.sessions", "want 1-%d, got %d", maxSessions, l.Sessions)
+	}
+	if l.IdleTimeout != "never" {
+		d, err := time.ParseDuration(l.IdleTimeout)
+		switch {
+		case err != nil:
+			bad("limits.idleTimeout", `want a duration like "4h" or "90m", or "never", got %q`, l.IdleTimeout)
+		case d < minIdle || d > maxIdle:
+			bad("limits.idleTimeout", "want 15m to 720h (30 days), or \"never\", got %s", l.IdleTimeout)
+		}
 	}
 	seenGroup := map[string]bool{}
 	for i, g := range l.GroupSessions {

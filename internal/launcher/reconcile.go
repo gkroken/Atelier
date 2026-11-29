@@ -190,15 +190,15 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 	}
 	s := &Session{
 		ID: r.ID, Owner: r.Owner, UID: r.UID, IDE: r.IDE, ContainerID: r.ContainerID,
-		Route:   proxy.Route{StripPrefix: strip},
+		Route:   proxy.Route{StripPrefix: strip, Background: def.Background, KeepaliveBytes: def.KeepaliveBytes},
 		Started: r.Created,
 		Since:   r.Since,
 		Profile: r.Profile, CPUs: r.CPUs, Memory: r.Memory,
 		Name: r.Name, SuspendedBy: r.SuspendedBy, Folder: r.Folder,
 		Image: r.Image, ImageID: r.ImageID,
 		State:   StateSuspended,
-		cleanup: def.Cleanup,
-		port:    port,
+		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend,
+		port: port,
 	}
 	if r.State == StateRunning && st.Running && st.IP != "" {
 		s.Route.Target = &url.URL{Scheme: "http", Host: net.JoinHostPort(st.IP, strconv.Itoa(port))}

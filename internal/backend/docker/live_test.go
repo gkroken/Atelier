@@ -401,3 +401,40 @@ func TestLiveImages(t *testing.T) {
 	}
 	t.Logf("missing tag: %v", err)
 }
+
+// CPUTime reads a real container's cumulative CPU: a busy loop for about 2 s adds
+// about 2 s of CPU (one core), and an idle container's counter barely moves.
+func TestLiveCPUTime(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	id, err := b.Create(context.Background(), backend.Spec{
+		Image: image, UID: os.Getuid(), GID: os.Getgid(),
+		Home:       backend.Mount{Source: t.TempDir(), Target: "/home/tester"},
+		Entrypoint: []string{"/bin/sh", "-c"},
+		Cmd:        []string{"exec sleep 600"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+	if err := b.Start(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	before, err := b.CPUTime(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	idle, err := b.CPUTime(ctx, id)
+	if err != nil || idle-before > 50*time.Millisecond {
+		t.Fatalf("idle container used %v in 1 s (%v)", idle-before, err)
+	}
+	if code, err := b.Exec(ctx, id, []string{"/bin/sh", "-c", `end=$(($(date +%s)+2)); while [ $(date +%s) -lt $end ]; do :; done`}); err != nil || code != 0 {
+		t.Fatalf("busy loop: %d %v", code, err)
+	}
+	busy, err := b.CPUTime(ctx, id)
+	if used := busy - idle; err != nil || used < 900*time.Millisecond || used > 3500*time.Millisecond {
+		t.Errorf("a ~2 s busy loop used %v of CPU (%v)", used, err)
+	}
+}

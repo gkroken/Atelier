@@ -1,0 +1,179 @@
+package launcher
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/gkroken/Atelier/internal/audit"
+	"github.com/gkroken/Atelier/internal/backend"
+)
+
+// ActivitySource says when a session last saw user activity through the proxy
+// (proxy.Activity), and forgets a session once it has ended.
+type ActivitySource interface {
+	LastActive(id string) time.Time
+	Forget(id string)
+}
+
+// The idle rule's constants (docs/design/idle.md).
+const (
+	idleTick = time.Minute
+	// cpuWindow is what CPU use is averaged over; busyCores is busy, as an absolute
+	// amount (0.05 cores = 50 ms of CPU a second), whatever the host or the limit.
+	cpuWindow = 5 * time.Minute
+	busyCores = 0.05
+	// Reading CPU: this many containers at once, each bounded.
+	cpuReaders     = 8
+	cpuReadTimeout = 10 * time.Second
+)
+
+// idleState is what the idle timer knows about one running session.
+type idleState struct {
+	samples []cpuSample // cumulative CPU readings, oldest first
+	busy    time.Time   // the last time any signal said busy
+}
+
+type cpuSample struct {
+	at   time.Time
+	used time.Duration
+}
+
+// RunIdle suspends idle sessions until ctx ends (docs/design/idle.md): once a minute,
+// a running session of an IDE with IdleSuspend that has had no user activity and has
+// used under busyCores of CPU for the whole IdleTimeout is suspended, through its save
+// step, as the button would. Off when IdleTimeout is 0 or there is no ActivitySource:
+// without knowing about user activity, every session is busy.
+func (l *Launcher) RunIdle(ctx context.Context) {
+	if l.opts.IdleTimeout <= 0 || l.opts.Activity == nil {
+		return
+	}
+	t := time.NewTicker(idleTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			l.idleTick(ctx, time.Now())
+		}
+	}
+}
+
+// idleTick is one round of RunIdle at now. Only RunIdle's goroutine (or a test) calls
+// it, so l.idleSt needs no lock.
+func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
+	if l.opts.IdleTimeout <= 0 || l.opts.Activity == nil {
+		return
+	}
+	l.mu.Lock()
+	var cands []Session
+	for _, s := range l.sessions {
+		if s.State == StateRunning && s.Doing == "" && s.idleSuspend {
+			cands = append(cands, *s)
+		}
+	}
+	l.mu.Unlock()
+	if l.idleSt == nil {
+		l.idleSt = map[string]*idleState{}
+	}
+	keep := make(map[string]bool, len(cands))
+	for _, s := range cands {
+		keep[s.ID] = true
+	}
+	for id := range l.idleSt {
+		if !keep[id] {
+			delete(l.idleSt, id)
+		}
+	}
+	used, ok := l.readCPU(ctx, cands)
+	for i, s := range cands {
+		st := l.idleSt[s.ID]
+		if st == nil {
+			// First seen (just started, resumed or adopted): the clock starts now.
+			st = &idleState{busy: now}
+			l.idleSt[s.ID] = st
+		}
+		if s.Since.After(st.busy) {
+			st.busy = s.Since
+		}
+		if l.cpuBusy(st, now, used[i], ok[i]) {
+			st.busy = now
+		}
+		if t := l.opts.Activity.LastActive(s.ID); t.After(st.busy) {
+			st.busy = t
+		}
+		if now.Sub(st.busy) < l.opts.IdleTimeout {
+			continue
+		}
+		err := l.suspend(ctx, s.Owner, s.ID, SuspendedByIdle, "")
+		switch {
+		case err == nil:
+			delete(l.idleSt, s.ID)
+		case errors.Is(err, ErrNotSaved):
+			// The save step refused: R is still working. Busy, as for the button.
+			st.busy = now
+			l.log.Info("idle session not suspended: its save step failed", "session", s.ID, "owner", s.Owner)
+			l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "save step failed")
+		default:
+			st.busy = now
+			l.log.Warn("idle suspend failed", "session", s.ID, "owner", s.Owner, "err", err)
+		}
+	}
+}
+
+// cpuBusy adds a CPU reading to st and says whether the session counts as busy on CPU:
+// at or above busyCores averaged over the last cpuWindow. Unknown is busy: no reading,
+// fewer readings than a whole window, or a counter that went back (the container
+// restarted).
+func (l *Launcher) cpuBusy(st *idleState, now time.Time, used time.Duration, ok bool) bool {
+	if !ok {
+		st.samples = nil
+		return true
+	}
+	if n := len(st.samples); n > 0 && used < st.samples[n-1].used {
+		st.samples = nil
+	}
+	st.samples = append(st.samples, cpuSample{at: now, used: used})
+	last := st.samples[len(st.samples)-1]
+	for i := len(st.samples) - 2; i >= 0; i-- {
+		span := last.at.Sub(st.samples[i].at)
+		if span < cpuWindow {
+			continue
+		}
+		st.samples = st.samples[i:] // older readings aren't needed again
+		cores := (last.used - st.samples[0].used).Seconds() / span.Seconds()
+		return cores >= busyCores
+	}
+	return true
+}
+
+// readCPU reads the cumulative CPU time of each session's container, cpuReaders at a
+// time. ok[i] is false where it couldn't be read (or the backend can't read CPU).
+func (l *Launcher) readCPU(ctx context.Context, cands []Session) (used []time.Duration, ok []bool) {
+	used, ok = make([]time.Duration, len(cands)), make([]bool, len(cands))
+	reader, can := l.be.(backend.CPUReader)
+	if !can {
+		return used, ok
+	}
+	sem := make(chan struct{}, cpuReaders)
+	var wg sync.WaitGroup
+	for i, s := range cands {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			cctx, cancel := context.WithTimeout(ctx, cpuReadTimeout)
+			defer cancel()
+			v, err := reader.CPUTime(cctx, s.ContainerID)
+			if err != nil {
+				l.log.Debug("read session CPU", "session", s.ID, "err", err)
+				return
+			}
+			used[i], ok[i] = v, true
+		}()
+	}
+	wg.Wait()
+	return used, ok
+}

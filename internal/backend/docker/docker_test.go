@@ -549,3 +549,17 @@ func TestPullImageRefusesUnpinnedBeforeTouchingDocker(t *testing.T) {
 		t.Errorf("calls = %v, want none", calls)
 	}
 }
+
+// CPUTime asks for one stats sample (one-shot, not streamed) and returns the
+// cumulative CPU time; an error from the daemon is an error, never zero CPU.
+func TestCPUTime(t *testing.T) {
+	f, b := newFake(t)
+	f.on("GET /containers/c1/stats?stream=false&one-shot=true", 200, `{"cpu_stats":{"cpu_usage":{"total_usage":1500000000}}}`)
+	got, err := b.CPUTime(context.Background(), "c1")
+	if err != nil || got != 1500*time.Millisecond {
+		t.Fatalf("CPUTime = %v, %v; calls %v", got, err, f.callList())
+	}
+	if _, err := b.CPUTime(context.Background(), "gone"); err == nil {
+		t.Error("a missing container read as zero CPU")
+	}
+}

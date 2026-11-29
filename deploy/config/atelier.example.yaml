@@ -58,6 +58,9 @@ limits:
   # How many sessions one person may have running at once. Starting and resuming
   # sessions count; suspended ones hold no memory and don't.
   sessions: 4
+  # Suspend a running session after this long idle: nobody using it and almost no
+  # CPU, so a long job with the tab closed keeps running. "never" turns it off.
+  idleTimeout: 4h
   # Higher caps for some groups; someone in several gets the highest.
   groupSessions:
     - group: research-hpc

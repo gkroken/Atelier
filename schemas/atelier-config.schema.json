@@ -84,6 +84,7 @@
       "description": "Session sizes, who may use each, and how many sessions one person may run at once (ADR-0013). Configuration only: the admin pages show them read-only.",
       "properties": {
         "sessions": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 4, "description": "Sessions one person may have running at once. Starting and resuming sessions count; suspended ones don't."},
+        "idleTimeout": {"type": "string", "pattern": "^(never|([0-9]+(\\.[0-9]+)?(h|m|s))+)$", "default": "4h", "description": "Suspend a running session after this long idle: no user activity and almost no CPU (docs/design/idle.md). A duration from 15m to 720h, or \"never\". Only for IDEs whose idle detection has been validated."},
         "groupSessions": {
           "type": "array",
           "description": "Higher caps for members of a group; someone in several gets the highest.",

@@ -38,6 +38,7 @@ import (
 	"github.com/gkroken/Atelier/internal/launcher"
 	"github.com/gkroken/Atelier/internal/limits"
 	"github.com/gkroken/Atelier/internal/login"
+	"github.com/gkroken/Atelier/internal/proxy"
 	"github.com/gkroken/Atelier/internal/tlscert"
 	"github.com/gkroken/Atelier/internal/web"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -153,7 +154,10 @@ func run() error {
 	defer catStop()
 	catDone := make(chan struct{})
 	go func() { catalogue.Run(catCtx); close(catDone) }()
-	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue, History: db.NewEvents(pool)})
+	// The proxy records user activity; the launcher's idle timer reads it.
+	activity := proxy.NewActivity()
+	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue, History: db.NewEvents(pool),
+		Activity: activity, IdleTimeout: cfg.Limits.Idle()})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -167,6 +171,7 @@ func run() error {
 		Launcher: l, Logins: logins, Password: auth.password, Accounts: account.Host.Resolve,
 		OIDC: auth.oidc, OIDCName: auth.oidcName, AccountCheck: auth.accountCheck,
 		DevBanner: cfg.Auth.Dev != nil, Logger: log, Audit: events,
+		Activity: activity,
 		Settings: web.Settings{Source: cfgSource, Loaded: loaded, Limits: cfg.Limits, Admin: cfg.Admin, RetentionDays: cfg.Database.RetentionDays},
 	})
 
@@ -189,6 +194,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go logins.Run(ctx, time.Minute)
+	go l.RunIdle(ctx)
 	go pruneHistory(ctx, pool, time.Duration(cfg.Database.RetentionDays)*24*time.Hour, log)
 	errc := make(chan error, 1)
 	go func() {

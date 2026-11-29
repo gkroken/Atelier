@@ -64,6 +64,16 @@ type Definition struct {
 	// SuspendKeeps tells users, before they suspend, what of their in-memory work is
 	// kept. Claim only what a live test has shown. Empty: nothing in memory is kept.
 	SuspendKeeps string
+	// Idle detection (docs/design/idle.md). IdleSuspend turns the idle timer on for
+	// this IDE; it stays false until a live validation has measured the IDE's
+	// background traffic and CPU and set the two fields below from what it found.
+	IdleSuspend bool
+	// Background are path prefixes, relative to the session's root like Health.Path,
+	// of requests the IDE makes on its own (its polling): they aren't user activity.
+	Background []string
+	// KeepaliveBytes is the most websocket data from the browser in a minute that is
+	// still only heartbeats; more is user activity.
+	KeepaliveBytes int
 }
 
 // Health is an HTTP check against the IDE's port. Path is relative to the session's root,

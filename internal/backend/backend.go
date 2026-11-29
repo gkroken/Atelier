@@ -115,6 +115,14 @@ type Backend interface {
 	Exec(ctx context.Context, id string, cmd []string) (int, error)
 }
 
+// CPUReader is a Backend that can say how much CPU a container has used: what the
+// idle timer averages (docs/design/idle.md). Optional: without it, or when a read
+// fails, the launcher counts the session as busy and never suspends it for idling.
+type CPUReader interface {
+	// CPUTime is the container's cumulative CPU time since it last started.
+	CPUTime(ctx context.Context, id string) (time.Duration, error)
+}
+
 var (
 	nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 	// imageRE allows the characters of a Docker image reference (registry/repo:tag or

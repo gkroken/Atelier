@@ -63,8 +63,9 @@ type Session struct {
 	Image   string
 	ImageID string
 
-	cleanup []string // the definition's Cleanup
-	port    int      // the IDE's port in the container, as started
+	cleanup     []string // the definition's Cleanup
+	idleSuspend bool     // the definition's IdleSuspend
+	port        int      // the IDE's port in the container, as started
 	// Doing is "suspending" or "resuming" while that is under way, else "". Only one
 	// suspend, resume or quit runs at a time; Resolve doesn't route while one does.
 	Doing string
@@ -100,6 +101,10 @@ type Options struct {
 	Images *Catalogue
 	// History reads a session's recorded events for the admin timeline; nil: none.
 	History History
+	// Activity and IdleTimeout drive the idle timer (RunIdle); without either it is
+	// off. Activity is the proxy's record of user activity.
+	Activity    ActivitySource
+	IdleTimeout time.Duration
 }
 
 // Launcher manages sessions on one backend.
@@ -112,6 +117,9 @@ type Launcher struct {
 	log      *slog.Logger
 	// cleanupTimeout is defaultCleanupTimeout; tests shorten it.
 	cleanupTimeout time.Duration
+	// idleSt is the idle timer's state per running session; only RunIdle's goroutine
+	// touches it.
+	idleSt map[string]*idleState
 	// lookup is Options.Lookup; tests in this package replace it.
 	lookup func(name string) (ide.Definition, error)
 
@@ -322,7 +330,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	}
 	s := &Session{
 		ID: id, Owner: acct.Name, UID: acct.UID, IDE: def.Name, ContainerID: cid,
-		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix},
+		Route:   proxy.Route{Target: target, StripPrefix: def.StripPrefix, Background: def.Background, KeepaliveBytes: def.KeepaliveBytes},
 		Started: now,
 		Since:   now,
 		Profile: prof.Name, CPUs: prof.CPUs, Memory: prof.Memory,
@@ -330,8 +338,8 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 		Folder: folder,
 		Image:  image, ImageID: st.Image,
 		State:   StateRunning,
-		cleanup: def.Cleanup,
-		port:    def.Port,
+		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend,
+		port: def.Port,
 	}
 	// The caller gets a copy, as from Resume and List: State, Since, Doing and Route
 	// change later under l.mu.
@@ -535,6 +543,9 @@ func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) err
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}
 	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, reason) })
+	if l.opts.Activity != nil {
+		l.opts.Activity.Forget(id)
+	}
 	if actor != "" {
 		l.log.Info("session terminated", "session", id, "owner", user, "actor", actor)
 		l.recordAs(audit.SessionTerminate, user, actor, id)

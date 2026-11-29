@@ -34,7 +34,7 @@ func TestMinimalGetsDefaults(t *testing.T) {
 		Auth:     Auth{PAM: &PAM{Service: "atelier"}},
 		Docker:   Docker{Socket: "/var/run/docker.sock", Network: "atelier-sessions", Bridge: "atelier0"},
 		Database: Database{URL: "postgres:///atelier?host=/var/run/postgresql", RetentionDays: 400},
-		Limits:   Limits{Sessions: 4},
+		Limits:   Limits{Sessions: 4, IdleTimeout: "4h"},
 	}
 	if !reflect.DeepEqual(*c, want) {
 		t.Errorf("got %+v\nwant %+v", *c, want)

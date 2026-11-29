@@ -86,6 +86,9 @@ type Options struct {
 	Accounts               func(name string) (account.Account, error)
 	// Settings is the loaded configuration the read-only admin pages show.
 	Settings Settings
+	// Activity, if set, is where the proxy records user activity for the idle timer
+	// (the same one the launcher reads).
+	Activity *proxy.Activity
 	// OIDC, if set, offers sign-in with that provider, called OIDCName on the page
 	// (default DefaultOIDCName). AccountCheck then decides whether an account the
 	// provider signed in may sign in now: pam.Checker.Account, returning pam's errors.
@@ -154,7 +157,7 @@ func New(o Options) *Front {
 		sessionsOrigin: scheme + o.SessionsHost,
 		names:          ratelimit.New(nameTries, tryWindow),
 		addrs:          ratelimit.New(addrTries, tryWindow),
-		proxy:          proxy.New(o.Launcher, proxy.Options{Cookies: []string{MainCookie, SessionsCookie}, Logger: o.Logger}),
+		proxy:          proxy.New(o.Launcher, proxy.Options{Cookies: []string{MainCookie, SessionsCookie}, Logger: o.Logger, Activity: o.Activity}),
 		sleep:          time.Sleep,
 		now:            time.Now,
 		sealer:         newSealer(),
