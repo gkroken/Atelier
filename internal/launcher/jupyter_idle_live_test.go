@@ -29,7 +29,8 @@ import (
 //   - a cell waiting (time.sleep), no CPU: BusyCheck says still working, the session
 //     stays running and session_idle_skipped is recorded;
 //
-//   - a command waiting in the terminal (sleep): the same;
+//   - a command waiting in the terminal (sleep): the same; and a job detached from a
+//     terminal that was then closed (nohup ... &);
 //
 //   - nothing running, with the open tab's polling (GET /api/contents, /api/kernels,
 //     ...) and the pongs going on: suspended "by idle", a whole timeout after the
@@ -61,7 +62,7 @@ func TestLiveJupyterLabIdle(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = l.Quit(context.Background(), acct.Name, s.ID) })
 	home := func(name string) string { return filepath.Join(acct.Home, name) }
-	for _, f := range []string{"k1", "k2", "t1", "t2"} {
+	for _, f := range []string{"k1", "k2", "t1", "t2", "d1", "d2"} {
 		t.Cleanup(func() { os.Remove(home(f)) })
 	}
 	stateOf := func() (string, string) {
@@ -162,6 +163,37 @@ func TestLiveJupyterLabIdle(t *testing.T) {
 		t.Fatalf("terminal command: state %s, %d still-working skips (want running, 2)", st, skipped())
 	}
 	waitFor(home("t2"), 90*time.Second)
+
+	// 2b. A job detached from a terminal that has since closed: the init adopts it, and
+	// it is still working (atelier-f32d6c7-N2).
+	var term2 struct{ Name string }
+	post("/api/terminals", `{}`, &term2)
+	t2conn := browserSocket(t, c, front.URL, "/s/"+s.ID+"/terminals/websocket/"+term2.Name)
+	msg, _ := json.Marshal([]string{"stdin", `nohup sh -c 'touch ~/d1; sleep 90; touch ~/d2' >/dev/null 2>&1 &` + "\r"})
+	wsWriteText(t, t2conn, msg)
+	waitFor(home("d1"), time.Minute)
+	rq, _ := http.NewRequest("DELETE", prefix+"/api/terminals/"+term2.Name, nil)
+	rq.Header.Set("X-XSRFToken", xsrf)
+	if resp, err := c.Do(rq); err != nil || resp.StatusCode/100 != 2 {
+		t.Fatalf("close terminal: %v %v", resp, err)
+	}
+	// The terminal's shell is gone and the job's sleep is the init's now, so only the
+	// PID 1 rule can see it.
+	adopted := []string{"/bin/sh", "-c", `p=$(pgrep -f -o "sleep 90") && [ "$(ps -o ppid= -p "$(ps -o ppid= -p "$p" | tr -d ' ')" | tr -d ' ')" = 1 ] || [ "$(ps -o ppid= -p "$p" | tr -d ' ')" = 1 ]`}
+	var code int
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if code, err = be.Exec(ctx, s.ContainerID, adopted); err == nil && code == 0 {
+			break
+		}
+	}
+	if err != nil || code != 0 {
+		t.Fatalf("the detached job wasn't adopted by the init (exit %d, %v)", code, err)
+	}
+	ticks(80*time.Second, func() bool { return skipped() > 2 })
+	if st, _ := stateOf(); st != StateRunning || skipped() != 3 {
+		t.Fatalf("detached job: state %s, %d still-working skips (want running, 3)", st, skipped())
+	}
+	waitFor(home("d2"), 90*time.Second)
 
 	// 3. Nothing running; the tab polls and answers pings: suspended by idle.
 	pollCtx, stopPolling := context.WithCancel(ctx)

@@ -49,6 +49,37 @@ func TestActivityFromRequests(t *testing.T) {
 	}
 }
 
+// A Background entry with a method matches through the proxy by the request's own
+// method: JupyterLab's file browser polls with GET, and a save under the same path,
+// a PUT, is the user (atelier-f32d6c7-F2).
+func TestActivityBackgroundByMethod(t *testing.T) {
+	ide := fakeIDE(t)
+	id := session.NewID()
+	act := NewActivity()
+	p := New(mapResolver{id: {Target: mustURL(t, ide.URL), Background: []string{"GET /api/contents"}}},
+		Options{Logger: quiet(), Activity: act})
+	front := httptest.NewServer(p)
+	defer front.Close()
+	do := func(method string) {
+		t.Helper()
+		rq, _ := http.NewRequest(method, front.URL+"/s/"+id+"/api/contents/work/a.ipynb", strings.NewReader("{}"))
+		resp, err := http.DefaultClient.Do(rq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	do("GET")
+	if got := act.LastActive(id); !got.IsZero() {
+		t.Fatalf("the GET poll counted: %v", got)
+	}
+	before := time.Now()
+	do("PUT")
+	if got := act.LastActive(id); got.Before(before) {
+		t.Errorf("the PUT (a save) didn't count: %v", got)
+	}
+}
+
 func TestBackgroundMatch(t *testing.T) {
 	entries := []string{"/events/", "GET /api/contents", "GET /api/kernels"}
 	for _, c := range []struct {

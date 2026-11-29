@@ -3,6 +3,7 @@ package launcher
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -249,6 +250,30 @@ func TestIdleBusyCheck(t *testing.T) {
 	tick(l, be, s, now, testIdle+time.Minute, 0)
 	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdle {
 		t.Fatalf("after the work ended: %s by %q", st, by)
+	}
+
+	// A check that can't run or times out (Exec returns 0 with an error then) is busy
+	// too: never read as "not working" (atelier-f32d6c7-F1).
+	l3, be3, _, rec3, s3 := idleEnv(t, 1)
+	l3.lookup = func(string) (ide.Definition, error) { return def, nil }
+	be3.execCode, be3.execErr = 0, context.DeadlineExceeded
+	tick(l3, be3, s3, time.Now().Add(time.Second), testIdle+cpuWindow+time.Minute, 0)
+	if st, _ := state(l3, s3.ID); st != StateRunning {
+		t.Fatalf("a busy check that errored let the idle suspend through: %s", st)
+	}
+	for _, c := range be3.lifecycle {
+		if strings.HasPrefix(c, "stop ") {
+			t.Fatalf("a busy check that errored still stopped the container: %q", be3.lifecycle)
+		}
+	}
+	n := 0
+	for _, e := range rec3.all() {
+		if e.Kind == audit.SessionIdleSkipped && e.Session == s3.ID && e.Detail["why"] == "busy check failed" {
+			n++
+		}
+	}
+	if n != 1 || len(be3.execs) != 1 {
+		t.Errorf("%d busy-check-failed skips (want 1); execs %q (want one busy check)", n, be3.execs)
 	}
 
 	// The button: no busy check, even when it would fail.

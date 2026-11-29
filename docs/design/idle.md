@@ -90,8 +90,9 @@ on every signal except, for RStudio, the save step. Counting the container's own
 traffic doesn't separate this from noise.
 
 - For **RStudio**, the save step catches most of these: R is busy while it waits.
-- For **JupyterLab**, its BusyCheck does the same: a kernel waiting is not idle, and a
-  terminal command waiting is a process under the shell.
+- For **JupyterLab**, its BusyCheck does the same: a kernel waiting is not idle, a
+  terminal command waiting is a process under the shell, and a detached job is a
+  second child of the init.
 - For **code-server**, a terminal waiting on I/O is invisible (its idle suspension is
   off).
 - **Cover:** a per-session **Keep running** option (the user's choice, shown on the
@@ -175,8 +176,13 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
     notebooks are open.
   - **`BusyCheck`** instead of a save step: kernel memory can't be saved, so there
     is nothing to save, but an idle suspend is skipped while a kernel is not idle
-    (a cell running, even one waiting on I/O) or a process runs under a kernel or a
-    terminal shell. The Suspend button doesn't run it: the user has been told what
+    (a cell running, even one waiting on I/O), a process runs under a kernel or a
+    terminal shell, or a job detached from a closed terminal survives (adopted by the
+    container's init: anything besides the server under PID 1). It needs curl,
+    python3 and pgrep in the image; without them every check fails, so the session
+    never idle-suspends (busy, the safe way), and the launcher logs the exit code
+    (127: a command missing). Admins publishing their own Jupyter image (ADR-0014)
+    keep those three. The Suspend button doesn't run it: the user has been told what
     is lost (no `SuspendKeeps`). An idle kernel's variables are lost by an idle
     suspend, as with JupyterHub's culler; the notebooks are files, autosaved every
     2 minutes while edited.

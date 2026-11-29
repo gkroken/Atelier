@@ -50,12 +50,18 @@ exec jupyter lab \
 	// Idle (docs/design/idle.md, measured 2026-11-29). BusyCheck says the IDE is still
 	// working while a kernel is not idle (running a cell, even one waiting on I/O) or
 	// a process under the server's children is running: a command in a terminal, or a
-	// subprocess a kernel started. The server is PID 1's only child (the container
-	// runs an init); its children are the kernels and the terminal shells.
+	// subprocess a kernel started, or a job detached from a terminal (nohup ... &, then
+	// the terminal closed: the init adopts it, so PID 1 has a second child). The server
+	// is otherwise PID 1's only child (the container runs an init); its children are
+	// the kernels and the terminal shells. This exec runs outside that tree (its
+	// parent is 0), so it never sees itself. Every failure exits non-zero, which is
+	// busy: an image without curl, python3 or pgrep never idle-suspends (the launcher
+	// logs the exit code, 127 for a missing command).
 	BusyCheck: []string{"/bin/sh", "-c", `set -u
 curl -fsS --max-time 10 "http://127.0.0.1:$ATELIER_PORT$ATELIER_PREFIX/api/kernels" |
   python3 -c 'import json, sys; sys.exit(any(k.get("execution_state") not in ("idle", "dead") for k in json.load(sys.stdin)))' || exit 1
 server=$(pgrep -o -P 1) || exit 1
+[ "$(pgrep -c -P 1)" -eq 1 ] || exit 1
 for p in $(pgrep -P "$server"); do
   if pgrep -P "$p" >/dev/null; then exit 1; fi
 done`},

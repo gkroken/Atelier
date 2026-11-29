@@ -204,10 +204,11 @@ Dependency-ordered. Each item lists what "done" means.
   last_activity). 5d (2026-11-29): on for JupyterLab too, with TestLiveJupyterLabIdle:
   image healthchecks off (Jupyter's was all its idle CPU), Background entries per
   method, websocket control frames not counted, and a BusyCheck (kernel busy, or a
-  process under a kernel or terminal) run before idle suspends only. VS Code stays
-  off: its protocol acknowledgements can't be told from typing. 5c (part): "Suspends after 4 h idle" on the running row, the admin
-  details (with the time) and /admin/access (which IDEs). Left: Keep running, which
-  needs a session column (waiting on the user's OK for a migration). Started early while #3 waited
+  process under a kernel or terminal, or a detached job) run before idle suspends
+  only. VS Code stays off: its protocol acknowledgements can't be told from typing.
+  5c (part): "Suspends after 4 h idle" on the running row, the admin details (with
+  the time) and /admin/access (which IDEs). Left: Keep running, which needs a session
+  column (waiting on the user's OK for a migration). Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

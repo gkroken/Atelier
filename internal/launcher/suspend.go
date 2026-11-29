@@ -27,6 +27,10 @@ var ErrBusy = errors.New("session busy: try again in a moment")
 // suspend was not done.
 var errStillWorking = errors.New("the IDE is still working")
 
+// errBusyUnknown: the BusyCheck could not run or timed out, so whether the IDE is
+// working is unknown, which counts as working.
+var errBusyUnknown = errors.New("busy check failed")
+
 var ErrNotSaved = errors.New("the IDE could not save its state, so the session was left running; save your work and try again")
 
 // claim marks user's session id as doing one operation, if it is in state want. A
@@ -89,9 +93,13 @@ func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string) erro
 		cancel()
 		if err != nil || code != 0 {
 			l.release(s, StateRunning)
-			if err != nil {
-				return fmt.Errorf("suspend session %s: busy check: %w", id, err)
+			if err != nil { // couldn't run, or timed out: unknown, so busy
+				l.log.Warn("busy check failed; left running", "session", id, "err", err)
+				return fmt.Errorf("suspend session %s: %w: %v", id, errBusyUnknown, err)
 			}
+			// The exit code tells "working" from a check that can't run in this image
+			// (127: a command it needs, curl or pgrep, is missing).
+			l.log.Info("busy check: still working; left running", "session", id, "exit", code)
 			return fmt.Errorf("suspend session %s: %w", id, errStillWorking)
 		}
 	}
