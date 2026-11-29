@@ -359,7 +359,7 @@ var confirmPage = page("confirm", "{{.Title}} · Atelier", bar+`<main class="nar
 {{if eq $.Action "suspend"}}<p class="muted">Suspending frees this session's memory. You can resume it later; resuming takes about as long as starting a session.</p>
 <ul class="points"><li class="keep">Files saved in your home folder are kept.</li>
 <li class="lose"><strong>Running code stops.</strong> Anything still computing is lost.</li>
-<li>{{if $.Keeps}}{{$.Keeps}} Save your open files first.{{else}}Save your files first. Variables in memory and running kernels are not kept.{{end}}</li></ul>
+<li>{{if $.Keeps}}{{$.Keeps}}{{else}}Save your files first. Variables in memory and running kernels are not kept.{{end}}</li></ul>
 {{else}}<p class="muted">The session ends and can't be resumed.</p>
 <ul class="points"><li class="keep">Files saved in your home folder are kept, including installed R and Python packages.</li>
 <li class="lose"><strong>Not kept:</strong> unsaved changes in editors, variables in memory, running code, and this session's open tabs and history.</li>

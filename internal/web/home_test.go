@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gkroken/Atelier/internal/launcher"
 )
 
 // rowOf is the dashboard's row for session id, or "".
@@ -82,6 +84,23 @@ func mapsEqual(a, b map[string]bool) bool {
 		}
 	}
 	return len(a) == len(b)
+}
+
+// The suspend confirmation shows what the IDE says is kept as it is, and nothing is
+// added to it: VS Code's "unsaved new files come back" mustn't be followed by "save
+// your open files first".
+func TestConfirmShowsKeepsAsIs(t *testing.T) {
+	for _, c := range []struct{ keeps, want, not string }{
+		{"Your open editors come back.", "<li>Your open editors come back.</li>", "Save your"},
+		{"", "Variables in memory and running kernels are not kept.", "come back"},
+	} {
+		var b strings.Builder
+		err := confirmPage.Execute(&b, map[string]any{"Session": launcher.Session{ID: "x"}, "Action": "suspend",
+			"Title": "Suspend Fake?", "IDE": "Fake", "Keeps": c.keeps})
+		if err != nil || !strings.Contains(b.String(), c.want) || strings.Contains(b.String(), c.not) {
+			t.Errorf("keeps %q: %v\n%s", c.keeps, err, b.String())
+		}
+	}
 }
 
 // The confirmations say what happens to the user's work, and a GET changes nothing.

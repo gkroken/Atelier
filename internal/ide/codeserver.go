@@ -44,6 +44,14 @@ exec /usr/bin/code-server \
 	Health:      Health{Path: "/healthz", MaxStatus: 299},
 	// The per-session user data folder (open editors, window state); settings,
 	// keybindings and extensions are shared and stay (atelier-83f3ee9-N1).
+	// No Suspend step: nothing needs saving first. VS Code writes a backup of every
+	// unsaved editor (hot exit) under the session's --user-data-dir about a second after
+	// typing stops, and that folder stays through suspend and resume, so the open
+	// editors come back, an untitled file with its text. Edits to files on disk are
+	// already saved by then: VS Code for the web auto-saves after a delay by default.
+	// Proven by scripts/smoke.sh (bob's session, suspended by an admin); terminals and
+	// running programs stop, which the confirmation says for every IDE.
+	SuspendKeeps: "Your open editors come back, including new files you haven't saved yet.",
 	Cleanup: []string{"/bin/sh", "-c", `set -eu
 : "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
 rm -rf -- "$ATELIER_HOME/.local/share/code-server/atelier/$ATELIER_SESSION_ID"`},

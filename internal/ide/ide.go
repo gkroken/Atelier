@@ -62,7 +62,8 @@ type Definition struct {
 	// (atelier-0740cf8-N1).
 	Suspend []string
 	// SuspendKeeps tells users, before they suspend, what of their in-memory work is
-	// kept. Claim only what a live test has shown. Empty: nothing in memory is kept.
+	// kept, and what to do first, in whole sentences: the confirmation shows it as it
+	// is. Claim only what a live test has shown. Empty: nothing in memory is kept.
 	SuspendKeeps string
 	// Idle detection (docs/design/idle.md). IdleSuspend turns the idle timer on for
 	// this IDE; it stays false until a live validation has measured the IDE's

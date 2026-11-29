@@ -154,6 +154,34 @@ with sync_playwright() as p:
     # Admin: alice sees every session, with owner, image, size and age, and suspends
     # bob's; its memory is freed (the container stops) and his files are intact.
     docker("exec", container(b1), "sh", "-c", f"echo kept > {homes}/bob/work.txt")
+    # Bob leaves work in VS Code: a new untitled file he hasn't saved, and an edit to
+    # a file on disk. VS Code for the web saves edits to files on its own (auto save
+    # after a delay); the untitled file lives only in its backup under the session's
+    # data folder (hot exit).
+    docker("exec", container(b1), "sh", "-c", f"echo original > {homes}/bob/notes.txt")
+    bpg.goto(f"{main}/open/{b1}")
+    bpg.wait_for_selector(".monaco-workbench", timeout=120000)
+    time.sleep(5)
+    bpg.keyboard.press("F1")
+    bpg.keyboard.type("New Untitled Text File")
+    time.sleep(1)
+    # The exact command: "Compare New Untitled Text Files" matches the words too.
+    bpg.locator(".quick-input-list .monaco-list-row", has_text=re.compile(r"^File: New Untitled Text File")).first.click()
+    time.sleep(2)
+    bpg.keyboard.type("unsaved-marker-42")
+    bpg.keyboard.press("Control+p")
+    time.sleep(1)
+    bpg.keyboard.type("notes.txt")
+    time.sleep(2)
+    bpg.keyboard.press("Enter")
+    time.sleep(2)
+    bpg.keyboard.press("Control+End")
+    bpg.keyboard.type("edited-marker-7")
+    time.sleep(3)  # auto save and the backups follow about a second after typing stops
+    dirty = bpg.locator(".tab.dirty").all_inner_texts()
+    code, out = docker("exec", container(b1), "cat", f"{homes}/bob/notes.txt")
+    check("VS Code saves an edit to a file on its own", "edited-marker-7" in out, out)
+    check("bob has a new file he hasn't saved", len(dirty) == 1 and "unsaved-marker-42" in dirty[0], dirty)
     apg.goto(main + "/admin/sessions")
     rows = apg.inner_text("main")
     check("the admin overview lists both users' sessions", all(apg.locator(f"#a-{s}").count() == 1 for s in (a1, a2, a3, b1)) and "bob" in rows and "alice" in rows)
@@ -182,6 +210,16 @@ with sync_playwright() as p:
             break
         time.sleep(1)
     check("bob resumes it and is back in the IDE", resumed, bpg.url)
+    restored, tabs = [], []
+    try:
+        bpg.wait_for_selector(".tab.dirty", timeout=60000)
+        time.sleep(3)
+        restored = bpg.locator(".tab.dirty").all_inner_texts()
+        tabs = bpg.locator(".tab").all_inner_texts()
+    except Exception as e:
+        restored.append(str(e)[:200])
+    check("VS Code brings back the unsaved new file, and the open editors, after suspend and resume",
+          len(restored) == 1 and "unsaved-marker-42" in restored[0] and any("notes.txt" in t for t in tabs), (restored, tabs))
     code, out = docker("exec", container(b1), "cat", f"{homes}/bob/work.txt")
     check("bob's files are intact after suspend and resume", out == "kept", out)
 

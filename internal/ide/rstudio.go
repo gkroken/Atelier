@@ -83,7 +83,7 @@ while pgrep -u "$(id -u)" -x rsession >/dev/null; do
 done`},
 	// Proven by TestLiveRStudioSuspendKeepsTheWorkspace (an R variable survives).
 	// Open, unsaved source documents are not yet tested, so not claimed.
-	SuspendKeeps: "Your R environment (the variables and loaded data) is saved and restored.",
+	SuspendKeeps: "Your R environment (the variables and loaded data) is saved and restored. Save your open files first.",
 	// Idle (docs/design/idle.md, measured 2026-11-29): with the tab open and nothing
 	// running, the client only long-polls for events (every 10 s) and refreshes its
 	// credentials; everything a user does is an /rpc/ call, or terminal data on a
