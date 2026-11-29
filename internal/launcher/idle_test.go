@@ -351,3 +351,70 @@ func TestIdleAtAndAfter(t *testing.T) {
 		t.Error("IdleAfter for an IDE without idle detection")
 	}
 }
+
+// The cap: a session whose BusyCheck keeps saying a program is running, but that
+// nobody uses, is suspended anyway once it has gone unused for programCap idle
+// timeouts, by SuspendedByIdleProgram, recording how long. Use (requests outside
+// Background) starts the count again. A save step that refuses still keeps it running.
+func TestIdleProgramCap(t *testing.T) {
+	def, _ := ideServer(t, 200)
+	def.IdleSuspend, def.Suspend, def.BusyCheck = true, nil, []string{"busy?"}
+	setup := func() (*Launcher, *cpuBackend, *activity, *recorder, *Session) {
+		l, be, act, rec, s := idleEnv(t, 1)
+		l.lookup = func(string) (ide.Definition, error) { return def, nil }
+		be.execCode = 1 // a program left running, always
+		return l, be, act, rec, s
+	}
+	l, be, _, rec, s := setup()
+	start := time.Now().Add(time.Second)
+	now := tick(l, be, s, start, programCap*testIdle-2*time.Minute, 0)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended %v unused, before the cap: %s", now.Sub(start), st)
+	}
+	tick(l, be, s, now, testIdle+cpuWindow+time.Minute, 0)
+	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdleProgram {
+		t.Fatalf("past the cap: %s by %q", st, by)
+	}
+	var unused string
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionSuspend && e.Session == s.ID {
+			if e.Detail["by"] != SuspendedByIdleProgram {
+				t.Errorf("suspend recorded by %q", e.Detail["by"])
+			}
+			unused = e.Detail["unused"]
+		}
+	}
+	if d, err := time.ParseDuration(unused); err != nil || d < programCap*testIdle {
+		t.Errorf("recorded unused %q, want at least %v", unused, programCap*testIdle)
+	}
+
+	// Someone uses it two timeouts in: the count starts again from then.
+	l, be, act, _, s := setup()
+	now = tick(l, be, s, start, 2*testIdle, 0)
+	act.set(s.ID, now)
+	now = tick(l, be, s, now.Add(time.Minute), 2*testIdle, 0)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended by the cap %v after it was used: %s", 2*testIdle, st)
+	}
+	tick(l, be, s, now, testIdle+cpuWindow+time.Minute, 0)
+	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdleProgram {
+		t.Fatalf("a cap after the use: %s by %q", st, by)
+	}
+
+	// A save step that refuses (R busy): still running, the skip recorded.
+	def.Suspend = []string{"save"}
+	l, be, _, rec, s = setup()
+	tick(l, be, s, start, programCap*testIdle+testIdle+cpuWindow, 0)
+	if st, _ := state(l, s.ID); st != StateRunning {
+		t.Fatalf("suspended although its save step refused: %s", st)
+	}
+	saveSkips := 0
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionIdleSkipped && e.Detail["why"] == "save step failed" {
+			saveSkips++
+		}
+	}
+	if saveSkips == 0 {
+		t.Error("no skip recorded for the refused save step")
+	}
+}

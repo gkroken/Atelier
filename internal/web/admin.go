@@ -73,9 +73,10 @@ type adminRow struct {
 // adminSuspendedBy is the end of a suspended session's state on the admin pages:
 // "by you" on the owner's dashboard would read as the admin there.
 var adminSuspendedBy = map[string]string{
-	launcher.SuspendedByUser:  " by the owner",
-	launcher.SuspendedByIdle:  " after being idle",
-	launcher.SuspendedByAdmin: " by an administrator",
+	launcher.SuspendedByUser:        " by the owner",
+	launcher.SuspendedByIdle:        " after being idle",
+	launcher.SuspendedByIdleProgram: " after a long time unused, with a program still running (stopped)",
+	launcher.SuspendedByAdmin:       " by an administrator",
 }
 
 // adminRowFor is session s as the admin pages show it.

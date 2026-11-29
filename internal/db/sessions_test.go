@@ -364,3 +364,31 @@ func TestKeepRunningStored(t *testing.T) {
 		t.Error("an unknown session accepted Keep running")
 	}
 }
+
+// Every reason the launcher stores passes the database's check (migration 0008 adds
+// the idle timer's cap); anything else is refused.
+func TestSessionsSuspendReasons(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	if err := s.Begin(c, rec(sid)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Started(c, sid, "c1", "sha256:img"); err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range []string{launcher.SuspendedByUser, launcher.SuspendedByIdle, launcher.SuspendedByIdleProgram, launcher.SuspendedByAdmin} {
+		if err := s.Suspended(c, sid, by); err != nil {
+			t.Fatalf("suspended by %q: %v", by, err)
+		}
+		live, err := s.Live(c)
+		if err != nil || len(live) != 1 || live[0].SuspendedBy != by {
+			t.Fatalf("after a suspend by %q: %+v, %v", by, live, err)
+		}
+		if err := s.Resumed(c, sid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Suspended(c, sid, "cron"); err == nil {
+		t.Error("an unknown reason was stored")
+	}
+}

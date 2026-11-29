@@ -122,6 +122,8 @@ func TestTimelineText(t *testing.T) {
 		{audit.Event{Kind: audit.SessionStartFailed, Detail: map[string]string{"error": "x"}}, "Start failed", true},
 		{audit.Event{Kind: audit.SessionSuspend, Account: "bob", Detail: map[string]string{"by": "user"}}, "Suspended by bob", false},
 		{audit.Event{Kind: audit.SessionSuspend, Detail: map[string]string{"by": "idle"}}, "Suspended after being idle", false},
+		{audit.Event{Kind: audit.SessionSuspend, Detail: map[string]string{"by": "idle-program", "unused": "12h3m0s"}}, "Suspended after 12 h unused; a program left running in it was stopped", false},
+		{audit.Event{Kind: audit.SessionSuspend, Detail: map[string]string{"by": "idle-program"}}, "Suspended after a long time unused; a program left running in it was stopped", false},
 		{audit.Event{Kind: audit.SessionSuspend, Actor: "knut", Detail: map[string]string{"by": "admin"}}, "Suspended by knut (administrator)", false},
 		{audit.Event{Kind: audit.SessionResume, Account: "bob"}, "Resumed by bob", false},
 		{audit.Event{Kind: audit.SessionQuit, Account: "bob"}, "Quit by bob", false},

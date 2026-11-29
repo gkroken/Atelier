@@ -145,6 +145,13 @@ func timelineText(ev audit.Event) timelineEntry {
 		switch d["by"] {
 		case "idle":
 			return timelineEntry{Text: "Suspended after being idle"}
+		case "idle-program":
+			// The cap: a program was still running, but nobody had used the session.
+			e := timelineEntry{Text: "Suspended after a long time unused; a program left running in it was stopped"}
+			if u, err := time.ParseDuration(d["unused"]); err == nil {
+				e.Text = "Suspended after " + span(u) + " unused; a program left running in it was stopped"
+			}
+			return e
 		case "admin":
 			return timelineEntry{Text: "Suspended" + by(ev.Actor) + " (administrator)"}
 		}

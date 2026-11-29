@@ -79,9 +79,11 @@ func (l *Launcher) Suspend(ctx context.Context, user, id string) error {
 	return l.suspend(ctx, user, id, SuspendedByUser, "")
 }
 
-// suspend is Suspend of user's session, recording why (SuspendedBy*) and, for an
-// admin's, who (actor). The idle timer will call it too.
-func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string) error {
+// suspend is Suspend of user's session, recording why (SuspendedBy*), for an admin's,
+// who (actor), and kv in the audit record. The idle timer calls it too: with
+// SuspendedByIdle the definition's BusyCheck runs first; SuspendedByIdleProgram is
+// the cap, past it.
+func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string, kv ...string) error {
 	s, err := l.claim(user, id, StateRunning, DoingSuspend, 0)
 	if err != nil {
 		return err
@@ -129,7 +131,7 @@ func (l *Launcher) suspend(ctx context.Context, user, id, by, actor string) erro
 	l.mu.Unlock()
 	l.release(s, StateSuspended)
 	l.log.Info("session suspended", "session", id, "owner", user, "by", by, "actor", actor)
-	l.recordAs(audit.SessionSuspend, user, actor, id, "by", by)
+	l.recordAs(audit.SessionSuspend, user, actor, id, append([]string{"by", by}, kv...)...)
 	return nil
 }
 

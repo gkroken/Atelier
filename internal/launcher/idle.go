@@ -42,7 +42,18 @@ const (
 type idleState struct {
 	samples []cpuSample // cumulative CPU readings, oldest first
 	busy    time.Time   // the last time any signal said busy
+	// used is the last time a person used the session (input, or requests outside
+	// the definition's Background), or it started, resumed or was kept running:
+	// unlike busy, not moved by CPU or the BusyCheck. The cap counts from it.
+	used time.Time
 }
+
+// programCap is how many idle timeouts a session may go unused while its BusyCheck
+// says a program is still running (left open in a terminal: a REPL, an editor, a
+// forgotten background job) before the idle timer suspends it anyway. Sessions busy
+// on CPU never get that far, and Keep running holds it off (the user's own choice).
+// The user chose 3 (2026-11-29): with the default 4 h timeout, half a day.
+const programCap = 3
 
 type cpuSample struct {
 	at   time.Time
@@ -134,11 +145,14 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		st := l.idleSt[s.ID]
 		if st == nil {
 			// First seen (just started, resumed or adopted): the clock starts now.
-			st = &idleState{busy: now}
+			st = &idleState{busy: now, used: now}
 			l.idleSt[s.ID] = st
 		}
 		if s.Since.After(st.busy) {
 			st.busy = s.Since
+		}
+		if s.Since.After(st.used) {
+			st.used = s.Since
 		}
 		// Keep running: busy until it ends, and the idle clock starts from its end, so a
 		// session is never suspended the moment the option runs out.
@@ -150,6 +164,9 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			if t.After(st.busy) {
 				st.busy = t
 			}
+			if t.After(st.used) {
+				st.used = t
+			}
 		}
 		if l.cpuBusy(st, now, used[i], ok[i]) {
 			st.busy = now
@@ -159,12 +176,16 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			if t := l.opts.Activity.LastActive(s.ID); t.After(st.busy) {
 				st.busy = t
 			}
+			if t := l.opts.Activity.LastActive(s.ID); t.After(st.used) {
+				st.used = t
+			}
 		}
 		if now.Sub(st.busy) >= l.opts.IdleTimeout {
 			due = append(due, s)
 		}
 	}
 	l.idleMu.Unlock()
+	var capped []Session
 	for _, s := range due {
 		if len(s.inputCheck) > 0 && !l.stillIdle(ctx, s, now) {
 			continue
@@ -181,6 +202,10 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "save step failed")
 		case errors.Is(err, errStillWorking):
 			st.busy = now
+			if now.Sub(st.used) >= programCap*l.opts.IdleTimeout {
+				capped = append(capped, s)
+				break
+			}
 			l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "still working")
 		case errors.Is(err, errBusyUnknown):
 			st.busy = now
@@ -190,6 +215,42 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			l.log.Warn("idle suspend failed", "session", s.ID, "owner", s.Owner, "err", err)
 		}
 		l.idleMu.Unlock()
+	}
+	for _, s := range capped {
+		l.suspendCapped(ctx, s, now)
+	}
+}
+
+// suspendCapped suspends session s although its BusyCheck said a program is still
+// running: nobody has used it for programCap idle timeouts. The definition's Suspend
+// step still runs (RStudio's R, the R workspaces of a VS Code site image), and if it
+// refuses, s keeps running, as for any idle suspend.
+func (l *Launcher) suspendCapped(ctx context.Context, s Session, now time.Time) {
+	l.idleMu.Lock()
+	st := l.idleSt[s.ID]
+	var unused time.Duration
+	if st != nil {
+		unused = now.Sub(st.used).Truncate(time.Minute)
+	}
+	l.idleMu.Unlock()
+	if st == nil {
+		return // gone meanwhile
+	}
+	l.log.Info("idle session with a program still running: suspending it anyway", "session", s.ID, "owner", s.Owner, "unused", unused)
+	err := l.suspend(ctx, s.Owner, s.ID, SuspendedByIdleProgram, "", "unused", unused.String())
+	l.idleMu.Lock()
+	defer l.idleMu.Unlock()
+	switch st := l.idleSt[s.ID]; {
+	case err == nil:
+		delete(l.idleSt, s.ID)
+	case st == nil:
+	case errors.Is(err, ErrNotSaved):
+		st.busy = now
+		l.log.Info("idle session not suspended: its save step failed", "session", s.ID, "owner", s.Owner)
+		l.record(audit.SessionIdleSkipped, s.Owner, s.ID, "why", "save step failed")
+	default:
+		st.busy = now
+		l.log.Warn("idle suspend failed", "session", s.ID, "owner", s.Owner, "err", err)
 	}
 }
 
@@ -215,6 +276,9 @@ func (l *Launcher) stillIdle(ctx context.Context, s Session, now time.Time) bool
 	}
 	if t.After(st.busy) {
 		st.busy = t
+	}
+	if t.After(st.used) {
+		st.used = t
 	}
 	return now.Sub(st.busy) >= l.opts.IdleTimeout
 }

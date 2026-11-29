@@ -11,9 +11,12 @@ import (
 
 // Who suspended a session, as stored and shown on its row.
 const (
-	SuspendedByUser  = "user"
-	SuspendedByIdle  = "idle"
-	SuspendedByAdmin = "admin"
+	SuspendedByUser = "user"
+	SuspendedByIdle = "idle"
+	// SuspendedByIdleProgram: by the idle timer's cap, although its BusyCheck said a
+	// program was still running (left open, nobody using the session).
+	SuspendedByIdleProgram = "idle-program"
+	SuspendedByAdmin       = "admin"
 )
 
 // MaxNameLen is the longest session name, in characters (the database checks it too).

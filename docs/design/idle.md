@@ -108,6 +108,30 @@ traffic doesn't separate this from noise.
   When it ends, the idle clock starts from its end, so a session isn't suspended the
   moment it runs out. TestKeepRunning, TestKeepRunningOnTheRow, scripts/browser-check.sh.
 
+## The cap on programs left running
+
+The other side of the BusyCheck: a program left open in a terminal (a Python prompt,
+vim, a forgotten `sleep`) makes it say "still working" forever, so the session never
+idle-suspends (atelier-39e7eb2-N2). The user chose a fixed cap (2026-11-29):
+
+- The timer keeps, beside its busy clock, the last time the session was **used**:
+  input (the InputCheck, or for other IDEs requests outside Background), a start or
+  resume, or Keep running. CPU and the BusyCheck don't move it.
+- When the BusyCheck says "still working" and the session hasn't been used for
+  `programCap` (3) idle timeouts, 12 h with the default, the timer suspends it anyway,
+  without the BusyCheck. The Suspend step still runs: R's state is saved (RStudio, and
+  the VS Code site image), and if the save refuses, the session keeps running.
+- Sessions busy on CPU never reach the BusyCheck, so they are never capped. Keep
+  running holds the cap off for as long as it is on, and the count starts from its end.
+- It is stored as its own reason, `idle-program` (migration 0008). The row says
+  "Suspended … after a long time unused; a program left running in it was stopped",
+  and the timeline says for how long ("unused" in the audit record).
+- Blind spot: in VS Code, typing into a program in a terminal isn't seen as use
+  (above). Someone typing only into one terminal program for 12 h, without switching
+  editor, terminal or window, would be capped. R is covered by its own hook.
+
+TestIdleProgramCap, TestSessionsSuspendReasons, TestTimelineText.
+
 ## Where it lives
 
 - The **proxy** records the last user-activity time per session (in memory: a restart

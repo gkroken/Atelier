@@ -85,9 +85,10 @@ func durText(d time.Duration) string {
 
 // suspendedBy is the end of a suspended row's state: who suspended it, if known.
 var suspendedBy = map[string]string{
-	launcher.SuspendedByUser:  " by you",
-	launcher.SuspendedByIdle:  " after being idle",
-	launcher.SuspendedByAdmin: " by an administrator",
+	launcher.SuspendedByUser:        " by you",
+	launcher.SuspendedByIdle:        " after being idle",
+	launcher.SuspendedByIdleProgram: " after a long time unused; a program left running in it was stopped",
+	launcher.SuspendedByAdmin:       " by an administrator",
 }
 
 // ago says how long before now t was, in the words a person would use.
