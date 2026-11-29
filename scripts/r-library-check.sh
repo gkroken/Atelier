@@ -64,6 +64,13 @@ for side in "RStudio:$rs" "VS Code:$vs"; do
     echo "FAIL in ${side%%:*}, R's libraries are not on the system library path (embedded R fails): $out" >>"$log"; failed=1
   else echo "ok libR.so is on the system library path in ${side%%:*}" >>"$log"; fi
 done
+# The terminal tools both images' terminals offer (git over SSH, an editor for git
+# commit, curl, LFS): a change of base image must not drop them.
+for side in "RStudio:$rs" "VS Code:$vs"; do
+  if out=$(docker run --rm --network none -u 20123:20123 -e HOME=/tmp --entrypoint sh "${side#*:}" -c 'm=; for t in git git-lfs ssh less nano vi curl wget htop pgrep unzip tmux; do command -v $t >/dev/null || m="$m $t"; done; git lfs version >/dev/null 2>&1 || m="$m (git lfs)"; echo "$m"') && [ -z "$out" ]; then
+    echo "ok the terminal tools are there in ${side%%:*}" >>"$log"
+  else echo "FAIL in ${side%%:*}, terminal tools missing:$out" >>"$log"; failed=1; fi
+done
 check "stringi and glue install from RStudio" "$rs" 'install.packages(c("stringi", "glue"), quiet = TRUE); library(stringi); library(glue)'
 check "and load in VS Code" "$vs" 'library(stringi); library(glue); stopifnot(stri_trans_toupper("ok") == "OK", glue("{1+1}") == "2")'
 check "cli installs from VS Code" "$vs" 'install.packages("cli", quiet = TRUE); library(cli)'

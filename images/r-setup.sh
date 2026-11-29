@@ -10,6 +10,10 @@
 #    binary build from source (GitHub packages, an internal mirror of sources). Chosen
 #    for what analysis teams install; scripts/r-packages-check.sh tries a list or a
 #    whole project. Add to it here, for both IDEs at once.
+#    And the terminal tools users expect in either IDE's terminal (VS Code's, RStudio's
+#    Terminal and Git pane): ssh for git over SSH, an editor for git commit, curl and
+#    wget, git-lfs, less, htop, tmux (which also runs the
+#    VS Code R console). scripts/r-library-check.sh checks they are there.
 # 2. R's own library folder on the system's library path. The base image keeps
 #    libR.so in /usr/local/lib/R/lib, which only the R launcher script adds; programs
 #    that load R directly (the Ark kernel behind VS Code's R console, rpy2) then fail
@@ -27,7 +31,9 @@ apt-get install -y --no-install-recommends \
   libgdal-dev libgeos-dev libproj-dev libudunits2-dev \
   libfontconfig1-dev libfreetype-dev libharfbuzz-dev libfribidi-dev \
   libpng-dev libjpeg-dev libtiff-dev libwebp-dev libcairo2-dev \
-  libnode-dev
+  libnode-dev \
+  git git-lfs openssh-client less nano vim-tiny curl wget htop procps unzip tmux
+git lfs install --system
 rm -rf /var/lib/apt/lists/*
 echo "$(R RHOME)/lib" >/etc/ld.so.conf.d/atelier-r.conf
 ldconfig

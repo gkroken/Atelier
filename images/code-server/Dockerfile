@@ -90,19 +90,13 @@ ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 ARG TZ=Etc/UTC
 ENV TZ=${TZ}
 
-# unzip unpacks the extension packages below.
+# Installs the extension packages below (with unzip, from the shared part).
 COPY --chmod=0755 vsix-install.sh /usr/local/sbin/vsix-install
-RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 
-# R for VS Code: R, its compilers, the system libraries and the site library come
-# from R_BASE and the shared part above. Added here: tmux, which krarkode's console
-# runs in. R=0 leaves out the R extensions; R itself stays, being the base.
+# R for VS Code: R, its compilers, the system libraries, the site library and tmux
+# (krarkode's console runs in it) come from R_BASE and the shared part above. R=0
+# leaves out the R extensions; R itself stays, being the base.
 ARG R
-RUN if [ "$R" = 1 ]; then \
-      apt-get update \
-      && apt-get install -y --no-install-recommends tmux \
-      && rm -rf /var/lib/apt/lists/*; \
-    fi
 # R profile additions (R=1): typing at an R prompt counts as using the session
 # (Atelier's idle timer), and a new Ark session gets back the workspace its namesake
 # had when the session was suspended.

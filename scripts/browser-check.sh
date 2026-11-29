@@ -4,6 +4,7 @@
 # what httptest can't: CSP, window.opener, named tabs (atelier-25702dd-F1, -F2).
 #
 #   scripts/browser-check.sh          # one line on success; the failure and log path otherwise
+#       (RSTUDIO_IMAGE, default rocker/rstudio:4.5: a site image from build-images.sh too)
 #   FLOWS=vscode scripts/browser-check.sh
 #       R and Python in the VS Code site image instead (scripts/browser/vscode.py):
 #       View() opens the data explorer, plot() the plots pane; a project's .venv is its
@@ -21,7 +22,7 @@ cd "$root"
 mkdir -p .logs
 flows=${FLOWS:-main}
 case $flows in
-  main) image=rocker/rstudio:4.5; script=scripts/browser/flows.py; name=browser; vscode=codercom/code-server:4.145.2 ;;
+  main) image=${RSTUDIO_IMAGE:-rocker/rstudio:4.5}; script=scripts/browser/flows.py; name=browser; vscode=codercom/code-server:4.145.2 ;;
   vscode)
     image=${VSCODE_IMAGE:-$(docker image ls atelier/code-server --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -r | head -1 | cut -f2)}
     image=${image:-atelier/code-server}

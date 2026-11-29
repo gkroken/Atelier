@@ -175,8 +175,19 @@ with sync_playwright() as p:
         ark = False
     check("running a line starts an Ark session", ark, tab.locator(".statusbar").inner_text())
 
+    # Ark reports Idle as soon as the kernel is up, a moment before its console in
+    # tmux takes input (atelier-c8d8f0d-N1): give line 1 time to land, and if the
+    # viewer doesn't open, send line 2 once more, as a user would, saying so.
+    tab.wait_for_timeout(5000)
     run_line(tab, 2)
-    check("View(x) opens the data explorer", wait_tab(tab, "Data: x", 60000), str(tabs(tab)))
+    opened = wait_tab(tab, "Data: x", 45000)
+    if not opened:
+        print("note: View(x) sent a second time (the console wasn't taking input yet)", flush=True)
+        run_line(tab, 1)
+        tab.wait_for_timeout(3000)
+        run_line(tab, 2)
+        opened = wait_tab(tab, "Data: x", 45000)
+    check("View(x) opens the data explorer", opened, str(tabs(tab)))
     grid = ""
     for f in tab.frames:
         try:
