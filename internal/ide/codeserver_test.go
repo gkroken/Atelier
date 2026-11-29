@@ -102,3 +102,38 @@ func TestCodeServerInputCheck(t *testing.T) {
 		}
 	}
 }
+
+// Suspend runs a site image's before-suspend hook, if any, with the session's data
+// folder; no hook is nothing to save, and the hook's failure refuses the suspend.
+func TestCodeServerSuspendHook(t *testing.T) {
+	if len(CodeServer.Suspend) != 3 {
+		t.Fatalf("Suspend %q", CodeServer.Suspend)
+	}
+	dir := t.TempDir()
+	hook := filepath.Join(dir, "before-suspend")
+	script := strings.ReplaceAll(CodeServer.Suspend[2], "/usr/local/libexec/atelier/before-suspend", hook)
+	if script == CodeServer.Suspend[2] {
+		t.Fatal("Suspend doesn't run /usr/local/libexec/atelier/before-suspend")
+	}
+	run := func() (string, int) {
+		cmd := exec.Command(CodeServer.Suspend[0], CodeServer.Suspend[1], script)
+		cmd.Env = []string{"ATELIER_SESSION_ID=s1", "ATELIER_HOME=/home/u", "PATH=/usr/bin:/bin"}
+		out, err := cmd.Output()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return string(out), ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return string(out), 0
+	}
+	if out, code := run(); code != 0 || out != "" {
+		t.Errorf("no hook: %q, exit %d; want nothing, exit 0", out, code)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho \"$ATELIER_USER_DATA_DIR\"\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := run(); code != 3 || out != "/home/u/.local/share/code-server/atelier/s1\n" {
+		t.Errorf("hook: %q, exit %d; want the data folder, exit 3", out, code)
+	}
+}

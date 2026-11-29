@@ -1,0 +1,21 @@
+{
+  "name": "r",
+  "publisher": "atelier",
+  "displayName": "Atelier: R",
+  "description": "\"R File\" in File > New File, next to Python File.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": [],
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": true },
+  "contributes": {
+    "commands": [
+      { "command": "atelier.r.newFile", "title": "R File", "shortTitle": "R File", "category": "Create" }
+    ],
+    "menus": {
+      "file/newFile": [ { "command": "atelier.r.newFile", "group": "file" } ]
+    }
+  }
+}

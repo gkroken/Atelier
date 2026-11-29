@@ -283,7 +283,10 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   scripts/build-images.sh, which prints the images: lines for atelier.yaml. The VS Code
   image also has R 4.5 and krarkode (an R console, plots, variables and help on Posit's
   Ark kernel), the user's request of 2026-11-29, and Python 3.13 with VS Code's Python
-  extension and debugger (after v1's main work, the user's request). Building them with Forge comes in a later
+  extension and debugger (after v1's main work, the user's request). R works the
+  Positron way there: "R File" in New File, running R code starts an Ark session if
+  there is none and runs in the console last opened, and a suspend saves each Ark
+  session's workspace, which the next session of that name gets back. Building them with Forge comes in a later
   version, once Forge has matured.
 - [x] Migration: a pilot group uses Atelier alongside Workbench for 2-4 weeks, then
   everyone switches on a set day.

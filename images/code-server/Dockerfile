@@ -58,9 +58,11 @@ RUN if [ "$R" = 1 ]; then \
       && rm -rf /var/lib/apt/lists/* \
       && printf "options(repos = c(CRAN = '%s'))\n" "$CRAN_URL" >> /etc/R/Rprofile.site; \
     fi
-# Typing at an R prompt counts as using the session (Atelier's idle timer).
-COPY code-server/atelier-activity.R /tmp/atelier-activity.R
-RUN if [ "$R" = 1 ]; then cat /tmp/atelier-activity.R >> /etc/R/Rprofile.site; fi; rm -f /tmp/atelier-activity.R
+# R profile additions (R=1): typing at an R prompt counts as using the session
+# (Atelier's idle timer), and a new Ark session gets back the workspace its namesake
+# had when the session was suspended.
+COPY code-server/atelier-activity.R code-server/atelier-r-profile.R /tmp/atelier-r/
+RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /etc/R/Rprofile.site; fi; rm -rf /tmp/atelier-r
 
 # krarkode (MIT, github.com/TTTPOB/krarkode): an R console, variables, plots, help, a
 # data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the
@@ -69,17 +71,28 @@ RUN if [ "$R" = 1 ]; then cat /tmp/atelier-activity.R >> /etc/R/Rprofile.site; f
 # once the user trusts the folder (Restricted Mode keeps R from running a strange
 # folder's .Rprofile).
 #
-# Ark's log level defaults to warn rather than krarkode's "inherit" (Ark's own default,
-# info), which prints a line for every request into the R console. Users can still set
-# krarkode.ark.logLevel themselves.
-ARG KRARKODE_DEFAULTS='const f=process.argv[1],fs=require("fs"),p=JSON.parse(fs.readFileSync(f,"utf8"));for(const b of [].concat(p.contributes.configuration)){const s=b.properties&&b.properties["krarkode.ark.logLevel"];if(s){s.default="warn";fs.writeFileSync(f,JSON.stringify(p,null,2));process.exit(0)}}console.error("krarkode.ark.logLevel not found in "+f);process.exit(1)'
+# krarkode-patch.js makes it work the way Positron does (each change is explained
+# there): running R code starts an Ark session if there is none, code runs in the
+# console of the session the user last had open, a console never takes over the
+# user's own terminal, and Ark's log level is warn.
+#
+# Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
+# which saves each running Ark session's workspace (before-suspend.sh).
+#
+# "R File" in File > New File comes from a small Atelier extension (atelier-r/).
+COPY code-server/krarkode-patch.js /tmp/krarkode-patch.js
+COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
+COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
 RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     if [ "$R" = 1 ]; then \
       dir=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode \
       && vsix-install /tmp/krarkode-src/krarkode.vsix tttpob.krarkode \
       && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
-      && /usr/lib/code-server/lib/node -e "$KRARKODE_DEFAULTS" "$dir/package.json"; \
-    fi
+      && /usr/lib/code-server/lib/node /tmp/krarkode-patch.js "$dir" \
+      && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
+      && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend; \
+    fi; \
+    rm -rf /tmp/krarkode-patch.js /tmp/atelier-r-ext /tmp/before-suspend
 
 # Python for VS Code: Debian's Python 3 with venv and pip (Debian marks its own Python
 # as system-managed, so users install packages into a virtual environment, which the

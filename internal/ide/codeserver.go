@@ -43,6 +43,7 @@ for f in settings.json keybindings.json; do
   [ -e "$base/User/$f" ] || printf '{}\n' > "$base/User/$f"
   ln -sfn "$base/User/$f" "$data/User/$f"
 done
+export ATELIER_USER_DATA_DIR="$data"
 exec /usr/bin/code-server \
   --bind-addr "0.0.0.0:$ATELIER_PORT" \
   --auth none \
@@ -55,13 +56,25 @@ exec /usr/bin/code-server \
 	Health:      Health{Path: "/healthz", MaxStatus: 299},
 	// The per-session user data folder (open editors, window state); settings,
 	// keybindings and extensions are shared and stay (atelier-83f3ee9-N1).
-	// No Suspend step: nothing needs saving first. VS Code writes a backup of every
+	// VS Code itself needs no saving before a suspend: it writes a backup of every
 	// unsaved editor (hot exit) under the session's --user-data-dir about a second after
 	// typing stops, and that folder stays through suspend and resume, so the open
 	// editors come back, an untitled file with its text. Edits to files on disk are
 	// already saved by then: VS Code for the web auto-saves after a delay by default.
 	// Proven by scripts/smoke.sh (bob's session, suspended by an admin); terminals and
 	// running programs stop, which the confirmation says for every IDE.
+	//
+	// What a site image adds may need saving, though (images/code-server: the R
+	// workspaces of its Ark sessions). So the Suspend step runs the image's
+	// /usr/local/libexec/atelier/before-suspend, if it has one, with
+	// ATELIER_USER_DATA_DIR, the session's data folder (also set for code-server and
+	// everything it starts). If the hook fails, the suspend is refused and the session
+	// keeps running. The built-in image has no hook: the step does nothing.
+	Suspend: []string{"/bin/sh", "-c", `set -eu
+: "${ATELIER_SESSION_ID:?}" "${ATELIER_HOME:?}"
+h=/usr/local/libexec/atelier/before-suspend
+[ -x "$h" ] || exit 0
+ATELIER_USER_DATA_DIR="$ATELIER_HOME/.local/share/code-server/atelier/$ATELIER_SESSION_ID" exec "$h"`},
 	SuspendKeeps: "Your open editors come back, including new files you haven't saved yet.",
 	IdleSuspend:  true,
 	// Still working (exit 1) while something runs that suspending would kill: a command
