@@ -196,6 +196,11 @@ func (f *Front) main(w http.ResponseWriter, r *http.Request) {
 		f.oidcStart(w, r)
 	case r.URL.Path == oidcCallbackPath && r.Method == http.MethodGet:
 		f.oidcCallback(w, r)
+	case r.URL.Path == assetPath && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		// The dashboard's script: the same for everyone, nothing in it about anyone.
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeContent(w, r, "", assetTime, strings.NewReader(atelierJS))
 	case r.URL.Path == "/signout" && r.Method == http.MethodPost:
 		if l, ok := f.signedIn(r); ok {
 			f.o.Logins.End(l)
@@ -638,7 +643,7 @@ func query(key, value string) string {
 // (atelier-25702dd-F2).
 func (f *Front) pageHeaders(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+f.sessionsOrigin+"; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self' "+f.sessionsOrigin+"; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")

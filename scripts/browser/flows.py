@@ -32,6 +32,32 @@ def wait_for_ide(page, sid, ms=120000):
         return False
 
 
+def wait_text(page, selector, text, ms=30000):
+    """Waits until selector's text contains text (the dashboard updates in place)."""
+    try:
+        page.wait_for_function("([s, t]) => { const e = document.querySelector(s); return !!e && e.innerText.includes(t) }", arg=[selector, text], timeout=ms)
+        return True
+    except Exception:
+        return False
+
+
+def dialog(page, selector="dialog[open]"):
+    """Waits for a dialog the dashboard opens (its content is fetched first)."""
+    try:
+        page.wait_for_selector(selector, timeout=10000)
+        return True
+    except Exception:
+        return False
+
+
+def signin(page):
+    page.goto(main + "/signin")
+    page.fill("input[name=user]", user)
+    page.fill("input[name=password]", password)
+    page.click("button:has-text('Sign in')")
+    page.wait_for_url(main + "/")
+
+
 def csp_errors():
     return [m for m in console if "Content Security Policy" in m]
 
@@ -43,15 +69,25 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on("console", lambda m: console.append(m.text))
 
-    pg.goto(main + "/signin")
-    pg.fill("input[name=user]", user)
-    pg.fill("input[name=password]", password)
-    pg.click("button:has-text('Sign in')")
-    pg.wait_for_url(main + "/")
+    signin(pg)
     check("sign in lands on the dashboard", "No sessions yet" in pg.content())
 
-    # Start from the New Session page: the browser must end up in the IDE.
+    # Without JavaScript every action is a page: New session is a page of its own.
+    nojs = browser.new_context(java_script_enabled=False)
+    npg = nojs.new_page()
+    signin(npg)
+    npg.click("a:has-text('New session')")
+    check("without JavaScript, New session is a page", npg.url == main + "/new" and npg.locator("form[action='/start']").count() == 1, npg.url)
+
+    # Start from the New Session dialog: the session opens in a tab of its own.
     pg.click("a:has-text('New session')")
+    check("New session opens as a dialog over the list", dialog(pg, "dialog[open] form[action='/start']") and pg.url == main + "/", pg.url)
+    check("the dialog's focus is on the chosen IDE", pg.evaluate("() => document.activeElement.name") == "ide")
+    pg.keyboard.press("Escape")
+    check("Escape closes the dialog and focus goes back to New session", pg.locator("dialog[open]").count() == 0
+          and "New session" in pg.evaluate("() => document.activeElement.textContent"))
+    pg.click("a:has-text('New session')")
+    dialog(pg)
     check("the smallest size is chosen", pg.is_checked("input[name=profile][value=small]"))
     # The image fields follow the IDE (CSS :has, no JavaScript): only the chosen IDE's
     # images show; an IDE without a ready image says so and Start can't be clicked.
@@ -65,16 +101,22 @@ with sync_playwright() as p:
     pg.check("input[name=profile][value=medium]")
     pg.fill("input[name=name]", "Thesis")
     pg.fill("input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
-    pg.click("button:has-text('Start session')")
+    with ctx.expect_page() as opened:
+        pg.click("button:has-text('Start session')")
+    tab = opened.value
     try:
-        pg.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=120000)
-        sid = re.search(r"/s/([a-z0-9]+)/", pg.url).group(1)
+        tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=120000)
+        sid = re.search(r"/s/([a-z0-9]+)/", tab.url).group(1)
     except Exception:
         sid = None
-    check("Start opens the IDE", sid is not None, f"stayed on {pg.url}; CSP: {csp_errors()}")
+    check("Start opens the IDE in a new tab", sid is not None, f"tab on {tab.url}; CSP: {csp_errors()}")
     if sid is None:
         sys.exit(1)
+    check("the new tab has no window.opener", tab.evaluate("() => window.opener === null"))
+    check("the dashboard stayed and shows the session without a reload", pg.url == main + "/" and pg.locator("dialog[open]").count() == 0
+          and wait_text(pg, f"#s-{sid}", "Running", 15000), pg.content()[-2000:])
     check("no CSP violation on Start", not csp_errors(), str(csp_errors()))
+    tab.close()
 
     # Open from the dashboard: a named tab, with no handle on the dashboard.
     pg.goto(main + "/")
@@ -83,10 +125,10 @@ with sync_playwright() as p:
     check("the running RStudio row says when idle suspends it", "Suspends after 4 h idle" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
     pg.click(f"#s-{sid} summary")
     pg.click(f"#s-{sid} button:has-text('Keep running for 7 days')")
-    check("Keep running from the row's menu says until when", "Kept running until" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
+    check("Keep running from the row's menu says until when", wait_text(pg, f"#s-{sid}", "Kept running until"), pg.inner_text(f"#s-{sid}"))
     pg.click(f"#s-{sid} summary")
     pg.click(f"#s-{sid} button:has-text('Let it suspend when idle')")
-    check("turning it off brings the idle line back", "Suspends after 4 h idle" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
+    check("turning it off brings the idle line back", wait_text(pg, f"#s-{sid}", "Suspends after 4 h idle"), pg.inner_text(f"#s-{sid}"))
     pg.click("a:has-text('Administration')")
     check("the admin overview lists the session", pg.locator(f"#a-{sid}").count() == 1 and "1 running" in pg.content(), pg.url)
     check("no CSP violation on the admin pages", not csp_errors(), str(csp_errors()))
@@ -149,21 +191,35 @@ with sync_playwright() as p:
     check("the IDE tab has no window.opener", tab.evaluate("() => window.opener === null"))
     tab.close()
 
-    # Suspend through its confirmation.
+    # A second dashboard, as in another tab or browser, follows what the first does.
+    other = ctx.new_page()
+    other.goto(main + "/")
+    other.focus(f"#s-{sid} details.more summary")
+    overview = ctx.new_page()
+    overview.goto(main + "/admin/sessions")
+
+    # Suspend through its confirmation dialog.
     pg.goto(main + "/")
     pg.click(f"#s-{sid} details.more summary")  # Suspend, Rename and Quit are in the row's menu
-    check("the row's menu opens without JavaScript", pg.is_visible(f"#s-{sid} a:has-text('Suspend')"))
+    check("the row's menu opens", pg.is_visible(f"#s-{sid} a:has-text('Suspend')"))
     pg.click(f"#s-{sid} a:has-text('Suspend')")
-    check("the suspend confirmation names what stops", "Running code stops" in pg.content())
-    pg.click("button:has-text('Suspend session')")
-    pg.wait_for_url(main + "/", timeout=120000)
-    check("the row says who suspended it", "by you" in pg.inner_text(f"#s-{sid}"), pg.inner_text(f"#s-{sid}"))
+    dialog(pg)
+    check("the suspend confirmation is a dialog naming what stops", "Running code stops" in pg.inner_text("dialog[open]"), pg.content()[-1500:])
+    pg.click("dialog button:has-text('Suspend session')")
+    check("the row shows Suspending… at once", wait_text(pg, f"#s-{sid}", "Suspending…", 2000), pg.inner_text(f"#s-{sid}"))
+    check("the row says who suspended it, without a reload", wait_text(pg, f"#s-{sid}", "by you", 120000) and pg.url == main + "/", pg.inner_text(f"#s-{sid}"))
+    check("the other dashboard shows it suspended within 5 s, without a reload", wait_text(other, f"#s-{sid}", "by you", 7000), other.inner_text("main"))
+    check("the other dashboard kept focus on the row", other.evaluate(f"() => !!document.activeElement.closest('#s-{sid}')"))
+    check("the other dashboard announced it", wait_text(other, "#live", "Suspended", 5000), other.inner_text("#live"))
+    check("the admin overview shows it suspended without a reload", wait_text(overview, f"#a-{sid}", "Suspended", 7000), overview.inner_text("main")[-800:])
+    other.close()
+    overview.close()
     pg.click(f"#s-{sid} details.more summary")
     pg.click(f"#s-{sid} a:has-text('Rename')")
-    pg.fill("input[name=name]", "Thesis, chapter 4")
-    pg.click("button:has-text('Save')")
-    pg.wait_for_url(main + "/", timeout=30000)
-    check("Rename changes the row", "Thesis, chapter 4" in pg.inner_text(f"#s-{sid} .name"), pg.inner_text(f"#s-{sid}"))
+    dialog(pg)
+    pg.fill("dialog input[name=name]", "Thesis, chapter 4")
+    pg.click("dialog button:has-text('Save')")
+    check("Rename changes the row", wait_text(pg, f"#s-{sid} .name", "Thesis, chapter 4"), pg.inner_text(f"#s-{sid}"))
 
     # Resume from the dashboard: the session's tab shows the IDE again.
     before = len(console)
@@ -178,9 +234,12 @@ with sync_playwright() as p:
     pg.goto(main + "/")
     pg.click(f"#s-{sid} details.more summary")
     pg.click(f"#s-{sid} a:has-text('Quit')")
-    pg.click("button:has-text('Quit session')")
-    pg.wait_for_url(main + "/", timeout=120000)
-    check("Quit removes the session", "No sessions yet" in pg.content())
+    dialog(pg)
+    check("the quit dialog has focus on Cancel", pg.evaluate("() => document.activeElement.textContent") == "Cancel")
+    pg.click("dialog button:has-text('Quit session')")
+    check("Quit removes the session", wait_text(pg, "main", "No sessions yet", 120000), pg.inner_text("main"))
+    check("no CSP violation on the dashboard", not csp_errors(), str(csp_errors()))
+    nojs.close()
     browser.close()
 
 sys.exit(1 if failed else 0)

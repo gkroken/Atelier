@@ -7,12 +7,12 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-29):** spines #0, #1, #1b, #3, #5, #6, #7 and #8 done; #2 done
+**Current status (2026-11-29):** spines #0, #1, #1b, #3, #4, #5, #6, #7 and #8 done; #2 done
 except trying OIDC against a real provider (the user is fine leaving that); idle
 suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the cap on
 programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
-sign-in, and through Resume. **Left for v1, in order:** live updates and dialogs on the home page (#4); in VS Code, the R
+sign-in, and through Resume. The home page updates live, with dialogs. **Left for v1, in order:** in VS Code, the R
 data viewer and plots pane, then Python environments per project (#9); a short
 implementation document in docs/ (#10). Keycloak and SSSD in containers stand in for the real
 OIDC and SSSD checks; the bare-metal firewall run and the start-time re-measure wait
@@ -180,14 +180,19 @@ Dependency-ordered. Each item lists what "done" means.
   the stored sessions: it adopts the known ones and removes the rest, including a
   container from a crash between create and registration. A live test kills and restarts
   Atelier and finds its sessions listed and no orphans (atelier-3b90b60-N2).
-- [~] **#4 Home page and New Session dialog.** (2026-11-28, first slice, to ui-spec §2,
+- [x] **#4 Home page and New Session dialog.** (2026-11-28, first slice, to ui-spec §2,
   §5.2-5.4 without JavaScript: the dashboard with Running and Suspended sections, state
   in words, the actions the availability table allows; a New Session page choosing the
   IDE; confirmation pages for Suspend and Quit naming what is kept. Since: sizes and the
   cap (#6); session names (at start, Rename) and who suspended a session, migration
   0004; the start folder, migration 0005, checked live in all three IDEs. The image
-  choice came with #7's catalogue; deep links through sign-in (2026-11-29). Left: Resume
-  keeping a deep link; live updates and dialogs with JavaScript.)
+  choice came with #7's catalogue; deep links through sign-in and Resume (2026-11-29). Live updates and dialogs
+  (2026-11-29): one same-origin script, internal/web/assets/atelier.js, on the dashboard
+  and the admin overview: lists follow changes within 5 s without a reload, keeping
+  focus, announced in a polite live region; New session, Rename, Suspend and Quit as
+  dialogs; Start opens the session in a new tab. Without JavaScript every page works as
+  before. Not built: toasts (the live region says it), the 10 s "Still working…",
+  Recently ended, the Details side panel.)
 - [x] **#5 Suspend and resume**, idle detection per IDE. (2026-11-28: launcher Suspend/
   Resume, suspended sessions kept across restarts, RStudio's suspend step; the live
   test keeps an R variable through suspend and resume. A save step that fails refuses

@@ -12,10 +12,11 @@ import (
 
 // rowOf is the dashboard's row for session id, or "".
 func rowOf(page, id string) string {
-	_, li, ok := strings.Cut(page, `<li id="s-`+id+`">`)
+	_, li, ok := strings.Cut(page, `<li id="s-`+id+`"`)
 	if !ok {
 		return ""
 	}
+	_, li, _ = strings.Cut(li, ">")
 	li, _, _ = strings.Cut(li, "</li>")
 	return li
 }
@@ -200,5 +201,56 @@ func TestAgo(t *testing.T) {
 	}
 	if ago(now, time.Time{}) != "" {
 		t.Error("zero time")
+	}
+}
+
+// The dashboard's script (ui-spec §1.7): served on the main host only, the same for
+// everyone (no sign-in needed, nothing personal in it), allowed by the CSP as a
+// same-origin script only (never inline); the dashboard loads it and carries the
+// hooks it uses. Without it everything still works (the other tests post forms).
+func TestDashboardScript(t *testing.T) {
+	e := newEnv(t)
+	anon := e.browser()
+	w := anon.do("GET", mainOrigin+assetPath, nil, nil)
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") || !strings.Contains(w.Body.String(), "main[data-live]") {
+		t.Fatalf("script: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("script headers: %v", w.Header())
+	}
+	if w := anon.do("GET", sessOrigin+assetPath, nil, nil); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "main[data-live]") {
+		t.Error("the sessions host serves the script")
+	}
+	if w := anon.do("POST", mainOrigin+assetPath, nil, nil); w.Code == http.StatusOK {
+		t.Errorf("POST to the script: %d", w.Code)
+	}
+	b := e.browser()
+	b.signIn("alice", "pw-a")
+	id := e.start(b)
+	w = b.do("GET", mainOrigin+"/", nil, nil)
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "connect-src 'self';") || strings.Contains(csp, "unsafe-eval") || strings.Count(csp, "unsafe-inline") != 1 || !strings.Contains(csp, "style-src 'unsafe-inline'") {
+		t.Errorf("CSP: %s", csp)
+	}
+	page := w.Body.String()
+	for _, want := range []string{
+		`<main data-live>`, `<script src="/assets/atelier.js" defer></script>`, `id="live" class="sr" aria-live="polite"`,
+		`<li id="s-` + id + `" data-name="Fake" data-state="running" data-say="Running">`, `href="/new" data-dialog`,
+		`href="/suspend?id=` + id + `" data-dialog`, `href="/quit?id=` + id + `" data-dialog`, `href="/rename?id=` + id + `" data-dialog`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("dashboard lacks %s", want)
+		}
+	}
+	if strings.Contains(page, "<script>") || strings.Contains(page, " onclick=") {
+		t.Error("an inline script on the dashboard")
+	}
+	// The admin overview follows changes the same way (ui-spec §4.1).
+	e.policy.admins = map[string]bool{"alice": true}
+	admin := b.do("GET", mainOrigin+"/admin/sessions", nil, nil).Body.String()
+	for _, want := range []string{`<main class="wide" data-live>`, `<script src="/assets/atelier.js" defer></script>`, `<tr id="a-` + id + `" data-name="Fake (alice)" data-state="running" data-say="Running `} {
+		if !strings.Contains(admin, want) {
+			t.Errorf("admin overview lacks %s", want)
+		}
 	}
 }

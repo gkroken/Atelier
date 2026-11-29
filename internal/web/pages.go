@@ -242,6 +242,11 @@ main{padding:24px 16px 48px}
 .dialog{border-radius:0;border-left:0;border-right:0}.foot{border-radius:0}
 main.narrow{padding:0 0 32px}
 }
+dialog.modal{border:0;padding:0;background:none;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;color:inherit}
+dialog.modal::backdrop{background:rgb(0 0 0 / .4)}
+dialog.modal .dialog{margin:0}
+@media (prefers-reduced-motion:no-preference){dialog.modal[open]{animation:fade .15s ease-out}}
+@media (max-width:640px){dialog.modal{width:100vw;max-width:none;height:100%;max-height:none;margin:0}dialog.modal .dialog{min-height:100%}}
 </style>`
 
 // Icons are inline SVG: the CSP fetches nothing, not even images.
@@ -287,27 +292,28 @@ var signinPage = page("signin", "Sign in · Atelier", devBanner+`<main class="si
 // availability table (§5): running, Open, and Rename, Suspend and Quit in the row's
 // menu; suspended, Resume, and Rename and Quit; suspending or resuming, nothing but the
 // busy label. New session is the only filled button.
-var homePage = page("home", "Your sessions · Atelier", bar+`<main>
-<div class="head"><h1>Your sessions</h1>{{template "count" .Limits}}
-<a class="button primary" href="/new">`+iconPlus+`New session</a></div>
+var homePage = page("home", "Your sessions · Atelier", bar+`<main data-live>
+<div class="head"><h1 tabindex="-1">Your sessions</h1>{{template "count" .Limits}}
+<a class="button primary" href="/new" data-dialog>`+iconPlus+`New session</a></div>
 {{range .Notices}}<div class="notice warn ended" role="status" id="n-{{.ID}}">`+iconAlert+`<p>An administrator ended <strong>{{.Name}}</strong> at {{.At}}{{if .Message}}: “{{.Message}}”{{else}}.{{end}} Files in your home folder are unchanged.</p>
 <form method="post" action="/dismiss" class="dismiss"><input type="hidden" name="id" value="{{.ID}}"><button class="quiet">Dismiss</button></form></div>{{end}}
 {{template "capnotice" .Limits}}
 {{if not .Rows}}<div class="panel empty"><h2>No sessions yet</h2>
 <p>Start {{.IDEList}}. Your files in your home folder are available in every session.</p>
-<a class="button primary" href="/new">`+iconPlus+`New session</a></div>{{end}}
+<a class="button primary" href="/new" data-dialog>`+iconPlus+`New session</a></div>{{end}}
 {{with .Running}}<h2 class="section">Running · {{len .}}</h2><ul class="rows">{{range .}}{{template "row" .}}{{end}}</ul>{{end}}
 {{with .Suspended}}<h2 class="section">Suspended · {{len .}}</h2><ul class="rows">{{range .}}{{template "row" .}}{{end}}</ul>{{end}}
 </main>
-{{define "row"}}<li id="s-{{.ID}}"><span class="mark" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>
+<div id="live" class="sr" aria-live="polite"></div><script src="/assets/atelier.js" defer></script>
+{{define "row"}}<li id="s-{{.ID}}" data-name="{{.Name}}" data-state="{{.Class}}" data-say="{{.StateText}}"><span class="mark" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>
 <div class="what"><div class="name">{{.Name}}</div><div class="meta">{{if .Named}}{{.IDE}} · {{end}}{{with .Folder}}<span class="mono">{{.}}</span>{{else}}Home folder{{end}}</div></div>
 <div class="state"><div class="st {{.Class}}"><span class="glyph" aria-hidden="true">{{.Icon}}</span> {{.StateText}}</div><div class="meta">{{.Started}}</div>{{with .Idle}}<div class="meta idle">{{.}}</div>{{end}}</div>
 <div class="acts">{{if .Busy}}<button disabled>{{.StateText}}</button>
 {{else if .Running}}<a class="button outline" href="/open/{{.ID}}" target="atelier-{{.ID}}" rel="noopener">Open</a>
 {{else if .Suspended}}<form method="post" action="/resume" target="atelier-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><button class="outline">Resume</button></form>{{end}}
 {{if not .Busy}}<details class="menu more"><summary aria-label="More actions for {{.Name}}">⋯</summary><div class="pop">
-<a href="/rename?id={{.ID}}">Rename</a>{{if .Running}}<a href="/suspend?id={{.ID}}">Suspend</a>{{end}}
-{{if .KeepFor}}<form method="post" action="/keep"><input type="hidden" name="id" value="{{.ID}}">{{if .Kept}}<input type="hidden" name="on" value="0"><button>Let it suspend when idle</button>{{else}}<input type="hidden" name="on" value="1"><button title="For a job that waits without using CPU: a remote query, a download, a script polling a queue. Without it, a session nobody uses is suspended in the end, even with a program still running. You can still suspend or quit it.">Keep running for {{.KeepFor}}</button>{{end}}</form>{{end}}<hr><a class="danger" href="/quit?id={{.ID}}">Quit</a></div></details>{{end}}</div></li>{{end}}`+limitsParts)
+<a href="/rename?id={{.ID}}" data-dialog>Rename</a>{{if .Running}}<a href="/suspend?id={{.ID}}" data-dialog>Suspend</a>{{end}}
+{{if .KeepFor}}<form method="post" action="/keep"><input type="hidden" name="id" value="{{.ID}}">{{if .Kept}}<input type="hidden" name="on" value="0"><button>Let it suspend when idle</button>{{else}}<input type="hidden" name="on" value="1"><button title="For a job that waits without using CPU: a remote query, a download, a script polling a queue. Without it, a session nobody uses is suspended in the end, even with a program still running. You can still suspend or quit it.">Keep running for {{.KeepFor}}</button>{{end}}</form>{{end}}<hr><a class="danger" href="/quit?id={{.ID}}" data-dialog>Quit</a></div></details>{{end}}</div></li>{{end}}`+limitsParts)
 
 // limitsParts are the cap counter and notice, on the dashboard and the New Session
 // page.
@@ -384,18 +390,19 @@ const adminTabs = `<nav class="tabs" aria-label="Administration"><a href="/admin
 
 // adminSessionsPage is the session overview (ui-spec §6.1), without live CPU and
 // memory figures yet: the limits each session got, and the memory they reserve.
-var adminSessionsPage = page("admin-sessions", "Sessions · Administration · Atelier", bar+`<main class="wide">
+var adminSessionsPage = page("admin-sessions", "Sessions · Administration · Atelier", bar+`<main class="wide" data-live>
 `+adminTabs+`
-<div class="head"><h1>Sessions</h1></div>
+<div class="head"><h1 tabindex="-1">Sessions</h1></div>
 <p class="sub">{{.Summary}}</p>
 {{if not .Rows}}<div class="panel empty"><h2>No sessions</h2><p>No sessions are running or suspended.</p></div>{{else}}
 <div class="table"><table class="data"><thead><tr><th scope="col">Owner</th><th scope="col">Session</th><th scope="col">IDE</th><th scope="col">State</th><th scope="col">Profile</th><th scope="col">Limits</th><th scope="col">Age</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Rows}}<tr id="a-{{.ID}}"><td>{{.Owner}}</td><td><a class="strong rowlink" href="/admin/sessions/{{.ID}}">{{.Name}}</a>{{with .Folder}}<div class="meta mono">{{.}}</div>{{end}}</td>
+{{range .Rows}}<tr id="a-{{.ID}}" data-name="{{.Name}} ({{.Owner}})" data-state="{{.Class}}" data-say="{{.StateText}}"><td>{{.Owner}}</td><td><a class="strong rowlink" href="/admin/sessions/{{.ID}}">{{.Name}}</a>{{with .Folder}}<div class="meta mono">{{.}}</div>{{end}}</td>
 <td><span class="ide"><span class="mark sm" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>{{.IDE}}</span></td>
 <td><span class="st {{.Class}}">{{.StateText}}</span></td><td>{{.Profile}}</td><td>{{.Limits}}</td><td>{{.Age}}</td>
 <td class="acts">{{if .Running}}<a class="button quiet" href="/admin/suspend?id={{.ID}}">Suspend</a>{{end}}{{if or .Running .Suspended}}<a class="button quiet danger" href="/admin/terminate?id={{.ID}}">Terminate</a>{{end}}</td></tr>
 {{end}}</tbody></table></div>{{end}}
-</main>`)
+</main>
+<div id="live" class="sr" aria-live="polite"></div><script src="/assets/atelier.js" defer></script>`)
 
 // adminSessionPage is one session's details (ui-spec §6.2): overview, timeline, and
 // the actions open to it now. No control opens the IDE or links to its URL.
