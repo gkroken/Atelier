@@ -212,3 +212,26 @@ func TestInputCheckNoInputButOpened(t *testing.T) {
 		t.Errorf("skip recorded as %q", why)
 	}
 }
+
+// Traffic from before the session last started or resumed doesn't count as opening
+// it: InputNone then means nobody opened it since, and it suspends once due.
+func TestInputCheckNoInputSinceResume(t *testing.T) {
+	l, be, act, _, s := inputEnv(t)
+	be.set(func(b *inputBackend) { b.out, b.code = "", ide.InputNone })
+	l.mu.Lock()
+	since := l.sessions[s.ID].Since
+	l.mu.Unlock()
+	if since.IsZero() {
+		t.Fatal("the test session has no Since")
+	}
+	before := since.Add(-time.Hour)
+	now := time.Now().Add(time.Second)
+	for end := now.Add(testIdle + cpuWindow + 3*time.Minute); !now.After(end); now = now.Add(time.Minute) {
+		act.set(s.ID, before)
+		l.idleTick(context.Background(), now)
+		be.run(s.ContainerID, 0, time.Minute)
+	}
+	if st, by := state(l, s.ID); st != StateSuspended || by != SuspendedByIdle {
+		t.Fatalf("traffic only before it started: %s by %q", st, by)
+	}
+}
