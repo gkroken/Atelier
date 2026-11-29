@@ -251,6 +251,12 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case r.URL.Path == "/keep" && r.Method == http.MethodPost:
+		if _, err := f.o.Launcher.SetKeepRunning(r.Context(), acct.Name, r.FormValue("id"), r.FormValue("on") == "1"); err != nil {
+			f.actionFailed(w, r, "change", acct.Name, err)
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case r.URL.Path == "/dismiss" && r.Method == http.MethodPost:
 		// Only the user's own notice: the store matches on the account too.
 		if err := f.o.Launcher.DismissNotice(r.Context(), acct.Name, r.FormValue("id")); err != nil {
@@ -329,6 +335,8 @@ func (f *Front) actionFailed(w http.ResponseWriter, r *http.Request, action, use
 		status, msg = http.StatusBadRequest, "That session size isn't available to you. Go back and choose another."
 	case errors.Is(err, launcher.ErrNotSaved):
 		status, msg = http.StatusConflict, "The IDE could not save its state, so the session was left running and nothing was lost. Save your work in it, then try again."
+	case errors.Is(err, launcher.ErrKeepNotOffered):
+		status, msg = http.StatusConflict, "This session isn't suspended for being idle, so there is nothing to keep running."
 	default:
 		f.o.Logger.Error(action+" session", "user", user, "session", r.FormValue("id"), "err", err)
 	}

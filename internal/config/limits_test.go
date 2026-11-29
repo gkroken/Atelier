@@ -89,6 +89,25 @@ func TestIdleTimeout(t *testing.T) {
 	}
 }
 
+func TestKeepRunningMax(t *testing.T) {
+	c, err := Load([]byte(withLimits), env(nil))
+	if err != nil || c.Limits.KeepRunningMax != DefaultKeepRunning || c.Limits.KeepRunning() != 7*24*time.Hour {
+		t.Fatalf("default: %q %v", c.Limits.KeepRunningMax, err)
+	}
+	for in, want := range map[string]time.Duration{"1h": time.Hour, "24h": 24 * time.Hour, "2160h": 2160 * time.Hour, "never": 0} {
+		c, err := Load([]byte(strings.Replace(withLimits, "sessions: 3\n", "sessions: 3\n  keepRunningMax: "+in+"\n", 1)), env(nil))
+		if err != nil || c.Limits.KeepRunning() != want {
+			t.Errorf("%s: %v %v, want %v", in, c, err, want)
+		}
+	}
+	for _, in := range []string{"30m", "2161h", "7d", "off", "-1h"} {
+		_, err := Load([]byte(strings.Replace(withLimits, "sessions: 3\n", "sessions: 3\n  keepRunningMax: "+in+"\n", 1)), env(nil))
+		if err == nil || !strings.Contains(err.Error(), "limits.keepRunningMax") {
+			t.Errorf("%s accepted: %v", in, err)
+		}
+	}
+}
+
 func TestMemoryBytes(t *testing.T) {
 	for in, want := range map[string]int64{"256MiB": 256 << 20, "8GiB": 8 << 30, "1TiB": 1 << 40, "16TiB": 16 << 40} {
 		if got, err := MemoryBytes(in); err != nil || got != want {

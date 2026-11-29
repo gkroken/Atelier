@@ -209,8 +209,8 @@ Dependency-ordered. Each item lists what "done" means.
   process under a kernel or terminal, or a detached job) run before idle suspends
   only. VS Code stays off: its protocol acknowledgements can't be told from typing.
   5c (part): "Suspends after 4 h idle" on the running row, the admin details (with
-  the time) and /admin/access (which IDEs). Left: Keep running, which needs a session
-  column (waiting on the user's OK for a migration). Started early while #3 waited
+  the time) and /admin/access (which IDEs). Keep running (2026-11-29, migration 0007,
+  limits.keepRunningMax): from the row's menu, until a cap, 7 days by default. Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

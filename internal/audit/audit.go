@@ -29,6 +29,7 @@ const (
 	SessionEnded       = "session_ended"        // ended by Atelier at startup (detail: reason)
 	SessionTerminate   = "session_terminate"    // an admin ended it (Actor: the admin)
 	SessionIdleSkipped = "session_idle_skipped" // idle, but not suspended (detail: why)
+	SessionKeepRunning = "session_keep_running" // the owner's Keep running (detail: until, or "off")
 	ContainerRemoved   = "container_removed"
 	// The image catalogue: Account is empty; Detail names the image and reference.
 	ImagePullStart  = "image_pull_start"  // detail: why ("published" or "retry")

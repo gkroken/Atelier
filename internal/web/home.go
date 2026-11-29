@@ -21,6 +21,8 @@ type row struct {
 	StateText, Icon, Class   string
 	Running, Suspended, Busy bool
 	Idle                     string // "Suspends after 4 h idle" on a running session; else empty
+	KeepFor                  string // "7 days": Keep running is offered for this long; empty: not offered
+	Kept                     bool   // Keep running is on (Idle then says until when)
 }
 
 func (f *Front) definition(name string) ide.Definition {
@@ -48,6 +50,15 @@ func (f *Front) row(s launcher.Session) row {
 	default:
 		r.Running, r.Icon, r.Class, r.StateText = true, "●", "running", "Running"
 		r.Idle = idleText(f.o.Launcher.IdleAfter(s))
+	}
+	if d := f.o.Launcher.KeepFor(s); d > 0 && !r.Busy {
+		r.KeepFor = durText(d)
+		if s.KeepUntil.After(f.now()) {
+			r.Kept = true
+			if r.Running {
+				r.Idle = "Kept running until " + f.when(s.KeepUntil)
+			}
+		}
 	}
 	return r
 }

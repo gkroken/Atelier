@@ -78,13 +78,23 @@ func (l *Launcher) IdleAfter(s Session) time.Duration {
 // IdleAt is when running session id will be suspended if it stays idle, as the timer
 // sees it now; false when it doesn't know (not running, not timed, or not yet seen).
 func (l *Launcher) IdleAt(id string) (time.Time, bool) {
+	var keep time.Time
+	l.mu.Lock()
+	if s := l.sessions[id]; s != nil {
+		keep = s.KeepUntil
+	}
+	l.mu.Unlock()
 	l.idleMu.Lock()
 	defer l.idleMu.Unlock()
 	st := l.idleSt[id]
 	if st == nil || l.opts.IdleTimeout <= 0 {
 		return time.Time{}, false
 	}
-	return st.busy.Add(l.opts.IdleTimeout), true
+	busy := st.busy
+	if keep.After(busy) {
+		busy = keep // kept running: the clock starts when that ends
+	}
+	return busy.Add(l.opts.IdleTimeout), true
 }
 
 // idleTick is one round of RunIdle at now. Only RunIdle's goroutine (or a test) calls
@@ -125,6 +135,17 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		}
 		if s.Since.After(st.busy) {
 			st.busy = s.Since
+		}
+		// Keep running: busy until it ends, and the idle clock starts from its end, so a
+		// session is never suspended the moment the option runs out.
+		if !s.KeepUntil.IsZero() {
+			t := s.KeepUntil
+			if t.After(now) {
+				t = now
+			}
+			if t.After(st.busy) {
+				st.busy = t
+			}
 		}
 		if l.cpuBusy(st, now, used[i], ok[i]) {
 			st.busy = now

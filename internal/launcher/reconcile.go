@@ -194,7 +194,7 @@ func (l *Launcher) adopt(ctx context.Context, r Record, labels map[string]string
 		Started: r.Created,
 		Since:   r.Since,
 		Profile: r.Profile, CPUs: r.CPUs, Memory: r.Memory,
-		Name: r.Name, SuspendedBy: r.SuspendedBy, Folder: r.Folder,
+		Name: r.Name, SuspendedBy: r.SuspendedBy, Folder: r.Folder, KeepUntil: r.KeepUntil,
 		Image: r.Image, ImageID: r.ImageID,
 		State:   StateSuspended,
 		cleanup: def.Cleanup, idleSuspend: def.IdleSuspend,

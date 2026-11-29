@@ -61,6 +61,9 @@ limits:
   # Suspend a running session after this long idle: nobody using it and almost no
   # CPU, so a long job with the tab closed keeps running. "never" turns it off.
   idleTimeout: 4h
+  # How long a user can keep one session from being suspended for idling ("Keep
+  # running", for a job that waits without using CPU). "never" doesn't offer it.
+  keepRunningMax: 168h
   # Higher caps for some groups; someone in several gets the highest.
   groupSessions:
     - group: research-hpc

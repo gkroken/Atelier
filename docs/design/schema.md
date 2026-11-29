@@ -133,6 +133,7 @@ Since 0001, each approved by the user before it was written:
 | 0004 | `sessions.name`, `sessions.suspended_by` | 2026-11-28 |
 | 0005 | `sessions.folder` | 2026-11-28 |
 | 0006 | `sessions.end_message` (an admin's message on terminate, ≤ 500 characters, admin ends only) and `sessions.notice_dismissed_at` (the owner dismissed the 24 h notice) | 2026-11-29 |
+| 0007 | `sessions.keep_running_until` (the owner's Keep running: the idle timer doesn't suspend it before then) | 2026-11-29 |
 
 ## Reconciling after a crash (the #3 done-criterion)
 

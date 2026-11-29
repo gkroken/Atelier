@@ -58,6 +58,9 @@ type Session struct {
 	// SuspendedBy says, while suspended, who suspended it (SuspendedBy*); empty if
 	// not known, as for a session found stopped at startup.
 	SuspendedBy string
+	// KeepUntil is the owner's Keep running choice: until then the idle timer doesn't
+	// suspend it. Zero, or past: off.
+	KeepUntil time.Time
 	// Image is the reference of the image it was started from, as configured then,
 	// and ImageID the image that actually ran ("sha256:…").
 	Image   string
@@ -105,6 +108,9 @@ type Options struct {
 	// off. Activity is the proxy's record of user activity.
 	Activity    ActivitySource
 	IdleTimeout time.Duration
+	// KeepRunningMax is how long Keep running lasts once turned on (limits.keepRunningMax);
+	// 0: not offered.
+	KeepRunningMax time.Duration
 }
 
 // Launcher manages sessions on one backend.

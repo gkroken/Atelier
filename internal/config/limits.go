@@ -28,6 +28,21 @@ type Limits struct {
 	// it (docs/design/idle.md): a duration like "4h" or "90m", or "never". Default 4h.
 	// It applies only to IDEs whose idle detection has been validated.
 	IdleTimeout string `json:"idleTimeout,omitempty"`
+	// KeepRunningMax is the longest a user can keep one session from being suspended for
+	// idling (the session's Keep running option): a duration like "168h", or "never",
+	// which doesn't offer the option. Default 168h (7 days). Admin and manual suspends
+	// still apply.
+	KeepRunningMax string `json:"keepRunningMax,omitempty"`
+}
+
+// KeepRunning is KeepRunningMax as a duration; 0 when the option is off. Load has
+// already validated it.
+func (l Limits) KeepRunning() time.Duration {
+	if l.KeepRunningMax == "never" {
+		return 0
+	}
+	d, _ := time.ParseDuration(l.KeepRunningMax)
+	return d
 }
 
 // Idle is IdleTimeout as a duration; 0 when idle suspension is off. Load has
@@ -65,14 +80,17 @@ type Profile struct {
 
 // Defaults and bounds for limits.
 const (
-	DefaultSessions = 4
-	DefaultIdle     = "4h"
-	minIdle         = 15 * time.Minute // below this a short pause would suspend
-	maxIdle         = 30 * 24 * time.Hour
-	maxSessions     = 1000
-	maxCPUs         = 1024
-	minMemory       = 256 << 20 // below this no IDE starts
-	maxMemory       = 16 << 40
+	DefaultSessions    = 4
+	DefaultIdle        = "4h"
+	DefaultKeepRunning = "168h"
+	minKeepRunning     = time.Hour
+	maxKeepRunning     = 90 * 24 * time.Hour
+	minIdle            = 15 * time.Minute // below this a short pause would suspend
+	maxIdle            = 30 * 24 * time.Hour
+	maxSessions        = 1000
+	maxCPUs            = 1024
+	minMemory          = 256 << 20 // below this no IDE starts
+	maxMemory          = 16 << 40
 )
 
 var (
@@ -102,6 +120,9 @@ func (l *Limits) defaults() {
 	if l.IdleTimeout == "" {
 		l.IdleTimeout = DefaultIdle
 	}
+	if l.KeepRunningMax == "" {
+		l.KeepRunningMax = DefaultKeepRunning
+	}
 }
 
 // groupName: an OS group name, which for AD may hold spaces ("Domain Users") or a
@@ -121,6 +142,15 @@ func (l *Limits) validate(bad func(key, format string, args ...any)) {
 			bad("limits.idleTimeout", `want a duration like "4h" or "90m", or "never", got %q`, l.IdleTimeout)
 		case d < minIdle || d > maxIdle:
 			bad("limits.idleTimeout", "want 15m to 720h (30 days), or \"never\", got %s", l.IdleTimeout)
+		}
+	}
+	if l.KeepRunningMax != "never" {
+		d, err := time.ParseDuration(l.KeepRunningMax)
+		switch {
+		case err != nil:
+			bad("limits.keepRunningMax", `want a duration like "168h" or "24h", or "never", got %q`, l.KeepRunningMax)
+		case d < minKeepRunning || d > maxKeepRunning:
+			bad("limits.keepRunningMax", "want 1h to 2160h (90 days), or \"never\", got %s", l.KeepRunningMax)
 		}
 	}
 	seenGroup := map[string]bool{}

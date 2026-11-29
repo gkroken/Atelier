@@ -107,3 +107,37 @@ func TestUsageOnTheDetailsPage(t *testing.T) {
 		}
 	}
 }
+
+// Keep running from the row's menu: on, the row and the admin details say until when;
+// off again; nobody else can set it; with the option off it isn't offered.
+func TestKeepRunningOnTheRow(t *testing.T) {
+	e, admin, bob, bobID := adminEnv(t)
+	home := bob.do("GET", mainOrigin+"/", nil, nil).Body.String()
+	if !strings.Contains(home, `<input type="hidden" name="on" value="1"><button title=`) || !strings.Contains(home, "Keep running for 7 days</button>") {
+		t.Fatalf("no Keep running in the menu: %s", rowOf(home, bobID))
+	}
+	// Deny: alice (an admin, even) can't set bob's.
+	if w := admin.do("POST", mainOrigin+"/keep", url.Values{"id": {bobID}, "on": {"1"}}, nil); w.Code != http.StatusNotFound {
+		t.Errorf("alice set bob's Keep running: %d", w.Code)
+	}
+	if s, _ := e.l.Get("bob", bobID); !s.KeepUntil.IsZero() {
+		t.Fatalf("alice's request changed it: %v", s.KeepUntil)
+	}
+	if w := bob.do("POST", mainOrigin+"/keep", url.Values{"id": {bobID}, "on": {"1"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("keep: %d", w.Code)
+	}
+	row := rowOf(bob.do("GET", mainOrigin+"/", nil, nil).Body.String(), bobID)
+	if !strings.Contains(row, `<div class="meta idle">Kept running until `) || !strings.Contains(row, "Let it suspend when idle") {
+		t.Errorf("kept row: %s", row)
+	}
+	det := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID, nil, nil).Body.String()
+	if !strings.Contains(det, `<dd id="idle">Kept running by bob until `) || !strings.Contains(det, "; then suspends after 4 h idle") {
+		t.Errorf("details: %s", det[strings.Index(det, `id="idle"`)-20:])
+	}
+	if w := bob.do("POST", mainOrigin+"/keep", url.Values{"id": {bobID}, "on": {"0"}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("off: %d", w.Code)
+	}
+	if row := rowOf(bob.do("GET", mainOrigin+"/", nil, nil).Body.String(), bobID); !strings.Contains(row, "Suspends after 4 h idle") || !strings.Contains(row, "Keep running for 7 days") {
+		t.Errorf("after off: %s", row)
+	}
+}

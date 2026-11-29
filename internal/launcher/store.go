@@ -34,6 +34,8 @@ type Store interface {
 	Resumed(ctx context.Context, id string) error
 	// Rename sets a live session's name ("" clears it).
 	Rename(ctx context.Context, id, name string) error
+	// KeepRunning sets a live session's Keep running time (zero: off).
+	KeepRunning(ctx context.Context, id string, until time.Time) error
 	// End records that the session is over, and why (one of the End* reasons), with
 	// the administrator's message to its owner (EndAdmin only; empty: none).
 	End(ctx context.Context, id, reason, message string) error
@@ -86,6 +88,7 @@ type Record struct {
 	Name        string    // as the user named it; empty: none
 	Folder      string    // relative to the home; empty: the home
 	SuspendedBy string    // while suspended: SuspendedBy*, or empty if not known
+	KeepUntil   time.Time // Keep running until then; zero: off
 	// The profile it was started with and its limits; empty and zero without limits.
 	Profile string
 	CPUs    int
@@ -173,6 +176,19 @@ func (m *MemStore) Rename(_ context.Context, id, name string) error {
 		return fmt.Errorf("session %s: not live", id)
 	}
 	r.Name = name
+	return nil
+}
+func (m *MemStore) KeepRunning(_ context.Context, id string, until time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	r, ok := m.recs[id]
+	if !ok {
+		return fmt.Errorf("session %s: not live", id)
+	}
+	r.KeepUntil = until
 	return nil
 }
 func (m *MemStore) Resumed(_ context.Context, id string) error {

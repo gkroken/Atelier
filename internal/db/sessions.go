@@ -97,6 +97,22 @@ func (s *Sessions) Rename(ctx context.Context, id, name string) error {
 	return nil
 }
 
+// KeepRunning implements launcher.Store.
+func (s *Sessions) KeepRunning(ctx context.Context, id string, until time.Time) error {
+	var v any
+	if !until.IsZero() {
+		v = until
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE sessions SET keep_running_until = $2 WHERE id = $1 AND state <> 'ended'`, id, v)
+	if err != nil {
+		return fmt.Errorf("session %s: keep running: %w", id, err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("session %s: not live", id)
+	}
+	return nil
+}
+
 // Resumed implements launcher.Store: from suspended, or from running when the
 // suspend couldn't be recorded (atelier-0740cf8-F1).
 func (s *Sessions) Resumed(ctx context.Context, id string) error {
@@ -159,7 +175,7 @@ func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, account, uid, ide, image, coalesce(image_digest, ''),
 		coalesce(container_id, ''), state, created_at, state_since,
 		coalesce(profile, ''), coalesce(cpus, 0)::int, coalesce(memory_bytes, 0),
-		coalesce(name, ''), coalesce(suspended_by, ''), coalesce(folder, '')
+		coalesce(name, ''), coalesce(suspended_by, ''), coalesce(folder, ''), keep_running_until
 		FROM sessions WHERE state <> 'ended' ORDER BY created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("live sessions: %w", err)
@@ -167,8 +183,12 @@ func (s *Sessions) Live(ctx context.Context) ([]launcher.Record, error) {
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (launcher.Record, error) {
 		var r launcher.Record
 		var uid int64
-		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created, &r.Since, &r.Profile, &r.CPUs, &r.Memory, &r.Name, &r.SuspendedBy, &r.Folder)
+		var keep *time.Time
+		err := row.Scan(&r.ID, &r.Owner, &uid, &r.IDE, &r.Image, &r.ImageID, &r.ContainerID, &r.State, &r.Created, &r.Since, &r.Profile, &r.CPUs, &r.Memory, &r.Name, &r.SuspendedBy, &r.Folder, &keep)
 		r.UID = int(uid)
+		if keep != nil {
+			r.KeepUntil = *keep
+		}
 		return r, err
 	})
 	if err != nil {

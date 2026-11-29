@@ -52,7 +52,10 @@ func (f *Front) adminSession(w http.ResponseWriter, r *http.Request, actor, id s
 	}
 	v.ImageTitle = f.imageTitle(r, actor, s.Image)
 	v.ProfileNote = profileNote(f.o.Settings.Limits, s)
-	if v.IdleRule = idleText(f.o.Launcher.IdleAfter(s)); v.IdleRule != "" {
+	if v.IdleRule = idleText(f.o.Launcher.IdleAfter(s)); v.IdleRule != "" && s.KeepUntil.After(now) {
+		v.IdleRule = "Kept running by " + s.Owner + " until " + f.when(s.KeepUntil) + "; then s" + strings.TrimPrefix(v.IdleRule, "S")
+	}
+	if v.IdleRule != "" {
 		if at, ok := f.o.Launcher.IdleAt(s.ID); ok {
 			v.IdleAt = f.when(at)
 		}
@@ -156,6 +159,15 @@ func timelineText(ev audit.Event) timelineEntry {
 		e := timelineEntry{Text: "Terminated" + by(ev.Actor) + " (administrator)", Problem: true}
 		if m := d["message"]; m != "" {
 			e.Detail = "Message to " + ev.Account + ": “" + m + "”"
+		}
+		return e
+	case audit.SessionKeepRunning:
+		if d["until"] == "off" {
+			return timelineEntry{Text: "Keep running turned off" + by(ev.Account)}
+		}
+		e := timelineEntry{Text: "Kept running" + by(ev.Account)}
+		if t, err := time.Parse(time.RFC3339, d["until"]); err == nil {
+			e.Text = "Kept running until " + t.Local().Format("2 Jan, 15:04") + by(ev.Account)
 		}
 		return e
 	case audit.SessionAdopted:

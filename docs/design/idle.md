@@ -99,6 +99,12 @@ traffic doesn't separate this from noise.
   session row), which skips idle suspension until a cap (default 7 days,
   `atelier.yaml`) or until the user turns it off. Admin and cap-driven actions still
   apply. The suspend confirmation copy says what idle suspension does to running code.
+  Built 2026-11-29 (migration 0007, `sessions.keep_running_until`;
+  `limits.keepRunningMax`, default 168h, "never" doesn't offer it). It's offered only
+  where the idle timer would suspend the session; the row's menu turns it on for the
+  whole period or off again, and the row (and the admin details) says until when.
+  When it ends, the idle clock starts from its end, so a session isn't suspended the
+  moment it runs out. TestKeepRunning, TestKeepRunningOnTheRow, scripts/browser-check.sh.
 
 ## Where it lives
 
@@ -129,7 +135,7 @@ each run long enough to cover several windows with a short test timeout:
    up, which would drop its connections and external pointers (atelier-0369a0a-N1).
    If it does, the save step must cancel the request when it gives up.
 5. **Typing in the editor every few minutes**: never suspends.
-6. **Keep running on**: never suspends until the cap.
+6. **Keep running on**: never suspends until the cap (TestKeepRunning).
 7. **A single-threaded job on a big host**: one core busy on a host with more than 20
    cores, tab closed: never suspends. A unit test also checks that the busy decision
    doesn't depend on the host's core count or the session's limit (atelier-0369a0a-F1).

@@ -338,3 +338,29 @@ func TestNotices(t *testing.T) {
 		t.Error("ending an unknown session worked")
 	}
 }
+
+// Keep running is stored, read back by Live (so it survives a restart), and cleared.
+func TestKeepRunningStored(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	if err := s.Begin(c, rec(sid)); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second)
+	if err := s.KeepRunning(c, sid, until); err != nil {
+		t.Fatal(err)
+	}
+	live, err := s.Live(c)
+	if err != nil || len(live) != 1 || !live[0].KeepUntil.Equal(until) {
+		t.Fatalf("Live = %+v, %v; want KeepUntil %v", live, err, until)
+	}
+	if err := s.KeepRunning(c, sid, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if live, _ := s.Live(c); len(live) != 1 || !live[0].KeepUntil.IsZero() {
+		t.Errorf("after clearing: %+v", live)
+	}
+	if err := s.KeepRunning(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", until); err == nil {
+		t.Error("an unknown session accepted Keep running")
+	}
+}
