@@ -29,7 +29,7 @@ func exampleSettings(t *testing.T) Settings {
 		Source: "/etc/atelier/atelier.yaml", Loaded: time.Now(), Limits: c.Limits, Admin: c.Admin,
 		RetentionDays: c.Database.RetentionDays,
 		GroupName: func(gid int) (string, error) {
-			return map[int]string{1001: "alice", 1002: "staff", 7001: "research-hpc"}[gid], nil
+			return map[int]string{1001: "alice", 1002: "staff", 7001: "atelier-power"}[gid], nil
 		},
 	}
 }
@@ -44,15 +44,14 @@ func TestAccessPageShowsTheLoadedConfig(t *testing.T) {
 	want := []string{
 		`aria-current="page">Access</a>`, "From /etc/atelier/atelier.yaml · loaded ", "badge config",
 		"Running sessions keep the limits they started with.",
-		`<td class="nw">2 CPUs</td><td class="nw">8 GB</td>`, `<td class="nw">4 CPUs</td><td class="nw">16 GB</td>`,
-		`<td class="nw">8 CPUs</td><td class="nw">64 GB</td>`,
-		`<span class="strong mono">research-hpc</span>`, "8 running sessions",
-		"<td>Small, Medium</td><td class=\"nw\">4 running sessions</td>",
-		`<dd id="default-cap">4 running sessions per person</dd>`,
-		`<span class="mono">research-hpc</span>: 8`,
+		`<td class="nw">2 CPUs</td><td class="nw">8 GB</td>`, `<td class="nw">8 CPUs</td><td class="nw">32 GB</td>`,
+		`<span class="strong mono">atelier-power</span>`, "6 running sessions",
+		"<td>Small</td><td class=\"nw\">3 running sessions</td>",
+		`<dd id="default-cap">3 running sessions per person</dd>`,
+		`<span class="mono">atelier-power</span>: 6`,
 		`Keep ended sessions and events for 400 days`, `<span class="chip on mono">atelier-admins</span>`,
 	}
-	if len(s.Limits.Profiles) != 3 || s.Limits.Sessions != 4 || s.RetentionDays != 400 {
+	if len(s.Limits.Profiles) != 2 || s.Limits.Sessions != 3 || s.RetentionDays != 400 {
 		t.Fatalf("the example config changed; update this test: %+v", s.Limits)
 	}
 	for _, p := range s.Limits.Profiles {
@@ -63,8 +62,8 @@ func TestAccessPageShowsTheLoadedConfig(t *testing.T) {
 			t.Errorf("the page lacks %q", w)
 		}
 	}
-	// Large is granted to research-hpc only; Small and Medium to everyone.
-	if large := page[strings.Index(page, `id="profile-large"`):]; !strings.Contains(large[:strings.Index(large, "</tr>")], `<span class="chip">research-hpc</span>`) ||
+	// Large is granted to atelier-power only; Small to everyone.
+	if large := page[strings.Index(page, `id="profile-large"`):]; !strings.Contains(large[:strings.Index(large, "</tr>")], `<span class="chip">atelier-power</span>`) ||
 		strings.Contains(large[:strings.Index(large, "</tr>")], "Everyone") {
 		t.Errorf("large's grant: %s", large[:strings.Index(large, "</tr>")])
 	}
@@ -93,12 +92,12 @@ func TestAccessLookupIsTheEnforcedGrant(t *testing.T) {
 	e.front.o.Accounts = func(name string) (account.Account, error) {
 		a, err := accounts(name)
 		if a.Name == "bob" {
-			a.Groups = []int{7001, 7002} // research-hpc is in atelier.yaml; 7002 has no name
+			a.Groups = []int{7001, 7002} // atelier-power is in atelier.yaml; 7002 has no name
 		}
 		return a, err
 	}
-	e.policy.grants["bob"] = launcher.Grant{Limited: true, Cap: 8, CapGroup: "research-hpc", More: true,
-		Profiles: []launcher.Profile{{Name: "small", Title: "Small", CPUs: 2, Memory: 8 << 30}, {Name: "large", Title: "Large", CPUs: 8, Memory: 64 << 30}}}
+	e.policy.grants["bob"] = launcher.Grant{Limited: true, Cap: 6, CapGroup: "atelier-power", More: true,
+		Profiles: []launcher.Profile{{Name: "small", Title: "Small", CPUs: 2, Memory: 8 << 30}, {Name: "large", Title: "Large", CPUs: 8, Memory: 32 << 30}}}
 	page := admin.do("GET", mainOrigin+"/admin/access?user=BOB%40corp", nil, nil).Body.String()
 	enforced, err := e.l.Grant(context.Background(), "bob")
 	if err != nil {
@@ -106,7 +105,7 @@ func TestAccessLookupIsTheEnforcedGrant(t *testing.T) {
 	}
 	want := []string{`<span class="strong">bob</span>`, "1 running · 0 suspended", "from group " + enforced.CapGroup,
 		capText(enforced.Cap) + " <span", `<span class="chip">staff</span>`,
-		`<span class="chip on" title="Named in atelier.yaml">research-hpc</span>`, `<span class="chip">7002</span>`}
+		`<span class="chip on" title="Named in atelier.yaml">atelier-power</span>`, `<span class="chip">7002</span>`}
 	for _, p := range enforced.Profiles {
 		want = append(want, p.Title+` <span class="muted">(`+sizeText(p)+`)</span>`)
 	}

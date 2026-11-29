@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Build the session images in images/ (one per IDE) with the site's settings, then
+# print the images: section to put in atelier.yaml. Run it on the Atelier host (Atelier
+# never pulls an image it finds there), or push the result to your registry.
+#
+#   scripts/build-images.sh [tag]          # default tag: today, e.g. 2026.11.29
+#
+# Settings, from the environment (all optional):
+#   CRAN_URL       an internal CRAN mirror for R (RStudio image)
+#   PIP_INDEX_URL  an internal Python package index (JupyterLab image)
+#   TZ             the time zone sessions report (default Etc/UTC)
+#   IMAGE_PREFIX   the image name prefix (default atelier/; a registry path also works)
+#   IDES           which to build (default: rstudio code-server jupyterlab)
+#
+# CA certificates go in images/ca/*.crt (see images/ca/README.md).
+# Full build logs: .logs/build-image-<ide>.log.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+tag=${1:-$(date +%Y.%m.%d)}
+prefix=${IMAGE_PREFIX:-atelier/}
+ides=${IDES:-rstudio code-server jupyterlab}
+case $tag in
+  *[!A-Za-z0-9_.-]*|""|[.-]*) echo "build-images: bad tag \"$tag\"" >&2; exit 2 ;;
+esac
+
+ncrt=$(find "$root/images/ca" -maxdepth 1 -name '*.crt' | wc -l)
+echo "build-images: tag $tag, $ncrt site CA certificate(s) from images/ca"
+
+declare -A title=([rstudio]="RStudio" [code-server]="VS Code" [jupyterlab]="JupyterLab")
+built=()
+for ide in $ides; do
+  [ -f "$root/images/$ide/Dockerfile" ] || { echo "build-images: no images/$ide/Dockerfile" >&2; exit 2; }
+  ref="$prefix$ide:$tag"
+  "$root/scripts/run-quiet.sh" "build-image-$ide" -- docker build \
+    --file "$root/images/$ide/Dockerfile" \
+    --build-arg "CRAN_URL=${CRAN_URL:-}" \
+    --build-arg "PIP_INDEX_URL=${PIP_INDEX_URL:-}" \
+    --build-arg "TZ=${TZ:-Etc/UTC}" \
+    --tag "$ref" "$root/images"
+  built+=("$ide=$ref")
+done
+
+echo
+echo "# Paste into atelier.yaml, check with atelier -config-check, restart Atelier:"
+echo "images:"
+for b in "${built[@]}"; do
+  ide=${b%%=*} ref=${b#*=}
+  echo "  - name: $ide-${tag//./-}"
+  echo "    title: ${title[$ide]:-$ide} ($tag)"
+  echo "    reference: $ref"
+  echo "    ides: [$ide]"
+done

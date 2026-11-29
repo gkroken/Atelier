@@ -8,14 +8,22 @@
 # Unknown keys are errors. Secrets are never written here: ${NAME} is replaced from the
 # environment, and an unset variable is an error.
 
+# Shaped for one medium host (about 64 CPUs and 256 GB of memory, 20 to 60 users),
+# Windows/AD accounts through SSSD, homes on the host's own disk, and Atelier serving
+# https itself with a certificate from the internal CA. Change what differs.
+
 server:
-  listen: 127.0.0.1:8080
+  # Atelier serves https itself (tls below). Port 443 needs the capability to bind it:
+  # with systemd, AmbientCapabilities=CAP_NET_BIND_SERVICE on the service.
+  listen: 0.0.0.0:443
   # Sign-in, the home page and the admin pages.
   mainHost: atelier.example.org
   # Sessions, at /s/<id>/. A different hostname from mainHost (ADR-0016).
   sessionsHost: sessions.atelier.example.org
-  # https, with one certificate for both hosts. Reloaded when the files change (a
-  # renewal needs no restart). The key must not be readable by other accounts.
+  # https, with one certificate for both hosts: ask the internal CA for one naming
+  # mainHost and sessionsHost (two subjectAltNames). fullchain.pem holds the
+  # certificate then any intermediates. Reloaded when the files change (a renewal
+  # needs no restart). The key must not be readable by other accounts.
   tls:
     certFile: /etc/atelier/tls/fullchain.pem
     keyFile: /etc/atelier/tls/privkey.pem
@@ -57,7 +65,7 @@ database:
 limits:
   # How many sessions one person may have running at once. Starting and resuming
   # sessions count; suspended ones hold no memory and don't.
-  sessions: 4
+  sessions: 3
   # Suspend a running session after this long idle: nobody using it and almost no
   # CPU, so a long job with the tab closed keeps running. "never" turns it off.
   idleTimeout: 4h
@@ -66,26 +74,28 @@ limits:
   keepRunningMax: 168h
   # Higher caps for some groups; someone in several gets the highest.
   groupSessions:
-    - group: research-hpc
-      sessions: 8
+    - group: atelier-power
+      sessions: 6
   # Session sizes, offered smallest first. Each is granted to everyone or to groups
   # (exactly one of the two). With no profiles, sessions run without limits.
+  #
+  # Sizing: limits are ceilings, not reservations. A session uses only what its code
+  # does (an idle RStudio or JupyterLab holds well under 1 GB), and idle ones are
+  # suspended, which frees their memory. On 64 CPUs and 256 GB, 40 busy Small sessions
+  # at their ceiling would need 320 GB; in practice, with idle suspension, 20 to 60
+  # users fit. Watch the CPU and memory on the admin session details during the
+  # pilot, and lower the Large group or its size if the host runs short.
   profiles:
     - name: small
       title: Small
       cpus: 2
       memory: 8GiB
       everyone: true
-    - name: medium
-      title: Medium
-      cpus: 4
-      memory: 16GiB
-      everyone: true
     - name: large
       title: Large
       cpus: 8
-      memory: 64GiB
-      groups: [research-hpc]
+      memory: 32GiB
+      groups: [atelier-power]
 
 admin:
   # Members of these OS groups (AD groups through SSSD) may use the admin pages. They
@@ -102,6 +112,11 @@ admin:
 # host; starting a session never pulls. To add, change or retire one: edit this list,
 # check it with `atelier -config-check`, and restart Atelier. Without this section, one
 # built-in image per IDE (these three).
+#
+# For your own images (the internal CA trusted, an internal package mirror, packages
+# everyone needs), edit images/ in the repository, run scripts/build-images.sh on this
+# host, and paste the images: lines it prints here. An image built on the host is
+# offered as it is; Atelier only pulls images the host doesn't have.
 images:
   - name: rstudio
     title: RStudio (R 4.5)
