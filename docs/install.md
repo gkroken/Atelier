@@ -82,15 +82,23 @@ Every setting is explained in it. Copy it to `/etc/atelier/atelier.yaml` and cha
 least `server.mainHost`, `server.sessionsHost`, `auth` (below), `limits` and `admin`.
 Keep the file in git: it is the installation's source of truth (ADR-0018).
 
-Check it without starting anything:
+Secrets never go in the file: write `${NAME}`, and set `NAME=value` in
+`/etc/atelier/atelier.env` (mode 0600, owned by root; systemd reads it before
+starting Atelier as its own account). Create it even when empty:
+`sudo install -m 0600 /dev/null /etc/atelier/atelier.env`.
+
+**The config check.** Run this after every change to atelier.yaml or atelier.env, and
+before every restart. It reads the env file as the service does (an unset `${NAME}`
+is an error) and starts nothing:
 
 ```sh
-sudo -u atelier /usr/local/bin/atelier -config-check -config /etc/atelier/atelier.yaml
+sudo sh -c 'set -a; . /etc/atelier/atelier.env; exec runuser -u atelier -- \
+  /usr/local/bin/atelier -config-check -config /etc/atelier/atelier.yaml'
 ```
 
-Unknown keys are errors. Secrets never go in the file: write `${NAME}`, and set `NAME`
-in `/etc/atelier/atelier.env` (mode 0600, owned by root; systemd reads it before
-starting Atelier as its own account).
+It prints `config ok`, or what is wrong and where. Unknown keys are errors. The
+service runs the same check before it starts, but `systemctl restart` stops Atelier
+first, so a config that fails leaves it down until fixed: check first.
 
 ## 7. Authentication
 
@@ -263,8 +271,8 @@ CRAN_URL=https://cran.internal PIP_INDEX_URL=https://pypi.internal/simple TZ=Eur
 Run it on the Atelier host (or push the results to your registry). It prints the
 `images:` lines to paste into atelier.yaml. Atelier pulls listed images when it starts,
 never when someone starts a session; **Administration → Images** shows each one's
-state, with Retry pull. To add or retire an image: edit the list, `-config-check`,
-restart.
+state, with Retry pull. To add or retire an image: edit the list, run the config
+check (section 6), restart.
 
 ## 11. Start it
 
@@ -293,8 +301,8 @@ under systemd on a real host.
 **Upgrading Atelier:** build the new binary, `install` it over the old one, `systemctl
 restart atelier`. Sessions keep running through the restart: Atelier adopts them when
 it starts. Database migrations run by themselves at startup and only go forward, so
-back up the database first. Read the release's notes for atelier.yaml changes;
-`-config-check` tells you before the restart.
+back up the database first. Read the release's notes for atelier.yaml changes, and
+run the config check (section 6) with the new binary before the restart.
 
 **Upgrading an image:** build or list the new one, restart Atelier. Running and
 suspended sessions keep the image they started with; new sessions get the new one.
