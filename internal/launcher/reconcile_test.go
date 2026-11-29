@@ -40,11 +40,11 @@ func (f failOn) Stopping(ctx context.Context, id string) error {
 	}
 	return f.Store.Stopping(ctx, id)
 }
-func (f failOn) End(ctx context.Context, id, reason string) error {
+func (f failOn) End(ctx context.Context, id, reason, message string) error {
 	if f.method == "End" {
 		return errStoreDown
 	}
-	return f.Store.End(ctx, id, reason)
+	return f.Store.End(ctx, id, reason, message)
 }
 
 // restarted is a second Launcher on the same backend and store, as after a restart,
@@ -244,7 +244,7 @@ func TestReconcileRemovesWhatItCantAdopt(t *testing.T) {
 
 	// A session whose row ended but whose container stayed.
 	ended := start()
-	st.End(ctx, ended.ID, EndQuit)
+	st.End(ctx, ended.ID, EndQuit, "")
 
 	// A row whose container is labelled for another owner: forged, not adopted.
 	forged := start()

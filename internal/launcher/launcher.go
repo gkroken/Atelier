@@ -289,7 +289,7 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 	ended := func() {
 		ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
 		defer cancel()
-		if err := l.store.End(ectx, id, EndFailed); err != nil {
+		if err := l.store.End(ectx, id, EndFailed, ""); err != nil {
 			l.log.Warn("record failed session start; the next startup ends it", "session", id, "err", err)
 		}
 	}
@@ -467,12 +467,12 @@ var ErrNoFolder = errors.New("the session's folder doesn't exist or can't be ope
 // Quit stops and removes a session's container. Files in the home folder stay. Only the
 // owner may quit their session (admins come with spine #7).
 func (l *Launcher) Quit(ctx context.Context, user, id string) error {
-	return l.quit(ctx, user, id, EndQuit, "")
+	return l.quit(ctx, user, id, EndQuit, "", "")
 }
 
 // quit is Quit of user's session, recorded with reason (End*) and, for an admin's
 // Terminate, who did it (actor).
-func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) error {
+func (l *Launcher) quit(ctx context.Context, user, id, reason, actor, message string) error {
 	l.mu.Lock()
 	s, ok := l.sessions[id]
 	if !ok || s.Owner != user {
@@ -546,13 +546,18 @@ func (l *Launcher) quit(ctx context.Context, user, id, reason, actor string) err
 		l.mu.Unlock()
 		return fmt.Errorf("quit session %s: %w", id, err)
 	}
-	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, reason) })
+	l.storeOp(ctx, "record quit", id, func(c context.Context) error { return l.store.End(c, id, reason, message) })
 	if l.opts.Activity != nil {
 		l.opts.Activity.Forget(id)
 	}
 	if actor != "" {
-		l.log.Info("session terminated", "session", id, "owner", user, "actor", actor)
-		l.recordAs(audit.SessionTerminate, user, actor, id)
+		// The message goes to the owner and the events table, never to the log.
+		l.log.Info("session terminated", "session", id, "owner", user, "actor", actor, "message", message != "")
+		if message != "" {
+			l.recordAs(audit.SessionTerminate, user, actor, id, "message", message)
+		} else {
+			l.recordAs(audit.SessionTerminate, user, actor, id)
+		}
 		return nil
 	}
 	l.log.Info("session quit", "session", id, "owner", user)

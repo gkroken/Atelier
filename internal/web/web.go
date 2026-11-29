@@ -251,6 +251,12 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case r.URL.Path == "/dismiss" && r.Method == http.MethodPost:
+		// Only the user's own notice: the store matches on the account too.
+		if err := f.o.Launcher.DismissNotice(r.Context(), acct.Name, r.FormValue("id")); err != nil {
+			f.o.Logger.Error("dismiss notice", "user", acct.Name, "err", err)
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case r.URL.Path == "/rename" && r.Method == http.MethodPost:
 		if err := f.o.Launcher.Rename(r.Context(), acct.Name, r.FormValue("id"), r.FormValue("name")); err != nil {
 			f.actionFailed(w, r, "be renamed", acct.Name, err)

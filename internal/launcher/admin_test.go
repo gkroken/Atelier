@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gkroken/Atelier/internal/audit"
 	"github.com/gkroken/Atelier/internal/ide"
@@ -55,8 +57,8 @@ func TestAdminDenied(t *testing.T) {
 		"get":           func(a string) error { _, err := l.AdminGet(ctx, a, bobID); return err },
 		"get own":       func(a string) error { _, err := l.AdminGet(ctx, a, aliceID); return err },
 		"suspend":       func(a string) error { return l.AdminSuspend(ctx, a, bobID) },
-		"terminate":     func(a string) error { return l.Terminate(ctx, a, bobID) },
-		"terminate own": func(a string) error { return l.Terminate(ctx, a, aliceID) },
+		"terminate":     func(a string) error { return l.Terminate(ctx, a, bobID, "") },
+		"terminate own": func(a string) error { return l.Terminate(ctx, a, aliceID, "") },
 	}
 	for name, call := range calls {
 		for _, actor := range []string{"alice", "bob", ""} {
@@ -105,7 +107,7 @@ func TestAdminActions(t *testing.T) {
 	if s, _ := l.Get("bob", bobID); s.State != StateSuspended || s.SuspendedBy != SuspendedByAdmin || st.recs[bobID].SuspendedBy != SuspendedByAdmin {
 		t.Errorf("after admin suspend: %+v", s)
 	}
-	if err := l.Terminate(ctx, "knut", aliceID); err != nil {
+	if err := l.Terminate(ctx, "knut", aliceID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := l.Get("alice", aliceID); ok || len(be.removed) != 1 {
@@ -128,7 +130,7 @@ func TestAdminActions(t *testing.T) {
 	if !sawSuspend || !sawTerminate {
 		t.Errorf("events: suspend %v, terminate %v: %+v", sawSuspend, sawTerminate, rec.events)
 	}
-	if err := l.Terminate(ctx, "knut", "nosuchsession"); !errors.Is(err, ErrNotFound) {
+	if err := l.Terminate(ctx, "knut", "nosuchsession", ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown session: %v", err)
 	}
 }
@@ -221,5 +223,72 @@ func TestAdminImages(t *testing.T) {
 	waitFor(t, cat, "r ready", func(by map[string]Image) bool { return by["r"].State == ImageReady })
 	if got := l.ImagesFor("rstudio"); len(got) != 1 || got[0].Name != "r" || !l.HasCatalogue() {
 		t.Errorf("ImagesFor(rstudio) = %+v", got)
+	}
+}
+
+// An administrator's message reaches the owner as a notice, cleaned, and in the
+// event; only the owner sees it and only the owner can dismiss it; a quit leaves none.
+func TestTerminateMessageAndNotice(t *testing.T) {
+	l, _, _, _, rec, aliceID, bobID := adminLauncher(t)
+	ctx := context.Background()
+	if err := l.Terminate(ctx, "knut", aliceID, "  Host maintenance\ttonight,\n\nplease save.  "); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Host maintenance tonight, please save."
+	ns, err := l.Notices(ctx, "alice")
+	if err != nil || len(ns) != 1 || ns[0].ID != aliceID || ns[0].Message != want || ns[0].IDE == "" {
+		t.Fatalf("alice's notices: %+v %v", ns, err)
+	}
+	if ns, _ := l.Notices(ctx, "bob"); len(ns) != 0 {
+		t.Errorf("bob sees alice's notice: %+v", ns)
+	}
+	var msg string
+	for _, e := range rec.all() {
+		if e.Kind == audit.SessionTerminate && e.Session == aliceID {
+			msg = e.Detail["message"]
+		}
+	}
+	if msg != want {
+		t.Errorf("event message %q", msg)
+	}
+	// Deny: bob can't dismiss alice's notice.
+	if err := l.DismissNotice(ctx, "bob", aliceID); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := l.Notices(ctx, "alice"); len(ns) != 1 {
+		t.Fatalf("bob dismissed alice's notice: %+v", ns)
+	}
+	if err := l.DismissNotice(ctx, "alice", aliceID); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := l.Notices(ctx, "alice"); len(ns) != 0 {
+		t.Errorf("dismissed, still shown: %+v", ns)
+	}
+	// A quit by the owner, and a terminate without a message: no message stored, and a
+	// quit gives no notice.
+	if err := l.Quit(ctx, "bob", bobID); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := l.Notices(ctx, "bob"); len(ns) != 0 {
+		t.Errorf("a quit gave a notice: %+v", ns)
+	}
+}
+
+func TestCleanMessage(t *testing.T) {
+	long := strings.Repeat("é", MaxMessage+20)
+	for _, c := range []struct{ in, want string }{
+		{"", ""},
+		{"   \n\t ", ""},
+		{"Back at 9", "Back at 9"},
+		{"a\x00b\x1b[31mc", "a b [31mc"},
+		{"one\r\ntwo   three", "one two three"},
+		{"bad \xff byte", "bad byte"},
+		{long, strings.Repeat("é", MaxMessage)},
+		{strings.Repeat("a", MaxMessage-1) + " b", strings.Repeat("a", MaxMessage-1)}, // no trailing space
+	} {
+		got := CleanMessage(c.in)
+		if got != c.want || utf8.RuneCountInString(got) > MaxMessage {
+			t.Errorf("CleanMessage(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }

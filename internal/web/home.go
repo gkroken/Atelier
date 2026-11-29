@@ -229,7 +229,8 @@ func (f *Front) home(w http.ResponseWriter, r *http.Request, user string) {
 	}
 	f.render(w, http.StatusOK, homePage, map[string]any{
 		"User": user, "Rows": len(sessions) > 0, "Running": running, "Suspended": suspended,
-		"Limits": f.limits(r, user, sessions), "IDEList": listWords(titles),
+		"Notices": f.notices(r, user),
+		"Limits":  f.limits(r, user, sessions), "IDEList": listWords(titles),
 		"Admin": f.isAdmin(r, user),
 	})
 }
@@ -285,4 +286,28 @@ func (f *Front) confirm(w http.ResponseWriter, r *http.Request, user, action str
 		data["Title"], data["Confirm"] = "Quit "+what+"?", "Quit session"
 	}
 	f.render(w, http.StatusOK, confirmPage, data)
+}
+
+// noticeView is one "an administrator ended your session" notice (ui-spec §5.2).
+type noticeView struct {
+	ID, Name, At, Message string
+}
+
+// notices is user's undismissed notices from the last day. If they can't be read,
+// the page goes on without them (logged): they matter less than the sessions.
+func (f *Front) notices(r *http.Request, user string) []noticeView {
+	ns, err := f.o.Launcher.Notices(r.Context(), user)
+	if err != nil {
+		f.o.Logger.Error("load notices", "user", user, "err", err)
+		return nil
+	}
+	var out []noticeView
+	for _, n := range ns {
+		name := n.Name
+		if name == "" {
+			name = f.definition(n.IDE).Title
+		}
+		out = append(out, noticeView{ID: n.ID, Name: name, At: f.when(n.Ended), Message: n.Message})
+	}
+	return out
 }

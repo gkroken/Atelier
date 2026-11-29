@@ -124,3 +124,40 @@ func TestSpanAndGB(t *testing.T) {
 		}
 	}
 }
+
+// Terminate with a message: the confirmation asks for it, the owner's home page shows
+// it (escaped) until they dismiss it, nobody else sees it, and only the owner's
+// dismiss counts.
+func TestTerminateMessageNotice(t *testing.T) {
+	_, admin, bob, bobID := adminEnv(t)
+	conf := admin.do("GET", mainOrigin+"/admin/terminate?id="+bobID, nil, nil).Body.String()
+	if !strings.Contains(conf, `name="message" maxlength="500"`) || !strings.Contains(conf, "Message to bob") {
+		t.Fatalf("the terminate confirmation has no message field: %s", conf[strings.Index(conf, "<main"):])
+	}
+	msg := `Host <b>maintenance</b> tonight, "save"`
+	if w := admin.do("POST", mainOrigin+"/admin/terminate", url.Values{"id": {bobID}, "message": {msg}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("terminate: %d", w.Code)
+	}
+	home := bob.do("GET", mainOrigin+"/", nil, nil).Body.String()
+	want := `An administrator ended <strong>Fake</strong> at `
+	escaped := `: “Host &lt;b&gt;maintenance&lt;/b&gt; tonight, &#34;save&#34;”`
+	if !strings.Contains(home, want) || !strings.Contains(home, escaped) || strings.Contains(home, "<b>maintenance") {
+		t.Fatalf("bob's notice: %s", home[strings.Index(home, "<main"):])
+	}
+	if strings.Contains(admin.do("GET", mainOrigin+"/", nil, nil).Body.String(), "An administrator ended") {
+		t.Error("alice sees bob's notice")
+	}
+	// Deny: alice (an admin, even) dismissing bob's notice changes nothing.
+	if w := admin.do("POST", mainOrigin+"/dismiss", url.Values{"id": {bobID}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("alice's dismiss: %d", w.Code)
+	}
+	if !strings.Contains(bob.do("GET", mainOrigin+"/", nil, nil).Body.String(), `id="n-`+bobID+`"`) {
+		t.Fatal("alice dismissed bob's notice")
+	}
+	if w := bob.do("POST", mainOrigin+"/dismiss", url.Values{"id": {bobID}}, nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("dismiss: %d", w.Code)
+	}
+	if strings.Contains(bob.do("GET", mainOrigin+"/", nil, nil).Body.String(), "An administrator ended") {
+		t.Error("the notice stayed after its owner dismissed it")
+	}
+}

@@ -64,10 +64,10 @@ func TestSessionsLifecycle(t *testing.T) {
 		{"back to an unknown state", func() error { return s.Unstop(c, sid, "ended") }, false},
 		{"back to running", func() error { return s.Unstop(c, sid, launcher.StateRunning) }, true},
 		{"stopping again", func() error { return s.Stopping(c, sid) }, true},
-		{"end", func() error { return s.End(c, sid, launcher.EndQuit) }, true},
-		{"end twice", func() error { return s.End(c, sid, launcher.EndQuit) }, false},
+		{"end", func() error { return s.End(c, sid, launcher.EndQuit, "") }, true},
+		{"end twice", func() error { return s.End(c, sid, launcher.EndQuit, "") }, false},
 		{"started after end", func() error { return s.Started(c, sid, "c1", "x") }, false},
-		{"unknown session", func() error { return s.End(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", launcher.EndQuit) }, false},
+		{"unknown session", func() error { return s.End(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", launcher.EndQuit, "") }, false},
 	}
 	since := live[0].Since
 	first := since
@@ -273,5 +273,68 @@ func TestSessionsKeepTheirFolder(t *testing.T) {
 	var null bool
 	if err := s.pool.QueryRow(c, `SELECT folder IS NULL FROM sessions WHERE id = $1`, home.ID).Scan(&null); err != nil || !null {
 		t.Errorf("no folder not NULL: %v %v", null, err)
+	}
+}
+
+// An administrator's end with a message gives the owner a notice until dismissed or a
+// day old; only the owner can dismiss it; a message goes with an admin end only.
+func TestNotices(t *testing.T) {
+	s := sessionsStore(t)
+	c := ctx(t)
+	ids := []string{"aaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccc"}
+	for _, id := range ids {
+		r := rec(id)
+		r.Name = "Thesis " + id[:1]
+		if err := s.Begin(c, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.End(c, ids[0], launcher.EndQuit, "not allowed"); err == nil {
+		t.Error("a message with a quit was stored")
+	}
+	if err := s.End(c, ids[0], launcher.EndAdmin, "Host maintenance tonight"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.End(c, ids[1], launcher.EndAdmin, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.End(c, ids[2], launcher.EndQuit, ""); err != nil {
+		t.Fatal(err)
+	}
+	ns, err := s.Notices(c, "alice", time.Now().Add(-24*time.Hour))
+	if err != nil || len(ns) != 2 {
+		t.Fatalf("Notices = %+v, %v (want the two admin ends)", ns, err)
+	}
+	byID := map[string]launcher.Notice{}
+	for _, n := range ns {
+		byID[n.ID] = n
+	}
+	if n := byID[ids[0]]; n.Message != "Host maintenance tonight" || n.Name != "Thesis a" || n.IDE != "rstudio" || time.Since(n.Ended) > time.Minute {
+		t.Errorf("notice with a message: %+v", n)
+	}
+	if n := byID[ids[1]]; n.Message != "" {
+		t.Errorf("notice without a message: %+v", n)
+	}
+	if ns, _ := s.Notices(c, "alice", time.Now().Add(time.Minute)); len(ns) != 0 {
+		t.Errorf("older than since, still listed: %+v", ns)
+	}
+	if ns, _ := s.Notices(c, "bob", time.Now().Add(-24*time.Hour)); len(ns) != 0 {
+		t.Errorf("bob sees alice's notices: %+v", ns)
+	}
+	// Deny: another account's dismiss changes nothing.
+	if err := s.DismissNotice(c, "bob", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := s.Notices(c, "alice", time.Now().Add(-24*time.Hour)); len(ns) != 2 {
+		t.Fatalf("bob's dismiss removed alice's notice: %+v", ns)
+	}
+	if err := s.DismissNotice(c, "alice", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := s.Notices(c, "alice", time.Now().Add(-24*time.Hour)); len(ns) != 1 || ns[0].ID != ids[1] {
+		t.Errorf("after dismissing one: %+v", ns)
+	}
+	if err := s.End(c, "zzzzzzzzzzzzzzzzzzzzzzzzzz", launcher.EndAdmin, strings.Repeat("x", 501)); err == nil {
+		t.Error("ending an unknown session worked")
 	}
 }

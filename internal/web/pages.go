@@ -103,7 +103,7 @@ background:color-mix(in srgb,var(--tint,var(--accent)) 13%,var(--raised));color:
 .notice.warn{background:#FCF6E6;border-color:#EAD9A6}
 .notice.err{background:var(--problem-soft);border-color:color-mix(in srgb,var(--problem) 30%,transparent);color:var(--text)}
 @media (prefers-color-scheme:dark){.notice.warn{background:#2E2814;border-color:#5C4E22}}
-.notice p{margin:0}.notice .ico{width:18px;height:18px;margin-top:1px;color:var(--accent)}
+.notice p{margin:0}.notice.ended p{flex:1}.notice form.dismiss{margin:-6px -8px -6px 0}.notice .ico{width:18px;height:18px;margin-top:1px;color:var(--accent)}
 .notice.err .ico{color:var(--problem)}.notice.warn .ico{color:var(--busy)}
 .badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600;
 background:var(--surface-2);color:var(--muted);border:1px solid var(--border)}
@@ -288,6 +288,8 @@ var signinPage = page("signin", "Sign in · Atelier", devBanner+`<main class="si
 var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 <div class="head"><h1>Your sessions</h1>{{template "count" .Limits}}
 <a class="button primary" href="/new">`+iconPlus+`New session</a></div>
+{{range .Notices}}<div class="notice warn ended" role="status" id="n-{{.ID}}">`+iconAlert+`<p>An administrator ended <strong>{{.Name}}</strong> at {{.At}}{{if .Message}}: “{{.Message}}”{{else}}.{{end}} Files in your home folder are unchanged.</p>
+<form method="post" action="/dismiss" class="dismiss"><input type="hidden" name="id" value="{{.ID}}"><button class="quiet">Dismiss</button></form></div>{{end}}
 {{template "capnotice" .Limits}}
 {{if not .Rows}}<div class="panel empty"><h2>No sessions yet</h2>
 <p>Start {{.IDEList}}. Your files in your home folder are available in every session.</p>
@@ -486,7 +488,8 @@ var adminConfirmPage = page("admin-confirm", "Administration · Atelier", bar+`<
 <div class="body">{{if eq .Action "suspend"}}<h1>Suspend “{{.Name}}” ({{.Owner}})?</h1>
 <p class="muted">Running code in it stops. {{.Owner}} can resume it, and will see it was suspended by an administrator.</p>
 {{else}}<h1>Terminate “{{.Name}}” ({{.Owner}})?</h1>
-<p class="muted">The session ends and can't be resumed. Files in {{.Owner}}'s home folder are kept; unsaved changes, variables in memory and running code are lost.</p>{{end}}</div>
+<p class="muted">The session ends and can't be resumed. Files in {{.Owner}}'s home folder are kept; unsaved changes, variables in memory and running code are lost.</p>
+<label class="field"><span>Message to {{.Owner}} <span class="opt">(optional)</span></span><input type="text" name="message" maxlength="{{.MaxMessage}}" placeholder="Host maintenance tonight, please save your work."><span class="meta">Shown on {{.Owner}}'s home page for a day.</span></label>{{end}}</div>
 <div class="foot"><a class="button" href="/admin/sessions" autofocus>Cancel</a>
 <button class="primary{{if eq .Action "terminate"}} danger{{end}}">{{if eq .Action "suspend"}}Suspend session{{else}}Terminate session{{end}}</button></div></form>
 </main>`)

@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gkroken/Atelier/internal/audit"
 )
@@ -83,12 +87,60 @@ func (l *Launcher) AdminSuspend(ctx context.Context, actor, id string) error {
 // Terminate ends any running or suspended session for an administrator, as the owner's
 // Quit does, recorded as ended by an admin with the admin as actor. Nothing in Atelier
 // lets an admin open, resume or start a user's session.
-func (l *Launcher) Terminate(ctx context.Context, actor, id string) error {
+func (l *Launcher) Terminate(ctx context.Context, actor, id, message string) error {
 	s, err := l.AdminGet(ctx, actor, id)
 	if err != nil {
 		return err
 	}
-	return l.quit(ctx, s.Owner, id, EndAdmin, actor)
+	return l.quit(ctx, s.Owner, id, EndAdmin, actor, CleanMessage(message))
+}
+
+// MaxMessage is the longest message an administrator can leave when terminating a
+// session, in characters (migration 0006 bounds it too).
+const MaxMessage = 500
+
+// CleanMessage is an administrator's message as stored and shown: control characters
+// (line breaks included) become spaces, runs of spaces one, trimmed, at most
+// MaxMessage characters. Empty: no message.
+func CleanMessage(m string) string {
+	var b strings.Builder
+	space, n := false, 0
+	for _, r := range m {
+		if unicode.IsControl(r) || unicode.IsSpace(r) || r == utf8.RuneError {
+			space = b.Len() > 0
+			continue
+		}
+		if n == MaxMessage {
+			break
+		}
+		if space {
+			if n+1 == MaxMessage {
+				break
+			}
+			b.WriteByte(' ')
+			n++
+			space = false
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String()
+}
+
+// NoticeFor is how long the owner's home page shows that an administrator ended one
+// of their sessions, unless they dismiss it first (ui-spec §5.2).
+const NoticeFor = 24 * time.Hour
+
+// Notices is user's sessions an administrator ended in the last NoticeFor that they
+// haven't dismissed, newest first.
+func (l *Launcher) Notices(ctx context.Context, user string) ([]Notice, error) {
+	return l.store.Notices(ctx, user, time.Now().Add(-NoticeFor))
+}
+
+// DismissNotice dismisses user's notice for session id. Another user's notice is left
+// as it is (the store matches on both).
+func (l *Launcher) DismissNotice(ctx context.Context, user, id string) error {
+	return l.store.DismissNotice(ctx, user, id)
 }
 
 // AdminImages returns the image catalogue with each image's state, for an

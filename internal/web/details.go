@@ -153,7 +153,11 @@ func timelineText(ev audit.Event) timelineEntry {
 		}
 		return timelineEntry{Text: "Quit" + by(ev.Account)}
 	case audit.SessionTerminate:
-		return timelineEntry{Text: "Terminated" + by(ev.Actor) + " (administrator)", Problem: true}
+		e := timelineEntry{Text: "Terminated" + by(ev.Actor) + " (administrator)", Problem: true}
+		if m := d["message"]; m != "" {
+			e.Detail = "Message to " + ev.Account + ": “" + m + "”"
+		}
+		return e
 	case audit.SessionAdopted:
 		return timelineEntry{Text: "Listed again after Atelier restarted"}
 	case audit.SessionEnded:

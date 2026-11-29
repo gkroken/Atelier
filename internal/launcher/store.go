@@ -34,10 +34,25 @@ type Store interface {
 	Resumed(ctx context.Context, id string) error
 	// Rename sets a live session's name ("" clears it).
 	Rename(ctx context.Context, id, name string) error
-	// End records that the session is over, and why (one of the End* reasons).
-	End(ctx context.Context, id, reason string) error
+	// End records that the session is over, and why (one of the End* reasons), with
+	// the administrator's message to its owner (EndAdmin only; empty: none).
+	End(ctx context.Context, id, reason, message string) error
+	// Notices returns account's sessions an administrator ended after since and whose
+	// notice the account hasn't dismissed, newest first; DismissNotice dismisses one,
+	// only if it is account's own (otherwise it does nothing).
+	Notices(ctx context.Context, account string, since time.Time) ([]Notice, error)
+	DismissNotice(ctx context.Context, account, id string) error
 	// Live returns every session not yet ended, oldest first.
 	Live(ctx context.Context) ([]Record, error)
+}
+
+// Notice is a session an administrator ended, as its owner is told (ui-spec §5.2).
+type Notice struct {
+	ID      string
+	Name    string // as the user named it; empty: none
+	IDE     string // ide.Definition name
+	Ended   time.Time
+	Message string // from the administrator; empty: none
 }
 
 // Why a session ended (sessions.end_reason).
@@ -84,14 +99,16 @@ type MemStore struct {
 	mu   sync.Mutex
 	recs map[string]*Record
 	// Ended records the reason each ended session ended, by ID.
-	ended map[string]string
+	ended   map[string]string
+	notices map[string]*memNotice // admin-ended sessions, by ID
+
 	// Fail, when set, is returned by every call, as from an unreachable database.
 	Fail error
 }
 
 // NewMemStore returns an empty MemStore.
 func NewMemStore() *MemStore {
-	return &MemStore{recs: map[string]*Record{}, ended: map[string]string{}}
+	return &MemStore{recs: map[string]*Record{}, ended: map[string]string{}, notices: map[string]*memNotice{}}
 }
 
 func (m *MemStore) Begin(_ context.Context, r Record) error {
@@ -165,17 +182,58 @@ func (m *MemStore) Resumed(_ context.Context, id string) error {
 	return m.move(id, StateRunning, StateRunning, nil)
 }
 
-func (m *MemStore) End(_ context.Context, id, reason string) error {
+type memNotice struct {
+	Notice
+	owner     string
+	dismissed bool
+}
+
+func (m *MemStore) End(_ context.Context, id, reason, message string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.Fail != nil {
 		return m.Fail
 	}
-	if _, ok := m.recs[id]; !ok {
+	r, ok := m.recs[id]
+	if !ok {
 		return fmt.Errorf("session %s: not live", id)
+	}
+	if message != "" && reason != EndAdmin {
+		return fmt.Errorf("session %s: a message only goes with an administrator's end", id)
 	}
 	delete(m.recs, id)
 	m.ended[id] = reason
+	if reason == EndAdmin {
+		m.notices[id] = &memNotice{Notice: Notice{ID: id, Name: r.Name, IDE: r.IDE, Ended: time.Now(), Message: message}, owner: r.Owner}
+	}
+	return nil
+}
+
+func (m *MemStore) Notices(_ context.Context, account string, since time.Time) ([]Notice, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return nil, m.Fail
+	}
+	var out []Notice
+	for _, n := range m.notices {
+		if n.owner == account && !n.dismissed && n.Ended.After(since) {
+			out = append(out, n.Notice)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ended.After(out[j].Ended) })
+	return out, nil
+}
+
+func (m *MemStore) DismissNotice(_ context.Context, account, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	if n := m.notices[id]; n != nil && n.owner == account {
+		n.dismissed = true
+	}
 	return nil
 }
 

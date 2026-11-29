@@ -125,6 +125,15 @@ a database dump can't be replayed as sign-ins.
   pgx's own pool; forge uses it. Approved by the user (Q2, 2026-11-28).
 - PostgreSQL 14 or newer (Ubuntu 22.04's), tested against 16.
 
+Since 0001, each approved by the user before it was written:
+
+| Migration | Adds | Approved |
+|---|---|---|
+| 0002, 0003 | rows before containers; the sign-in's account ID | with #3 |
+| 0004 | `sessions.name`, `sessions.suspended_by` | 2026-11-28 |
+| 0005 | `sessions.folder` | 2026-11-28 |
+| 0006 | `sessions.end_message` (an admin's message on terminate, ≤ 500 characters, admin ends only) and `sessions.notice_dismissed_at` (the owner dismissed the 24 h notice) | 2026-11-29 |
+
 ## Reconciling after a crash (the #3 done-criterion)
 
 Implemented in `launcher.Reconcile` (on the `launcher.Store` interface, which

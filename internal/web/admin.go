@@ -47,7 +47,7 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 	case r.URL.Path == "/admin/suspend" && r.Method == http.MethodPost:
 		f.adminDone(w, r, user, "suspend", f.o.Launcher.AdminSuspend(r.Context(), user, r.FormValue("id")))
 	case r.URL.Path == "/admin/terminate" && r.Method == http.MethodPost:
-		f.adminDone(w, r, user, "terminate", f.o.Launcher.Terminate(r.Context(), user, r.FormValue("id")))
+		f.adminDone(w, r, user, "terminate", f.o.Launcher.Terminate(r.Context(), user, r.FormValue("id"), r.FormValue("message")))
 	default:
 		http.NotFound(w, r)
 	}
@@ -152,6 +152,7 @@ func (f *Front) adminConfirm(w http.ResponseWriter, r *http.Request, user, actio
 	}
 	f.render(w, http.StatusOK, adminConfirmPage, map[string]any{
 		"User": user, "Admin": true, "Tab": "sessions", "Action": action, "ID": s.ID, "Name": name, "Owner": s.Owner,
+		"MaxMessage": launcher.MaxMessage,
 	})
 }
 

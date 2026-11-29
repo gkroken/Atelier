@@ -114,7 +114,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 				}
 			}
 			if l.remove(ctx, sid, c.ID) {
-				l.storeOp(ctx, "record quit", sid, func(c context.Context) error { return l.store.End(c, sid, EndQuit) })
+				l.storeOp(ctx, "record quit", sid, func(c context.Context) error { return l.store.End(c, sid, EndQuit, "") })
 				l.record(audit.SessionQuit, r.Owner, sid, "finished_at_startup", "true")
 				settled[sid] = true
 				finished++
@@ -155,7 +155,7 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 			reason = EndOrphan // found, but not resumable
 		}
 		id := r.ID
-		l.storeOp(ctx, "record session ended", id, func(c context.Context) error { return l.store.End(c, id, reason) })
+		l.storeOp(ctx, "record session ended", id, func(c context.Context) error { return l.store.End(c, id, reason, "") })
 		l.record(audit.SessionEnded, r.Owner, id, "reason", reason, "at", "startup")
 		ended++
 	}

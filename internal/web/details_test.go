@@ -138,6 +138,14 @@ func TestTimelineText(t *testing.T) {
 	}
 }
 
+// A terminate with a message shows it as the entry's detail, addressed to the owner.
+func TestTimelineTerminateMessage(t *testing.T) {
+	got := timelineText(audit.Event{Kind: audit.SessionTerminate, Actor: "knut", Account: "bob", Detail: map[string]string{"message": "Back at 9"}})
+	if got.Text != "Terminated by knut (administrator)" || got.Detail != "Message to bob: “Back at 9”" {
+		t.Errorf("%+v", got)
+	}
+}
+
 // A session the owner suspended reads "by the owner" on the admin pages, never "by
 // you" (which there would mean the admin).
 func TestAdminPagesSayByTheOwner(t *testing.T) {

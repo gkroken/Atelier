@@ -236,6 +236,24 @@ with sync_playwright() as p:
     code, out = docker("exec", container(b1), "cat", f"{homes}/bob/work.txt")
     check("bob's files are intact after suspend and resume", out == "kept", out)
 
+    # Alice terminates bob's session with a message; bob's home page tells him, once,
+    # until he dismisses it.
+    apg.goto(f"{main}/admin/terminate?id={b1}")
+    apg.fill("input[name=message]", "Host maintenance tonight, please save your work.")
+    apg.click("button:has-text('Terminate session')")
+    for _ in range(60):
+        if container(b1) == "":
+            break
+        time.sleep(1)
+    check("an admin terminate removes bob's container", container(b1) == "")
+    bpg.goto(main + "/")
+    notice = bpg.inner_text(f"#n-{b1}") if bpg.locator(f"#n-{b1}").count() else ""
+    check("bob's home page says an administrator ended it, with the message",
+          "An administrator ended" in notice and "Host maintenance tonight, please save your work." in notice, notice)
+    bpg.click(f"#n-{b1} button:has-text('Dismiss')")
+    bpg.goto(main + "/")
+    check("bob dismisses the notice and it stays gone", bpg.locator(f"#n-{b1}").count() == 0)
+
     # Quit ends alice's sessions and leaves no containers.
     for sid in (a1, a2, a3):
         r = post(actx, "/quit", {"id": sid})

@@ -239,8 +239,8 @@ Dependency-ordered. Each item lists what "done" means.
   read-only, with Check a user from the launcher's own Grant; the config source line.
   Session details (/admin/sessions/<id>) with the timeline from the events table.
   2026-11-29: CPU (5-min average) and memory against the session's size on its
-  details, read once a minute for every running session. Left: the terminate message
-  and the owner's notice; image details; the last output lines (a user's output may
+  details, read once a minute for every running session. The terminate message and
+  the owner's notice (migration 0006). Left: image details; the last output lines (a user's output may
   hold secrets: ask first).)
 - [x] **#8 Smoke script** for the Definition of Done, two users, deny cases. (Done
   2026-11-29: scripts/smoke.sh, 39 checks. A stand-in server in Docker (ubuntu:24.04,

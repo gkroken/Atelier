@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -107,14 +108,48 @@ func (s *Sessions) Resumed(ctx context.Context, id string) error {
 
 // End implements launcher.Store. The row stays, as history (pruned after the
 // retention period).
-func (s *Sessions) End(ctx context.Context, id, reason string) error {
-	tag, err := s.pool.Exec(ctx, `UPDATE sessions SET state = 'ended', state_since = now(), ended_at = now(), end_reason = $2
-		WHERE id = $1 AND state <> 'ended'`, id, reason)
+func (s *Sessions) End(ctx context.Context, id, reason, message string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE sessions SET state = 'ended', state_since = now(), ended_at = now(), end_reason = $2,
+		end_message = NULLIF($3, '')
+		WHERE id = $1 AND state <> 'ended'`, id, reason, message)
 	if err != nil {
 		return fmt.Errorf("session %s: end: %w", id, err)
 	}
 	if tag.RowsAffected() != 1 {
 		return fmt.Errorf("session %s: not live", id)
+	}
+	return nil
+}
+
+// Notices implements launcher.Store.
+func (s *Sessions) Notices(ctx context.Context, account string, since time.Time) ([]launcher.Notice, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, coalesce(name, ''), ide, ended_at, coalesce(end_message, '')
+		FROM sessions WHERE account = $1 AND end_reason = 'admin' AND notice_dismissed_at IS NULL AND ended_at > $2
+		ORDER BY ended_at DESC, id`, account, since)
+	if err != nil {
+		return nil, fmt.Errorf("notices for %s: %w", account, err)
+	}
+	defer rows.Close()
+	var out []launcher.Notice
+	for rows.Next() {
+		var n launcher.Notice
+		if err := rows.Scan(&n.ID, &n.Name, &n.IDE, &n.Ended, &n.Message); err != nil {
+			return nil, fmt.Errorf("notices for %s: %w", account, err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("notices for %s: %w", account, err)
+	}
+	return out, nil
+}
+
+// DismissNotice implements launcher.Store. The account is part of the match: another
+// account's notice is left as it is.
+func (s *Sessions) DismissNotice(ctx context.Context, account, id string) error {
+	if _, err := s.pool.Exec(ctx, `UPDATE sessions SET notice_dismissed_at = now()
+		WHERE id = $1 AND account = $2 AND end_reason = 'admin' AND notice_dismissed_at IS NULL`, id, account); err != nil {
+		return fmt.Errorf("session %s: dismiss notice: %w", id, err)
 	}
 	return nil
 }
