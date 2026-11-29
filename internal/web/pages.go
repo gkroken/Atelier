@@ -373,7 +373,7 @@ var confirmPage = page("confirm", "{{.Title}} · Atelier", bar+`<main class="nar
 </main>`)
 
 var suspendedPage = page("suspended", "Suspended · Atelier", devBanner+`<main class="narrow">
-<form method="post" action="/resume" class="dialog confirm"><input type="hidden" name="id" value="{{.ID}}">
+<form method="post" action="/resume" class="dialog confirm"><input type="hidden" name="id" value="{{.ID}}">{{if .To}}<input type="hidden" name="to" value="{{.To}}">{{end}}
 <div class="body"><h1>{{.IDE}} is suspended</h1>
 <p class="muted">Its files are safe. Resuming takes about as long as starting a session.</p></div>
 <div class="foot"><a class="button" href="/">Back to Atelier</a><button class="primary" autofocus>Resume</button></div></form></main>`)

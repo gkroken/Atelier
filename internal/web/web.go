@@ -281,7 +281,10 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			f.actionFailed(w, r, "resume", acct.Name, err)
 			return
 		}
-		http.Redirect(w, r, "/open/"+id, http.StatusSeeOther)
+		// A deep link the suspended page carried lands where it pointed once resumed;
+		// checked again here, since a form field is the client's to change.
+		to, _ := sessionTo(r.FormValue("to"))
+		http.Redirect(w, r, "/open/"+id+query("to", to), http.StatusSeeOther)
 	case strings.HasPrefix(r.URL.Path, "/open/") && r.Method == http.MethodGet:
 		id := strings.TrimPrefix(r.URL.Path, "/open/")
 		s, ok := f.owned(acct.Name, id)
@@ -290,8 +293,10 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			return
 		}
 		if s.State == launcher.StateSuspended {
-			// A GET changes nothing: the page asks for the resume (a POST).
-			f.render(w, http.StatusOK, suspendedPage, map[string]any{"ID": s.ID, "IDE": f.definition(s.IDE).Title})
+			// A GET changes nothing: the page asks for the resume (a POST), carrying a
+			// checked deep link along.
+			to, _ := sessionTo(r.URL.Query().Get("to"))
+			f.render(w, http.StatusOK, suspendedPage, map[string]any{"ID": s.ID, "IDE": f.definition(s.IDE).Title, "To": to})
 			return
 		}
 		// A deep link (?to=, from the sessions host or through sign-in) lands where it

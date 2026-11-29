@@ -112,3 +112,57 @@ func TestSuspendThatCantSaveSaysSo(t *testing.T) {
 		t.Errorf("resume while running: %d", w.Code)
 	}
 }
+
+// A deep link to a suspended session survives the resume: the suspended page carries
+// it, and Resume lands where it pointed.
+func TestResumeKeepsTheDeepLink(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	b.signIn("alice", "pw-a")
+	id := e.start(b)
+	b.open(id)
+	b.do("POST", mainOrigin+"/suspend", url.Values{"id": {id}}, nil)
+
+	to := "proxy/3689/?x=1"
+	open := "/open/" + id + "?to=" + url.QueryEscape(to)
+	if w := b.do("GET", sessOrigin+"/s/"+id+"/"+to, nil, nil); w.Header().Get("Location") != mainOrigin+open {
+		t.Fatalf("suspended deep link: %d %q, want %q", w.Code, w.Header().Get("Location"), mainOrigin+open)
+	}
+	w := b.do("GET", mainOrigin+open, nil, nil)
+	if field := `name="to" value="proxy/3689/?x=1"`; w.Code != 200 || !strings.Contains(w.Body.String(), field) {
+		t.Fatalf("suspended page has no %s: %d %s", field, w.Code, w.Body)
+	}
+	w = b.do("POST", mainOrigin+"/resume", url.Values{"id": {id}, "to": {to}}, nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != open {
+		t.Fatalf("resume: %d %q, want %q", w.Code, w.Header().Get("Location"), open)
+	}
+	if got := b.enter(open); got != "/s/"+id+"/"+to {
+		t.Errorf("landed on %q", got)
+	}
+}
+
+// Deny cases: a "to" that could leave the session is neither put on the suspended
+// page nor kept by Resume, which lands on the session's front page; bob still can't
+// resume alice's session with one.
+func TestResumeDeepLinkStaysInTheSession(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	b.signIn("alice", "pw-a")
+	id := e.start(b)
+	other := e.start(b)
+	bob := e.browser()
+	bob.signIn("bob", "pw-b")
+	for _, to := range []string{"../" + other + "/", "%2e%2e/" + other + "/", "/s/" + other + "/", "//evil.test/", "https://evil.test/", "javascript:alert(1)", "a\\b", "a\nb"} {
+		b.do("POST", mainOrigin+"/suspend", url.Values{"id": {id}}, nil)
+		if w := b.do("GET", mainOrigin+"/open/"+id+"?to="+url.QueryEscape(to), nil, nil); strings.Contains(w.Body.String(), `name="to"`) {
+			t.Errorf("to %q: on the suspended page: %s", to, w.Body)
+		}
+		if w := bob.do("POST", mainOrigin+"/resume", url.Values{"id": {id}, "to": {to}}, nil); w.Code != http.StatusNotFound {
+			t.Errorf("to %q: bob resumes alice's session: %d", to, w.Code)
+		}
+		w := b.do("POST", mainOrigin+"/resume", url.Values{"id": {id}, "to": {to}}, nil)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/open/"+id {
+			t.Errorf("to %q: resume went to %q, want /open/%s", to, w.Header().Get("Location"), id)
+		}
+	}
+}
