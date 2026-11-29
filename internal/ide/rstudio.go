@@ -84,6 +84,13 @@ done`},
 	// Proven by TestLiveRStudioSuspendKeepsTheWorkspace (an R variable survives).
 	// Open, unsaved source documents are not yet tested, so not claimed.
 	SuspendKeeps: "Your R environment (the variables and loaded data) is saved and restored.",
+	// Idle (docs/design/idle.md, measured 2026-11-29): with the tab open and nothing
+	// running, the client only long-polls for events (every 10 s) and refreshes its
+	// credentials; everything a user does is an /rpc/ call, or terminal data on a
+	// websocket, which always counts. Idle CPU ~0.003 cores. TestLiveRStudioIdle.
+	IdleSuspend:    true,
+	Background:     []string{"/events/get_events", "/auth-update-credentials"},
+	KeepaliveBytes: 0,
 }
 
 func init() { register(RStudio) }

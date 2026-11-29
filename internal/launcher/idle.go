@@ -17,12 +17,17 @@ type ActivitySource interface {
 	Forget(id string)
 }
 
-// The idle rule's constants (docs/design/idle.md).
-const (
-	idleTick = time.Minute
-	// cpuWindow is what CPU use is averaged over; busyCores is busy, as an absolute
-	// amount (0.05 cores = 50 ms of CPU a second), whatever the host or the limit.
+// The idle rule's timing (docs/design/idle.md); variables only so the live test can
+// run the rule in seconds.
+var (
+	idleEvery = time.Minute
+	// cpuWindow is what CPU use is averaged over.
 	cpuWindow = 5 * time.Minute
+)
+
+const (
+	// busyCores is busy, as an absolute amount (0.05 cores = 50 ms of CPU a second),
+	// whatever the host or the limit.
 	busyCores = 0.05
 	// Reading CPU: this many containers at once, each bounded.
 	cpuReaders     = 8
@@ -49,7 +54,7 @@ func (l *Launcher) RunIdle(ctx context.Context) {
 	if l.opts.IdleTimeout <= 0 || l.opts.Activity == nil {
 		return
 	}
-	t := time.NewTicker(idleTick)
+	t := time.NewTicker(idleEvery)
 	defer t.Stop()
 	for {
 		select {

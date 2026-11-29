@@ -198,8 +198,10 @@ Dependency-ordered. Each item lists what "done" means.
   activity record (requests outside the definition's Background, websocket data from
   the browser above KeepaliveBytes a minute), CPU from Docker stats averaged over
   5 min against 0.05 cores, suspend through the save step, session_idle_skipped when
-  it fails. Left: 5b, measure each IDE and set IdleSuspend; 5c, Keep running and the
-  idle line in the UI. Started early while #3 waited
+  it fails. 5b: measured live (docs/design/idle.md, "Measured"); on for RStudio only,
+  with TestLiveRStudioIdle. VS Code and JupyterLab stay off: no save step, and their
+  traffic can't separate use from idle (needs their save steps, and Jupyter's own
+  last_activity). Left: 5c, Keep running and the idle line in the UI. Started early while #3 waited
   on the user: sessions run under Docker's init, so a stop signal reaches the IDE and
   orphans are reaped; quitting removes the per-session data folder through the
   definition's Cleanup, run in the container as the user; neither yet checked with the

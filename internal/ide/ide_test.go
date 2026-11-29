@@ -43,6 +43,20 @@ func TestDefinitionsAreComplete(t *testing.T) {
 			if !strings.HasPrefix(d.Health.Path, "/") || d.Health.MaxStatus < 200 || d.Health.MaxStatus > 499 {
 				t.Errorf("health check %+v", d.Health)
 			}
+			// The idle timer suspends without anyone there to see what is lost, so only
+			// through a save step (docs/design/idle.md), and only with the IDE's own polling
+			// measured: Background paths are relative to the session root.
+			if d.IdleSuspend && len(d.Suspend) == 0 {
+				t.Error("IdleSuspend without a Suspend step: an idle suspend would lose the session's work")
+			}
+			for _, b := range d.Background {
+				if !strings.HasPrefix(b, "/") || len(b) < 2 {
+					t.Errorf("Background %q: want a path under the session root", b)
+				}
+			}
+			if d.KeepaliveBytes < 0 {
+				t.Errorf("KeepaliveBytes %d", d.KeepaliveBytes)
+			}
 		})
 	}
 }

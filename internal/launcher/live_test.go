@@ -66,7 +66,9 @@ func (a asUser) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func browser(t *testing.T, user string) *http.Client {
 	jar, _ := cookiejar.New(nil)
-	return &http.Client{Jar: jar, Timeout: 30 * time.Second, Transport: asUser{user, http.DefaultTransport}}
+	// 2 minutes: RStudio's first client_init waits on an HTTPS request from the container,
+	// which stalls for about 60 s on a host whose MTU is smaller than Docker's bridge.
+	return &http.Client{Jar: jar, Timeout: 2 * time.Minute, Transport: asUser{user, http.DefaultTransport}}
 }
 
 // TestLiveRStudioThroughTheProxy starts RStudio with the launcher and uses it the way a

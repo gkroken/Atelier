@@ -130,6 +130,42 @@ each run long enough to cover several windows with a short test timeout:
    cores, tab closed: never suspends. A unit test also checks that the busy decision
    doesn't depend on the host's core count or the session's limit (atelier-0369a0a-F1).
 
+### Measured, 2026-11-29 (spine #5b)
+
+Ten minutes idle with the tab open in headless Chromium, then three minutes of light
+typing; a 1-CPU profile; rocker/rstudio:4.5, codercom/code-server:4.145.2,
+quay.io/jupyter/minimal-notebook:lab-4.6.5.
+
+| IDE | Idle requests (per 10 min) | Websocket from the browser | Idle CPU | Result |
+|---|---|---|---|---|
+| RStudio | `POST /events/get_events` ×60, `/auth-update-credentials` ×1 | none | 0.003 cores | **on** |
+| VS Code | none | ~5.2 KB/min, spikes to 12 KB | 0.021 cores | off |
+| JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | none idle | 0.047 cores | off |
+
+- **RStudio** is on: `Background` is its event long-poll and its credential refresh;
+  everything a user does is an `/rpc/` call or a terminal websocket, and any terminal
+  data counts (`KeepaliveBytes` 0). `TestLiveRStudioIdle` covers items 2-4 above
+  with the timing shrunk: a quiet session suspends through the save step, an R loop on
+  one core never does, and R waiting in `Sys.sleep` makes the save step refuse.
+  **Found (atelier-0369a0a-N1):** rserver keeps the refused request, and once R is
+  idle it suspends the R session to disk on its own, inside the running container.
+  RStudio has no way to withdraw the request and no reliable busy flag to check before
+  asking (`properites/executing` stays "1" after R finishes). Accepted: this is what
+  RStudio's own idle timeout (`session-timeout-minutes`, documented default 120,
+  suspending) does anyway; the workspace is saved and the next page load restores it,
+  which the live test checks; what is lost is live connections, as with any suspend.
+  The manual Suspend button behaves the same when R is busy.
+- **VS Code** stays off. Its browser sends protocol acknowledgements whenever the
+  server talks, so one typed terminal command a minute (6.2-6.4 KB) can't be told from
+  idle noise; telling them apart would mean reading VS Code's protocol, IDE-specific
+  code in the proxy (ADR-0008). And it has no save step yet: an idle suspend would
+  drop terminals and unsaved editors with nobody there to see it.
+- **JupyterLab** stays off. Its file browser polls the folder it shows, under the same
+  `/api/contents/` paths as opening and saving a file, so no path prefix separates
+  polling from use; an open tab alone keeps its CPU at the 0.05 bar; and it has no save
+  step, so the kernel's state would be lost. Jupyter Server's own `last_activity`
+  (`/api/status`) is the likely route, once its save step exists.
+
 ## Decisions taken in this proposal (for the product)
 
 - Background polling and heartbeats don't count as activity (approved by the user,

@@ -67,6 +67,7 @@ type Definition struct {
 	// Idle detection (docs/design/idle.md). IdleSuspend turns the idle timer on for
 	// this IDE; it stays false until a live validation has measured the IDE's
 	// background traffic and CPU and set the two fields below from what it found.
+	// It needs a Suspend step: nobody is there to see what an idle suspend loses.
 	IdleSuspend bool
 	// Background are path prefixes, relative to the session's root like Health.Path,
 	// of requests the IDE makes on its own (its polling): they aren't user activity.
