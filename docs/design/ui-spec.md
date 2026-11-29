@@ -581,7 +581,12 @@ now."); permission denied (§4.3).
   chart.
 - *Timeline:* events for this session ("Started by isolberg", "Suspended after 4 h idle",
   "Resumed", "Start failed: IDE didn't respond within 60 s").
-- *Technical details* (disclosure): last 50 lines of output; container ID.
+- *Technical details* (disclosure): container ID; and, only when
+  `admin.showSessionOutput` is on in atelier.yaml (off by default, the user's decision
+  of 2026-11-29: output can hold what the user printed, secrets included), a link to
+  the last 50 lines of output (`/admin/sessions/<id>/output`), with escape codes and
+  control characters removed. Each view is a `session_output_viewed` event with the
+  admin as actor, shown on the timeline as "Output viewed by knilsen".
 
 **Suspend** confirm: "Suspend *Cohort survival models* (isolberg)? Running code in it
 stops. The owner can resume it." → *Suspend session*.
@@ -603,6 +608,8 @@ the notice described in §5.2.
    dashboard.
 3. No control on this page opens the IDE or exposes the session's URL as a link.
 4. A changed profile since start is flagged.
+5. With `admin.showSessionOutput` off, there is no output link and the output page is
+   404; with it on, only administrators can open it, and every view is recorded.
 
 ### 6.3 Image catalogue (`/admin/images`)
 

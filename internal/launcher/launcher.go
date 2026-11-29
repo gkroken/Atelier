@@ -111,6 +111,9 @@ type Options struct {
 	// KeepRunningMax is how long Keep running lasts once turned on (limits.keepRunningMax);
 	// 0: not offered.
 	KeepRunningMax time.Duration
+	// ShowOutput lets administrators read a session's last lines of output
+	// (admin.showSessionOutput); off by default.
+	ShowOutput bool
 }
 
 // Launcher manages sessions on one backend.

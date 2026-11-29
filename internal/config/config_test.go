@@ -280,3 +280,22 @@ func compareSchema(t *testing.T, path string, s map[string]any, typ reflect.Type
 		}
 	}
 }
+
+// admin.showSessionOutput is off unless set, and the schema's strictness doesn't
+// reject it.
+func TestShowSessionOutput(t *testing.T) {
+	c, err := Load([]byte(minimal+"admin:\n  groups: [atelier-admins]\n"), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Admin.ShowSessionOutput {
+		t.Error("on by default")
+	}
+	c, err = Load([]byte(minimal+"admin:\n  groups: [atelier-admins]\n  showSessionOutput: true\n"), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Admin.ShowSessionOutput {
+		t.Error("showSessionOutput: true read as off")
+	}
+}

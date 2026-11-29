@@ -13,7 +13,7 @@ RStudio and JupyterLab; #4 and #7 nearly done. The user approved on 2026-11-29: 
 0006 for the terminate message and the owner's notice; a session column for Keep
 running; admins seeing a session's last output lines only behind an atelier.yaml
 setting, off by default; and answered the open questions (§7). **NEXT, in order:** the
-terminate message and notice (0006); Keep running; the output-lines setting; the example
+terminate message and notice (0006, done); Keep running (done); the output-lines setting (done); the example
 config for a medium host and images/ Dockerfiles; then a VS Code extension that reports
 real typing and clicks, so VS Code's idle suspension can be switched on. Keycloak and
 SSSD in containers stand in for the real OIDC and SSSD checks; the bare-metal firewall
@@ -240,8 +240,8 @@ Dependency-ordered. Each item lists what "done" means.
   Session details (/admin/sessions/<id>) with the timeline from the events table.
   2026-11-29: CPU (5-min average) and memory against the session's size on its
   details, read once a minute for every running session. The terminate message and
-  the owner's notice (migration 0006). Left: image details; the last output lines (a user's output may
-  hold secrets: ask first).)
+  the owner's notice (migration 0006). The last 50 lines of a session's output, behind
+  admin.showSessionOutput (off by default; every view recorded). Left: image details.)
 - [x] **#8 Smoke script** for the Definition of Done, two users, deny cases. (Done
   2026-11-29: scripts/smoke.sh, 39 checks. A stand-in server in Docker (ubuntu:24.04,
   the host's network and Docker) with real accounts alice and bob signing in through

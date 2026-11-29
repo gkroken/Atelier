@@ -3,6 +3,7 @@ package docker
 import (
 	"archive/tar"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -584,5 +585,38 @@ func TestUsage(t *testing.T) {
 	}
 	if _, err := b.Usage(context.Background(), "gone"); err == nil {
 		t.Error("a missing container read as zero use")
+	}
+}
+
+// Output asks for the last lines of both streams and takes apart Docker's framing
+// when there's no TTY; a TTY container's log comes as it is.
+func TestOutput(t *testing.T) {
+	f, b := newFake(t)
+	frame := func(stream byte, s string) []byte {
+		h := []byte{stream, 0, 0, 0, 0, 0, 0, 0}
+		binary.BigEndian.PutUint32(h[4:], uint32(len(s)))
+		return append(h, s...)
+	}
+	mux := append(append(frame(1, "listening on 8787\n"), frame(2, "warning: x\n")...), frame(1, "trunc")[:10]...)
+	f.handlers["GET /containers/c1/logs?stdout=1&stderr=1&tail=50"] = func(w http.ResponseWriter, _ []byte) {
+		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+		w.Write(mux)
+	}
+	f.handlers["GET /containers/tty/logs?stdout=1&stderr=1&tail=50"] = func(w http.ResponseWriter, _ []byte) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		io.WriteString(w, "plain\n")
+	}
+	got, err := b.Output(context.Background(), "c1", 50)
+	if err != nil || string(got) != "listening on 8787\nwarning: x\ntr" {
+		t.Errorf("Output = %q, %v", got, err)
+	}
+	if got, err := b.Output(context.Background(), "tty", 50); err != nil || string(got) != "plain\n" {
+		t.Errorf("tty Output = %q, %v", got, err)
+	}
+	if _, err := b.Output(context.Background(), "gone", 50); err == nil {
+		t.Error("a missing container gave output")
+	}
+	if !strings.Contains(strings.Join(f.callList(), " "), "GET /containers/c1/logs") {
+		t.Errorf("calls %v", f.callList())
 	}
 }

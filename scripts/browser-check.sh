@@ -66,6 +66,7 @@ database:
   url: postgres://atelier@127.0.0.1:$dbport/atelier?sslmode=disable
 admin:
   groups: ["$(id -gn)"]
+  showSessionOutput: true
 limits:
   sessions: 2
   profiles:

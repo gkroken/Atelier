@@ -34,6 +34,8 @@ func (f *Front) admin(w http.ResponseWriter, r *http.Request, user string) {
 		http.Redirect(w, r, "/admin/sessions", http.StatusSeeOther)
 	case r.URL.Path == "/admin/sessions" && get:
 		f.adminSessions(w, r, user)
+	case strings.HasPrefix(r.URL.Path, "/admin/sessions/") && strings.HasSuffix(r.URL.Path, "/output") && get:
+		f.adminOutput(w, r, user, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/admin/sessions/"), "/output"))
 	case strings.HasPrefix(r.URL.Path, "/admin/sessions/") && get:
 		f.adminSession(w, r, user, strings.TrimPrefix(r.URL.Path, "/admin/sessions/"))
 	case r.URL.Path == "/admin/access" && get:
@@ -325,4 +327,29 @@ func gb(b int64) string {
 		return strconv.FormatInt(b>>20, 10) + " MB"
 	}
 	return strconv.FormatInt(b>>30, 10) + " GB"
+}
+
+// adminOutput renders /admin/sessions/<id>/output: the session's last lines of output,
+// when admin.showSessionOutput is on (404 otherwise, as if the page weren't there).
+func (f *Front) adminOutput(w http.ResponseWriter, r *http.Request, user, id string) {
+	if !f.o.Launcher.OutputEnabled() {
+		http.NotFound(w, r)
+		return
+	}
+	s, err := f.o.Launcher.AdminGet(r.Context(), user, id)
+	if err != nil {
+		f.adminDone(w, r, user, "show output of", err)
+		return
+	}
+	lines, err := f.o.Launcher.AdminOutput(r.Context(), user, id)
+	if err != nil {
+		f.adminDone(w, r, user, "show output of", err)
+		return
+	}
+	name := f.definition(s.IDE).Title
+	if s.Name != "" {
+		name = s.Name
+	}
+	f.render(w, http.StatusOK, adminOutputPage, map[string]any{"User": user, "Admin": true, "Tab": "sessions",
+		"ID": s.ID, "Name": name, "Owner": s.Owner, "Lines": launcher.OutputLines, "Text": lines})
 }

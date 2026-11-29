@@ -92,6 +92,10 @@ admin:
   # can see every session and suspend or terminate one; never open a user's session.
   # Without this, nobody can.
   groups: [atelier-admins]
+  # Let administrators read a session's last 50 lines of output (the IDE's log), for
+  # troubleshooting. It can hold whatever users print, secrets included, so it is off
+  # unless you turn it on; each view is recorded in the events with the admin's name.
+  showSessionOutput: false
 
 # The images users can start sessions from (ADR-0014). Atelier pulls each image when it
 # starts with it listed here, and offers it in the New Session dialog once it is on the

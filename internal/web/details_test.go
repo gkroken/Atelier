@@ -127,6 +127,7 @@ func TestTimelineText(t *testing.T) {
 		{audit.Event{Kind: audit.SessionQuit, Account: "bob"}, "Quit by bob", false},
 		{audit.Event{Kind: audit.SessionQuit, Detail: map[string]string{"finished_at_startup": "true"}}, "Quit, finished when Atelier started", false},
 		{audit.Event{Kind: audit.SessionTerminate, Actor: "knut"}, "Terminated by knut (administrator)", true},
+		{audit.Event{Kind: audit.SessionOutputViewed, Account: "bob", Actor: "alice"}, "Output viewed by alice", false},
 		{audit.Event{Kind: audit.SessionKeepRunning, Account: "bob", Detail: map[string]string{"until": "off"}}, "Keep running turned off by bob", false},
 		{audit.Event{Kind: audit.SessionKeepRunning, Account: "bob", Detail: map[string]string{"until": "nonsense"}}, "Kept running by bob", false},
 		{audit.Event{Kind: audit.SessionAdopted}, "Listed again after Atelier restarted", false},

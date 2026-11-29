@@ -79,6 +79,12 @@ func accounts(name string) (account.Account, error) {
 	return a, nil
 }
 
+// Output is the container log the admin output page shows: markup and an escape code
+// that must come out as text.
+func (b *runningBackend) Output(context.Context, string, int) ([]byte, error) {
+	return []byte("\x1b[31m<script>alert(1)</script>\x1b[0m\nready\n"), nil
+}
+
 // runningBackend "runs" every container on 127.0.0.1, where the test's IDE listens.
 type runningBackend struct {
 	mu       sync.Mutex
@@ -170,14 +176,14 @@ func (r *recorder) all() []audit.Event {
 	return append([]audit.Event(nil), r.events...)
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, opts ...func(*launcher.Options)) *env {
 	t.Helper()
-	return newEnvWith(t, nil)
+	return newEnvWith(t, nil, opts...)
 }
 
 // newEnvWith is newEnv with the launcher starting sessions from images (nil: the
 // definition's own image).
-func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
+func newEnvWith(t *testing.T, images *launcher.Catalogue, opts ...func(*launcher.Options)) *env {
 	t.Helper()
 	e := &env{t: t, pam: &fakePAM{}, be: &runningBackend{}, audit: &recorder{}, policy: &policy{grants: map[string]launcher.Grant{}}, history: &history{}}
 	var mu sync.Mutex
@@ -205,8 +211,12 @@ func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
 		}
 		return ide.Definition{}, errors.New("unknown")
 	}
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images, History: e.history,
-		Activity: proxy.NewActivity(), IdleTimeout: 4 * time.Hour, KeepRunningMax: 7 * 24 * time.Hour})
+	lo := launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images, History: e.history,
+		Activity: proxy.NewActivity(), IdleTimeout: 4 * time.Hour, KeepRunningMax: 7 * 24 * time.Hour}
+	for _, o := range opts {
+		o(&lo)
+	}
+	e.l = launcher.New(e.be, Identify(store), lo)
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,

@@ -17,20 +17,21 @@ import (
 
 // Kinds of event.
 const (
-	SignIn             = "signin"
-	SignInRefused      = "signin_refused"
-	SignOut            = "signout"
-	SessionStart       = "session_start"
-	SessionStartFailed = "session_start_failed"
-	SessionQuit        = "session_quit"
-	SessionSuspend     = "session_suspend"
-	SessionResume      = "session_resume"
-	SessionAdopted     = "session_adopted"      // listed again after a restart
-	SessionEnded       = "session_ended"        // ended by Atelier at startup (detail: reason)
-	SessionTerminate   = "session_terminate"    // an admin ended it (Actor: the admin)
-	SessionIdleSkipped = "session_idle_skipped" // idle, but not suspended (detail: why)
-	SessionKeepRunning = "session_keep_running" // the owner's Keep running (detail: until, or "off")
-	ContainerRemoved   = "container_removed"
+	SignIn              = "signin"
+	SignInRefused       = "signin_refused"
+	SignOut             = "signout"
+	SessionStart        = "session_start"
+	SessionStartFailed  = "session_start_failed"
+	SessionQuit         = "session_quit"
+	SessionSuspend      = "session_suspend"
+	SessionResume       = "session_resume"
+	SessionAdopted      = "session_adopted"       // listed again after a restart
+	SessionEnded        = "session_ended"         // ended by Atelier at startup (detail: reason)
+	SessionTerminate    = "session_terminate"     // an admin ended it (Actor: the admin)
+	SessionIdleSkipped  = "session_idle_skipped"  // idle, but not suspended (detail: why)
+	SessionKeepRunning  = "session_keep_running"  // the owner's Keep running (detail: until, or "off")
+	SessionOutputViewed = "session_output_viewed" // an admin read its output (Actor: the admin)
+	ContainerRemoved    = "container_removed"
 	// The image catalogue: Account is empty; Detail names the image and reference.
 	ImagePullStart  = "image_pull_start"  // detail: why ("published" or "retry")
 	ImageReady      = "image_ready"       // pulled, or found on the host (detail: digest)

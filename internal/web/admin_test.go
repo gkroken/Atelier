@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/gkroken/Atelier/internal/audit"
+	"github.com/gkroken/Atelier/internal/launcher"
 )
 
 // adminEnv: alice is the admin; bob has a running session.
@@ -159,5 +162,46 @@ func TestTerminateMessageNotice(t *testing.T) {
 	}
 	if strings.Contains(bob.do("GET", mainOrigin+"/", nil, nil).Body.String(), "An administrator ended") {
 		t.Error("the notice stayed after its owner dismissed it")
+	}
+}
+
+// Session output: no link and no page while admin.showSessionOutput is off; when on,
+// for admins only, as escaped plain text.
+func TestAdminOutputPage(t *testing.T) {
+	_, admin, bob, bobID := adminEnv(t)
+	if det := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID, nil, nil).Body.String(); strings.Contains(det, "output-link") {
+		t.Error("output link with the setting off")
+	}
+	if w := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID+"/output", nil, nil); w.Code != http.StatusNotFound {
+		t.Errorf("output page with the setting off: %d", w.Code)
+	}
+
+	e := newEnv(t, func(o *launcher.Options) { o.ShowOutput = true })
+	e.policy.admins = map[string]bool{"alice": true}
+	admin, bob = e.browser(), e.browser()
+	admin.signIn("alice", "pw-a")
+	bob.signIn("bob", "pw-b")
+	bobID = e.start(bob)
+	det := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID, nil, nil).Body.String()
+	if !strings.Contains(det, `<dd id="output-link"><a href="/admin/sessions/`+bobID+`/output">Last 50 lines</a>`) {
+		t.Errorf("no output link: %s", det[strings.Index(det, "Technical details"):])
+	}
+	w := admin.do("GET", mainOrigin+"/admin/sessions/"+bobID+"/output", nil, nil)
+	page := w.Body.String()
+	if w.Code != 200 || !strings.Contains(page, `<pre class="output" id="output">&lt;script&gt;alert(1)&lt;/script&gt;`+"\nready\n</pre>") || strings.Contains(page, "<script>alert") {
+		t.Errorf("output page: %d %s", w.Code, page[strings.Index(page, "<main"):])
+	}
+	// Deny: bob, not an admin, even for his own session.
+	if w := bob.do("GET", mainOrigin+"/admin/sessions/"+bobID+"/output", nil, nil); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "alert(1)") {
+		t.Errorf("bob read the output page: %d", w.Code)
+	}
+	var viewed int
+	for _, ev := range e.audit.all() {
+		if ev.Kind == audit.SessionOutputViewed && ev.Actor == "alice" && ev.Account == "bob" {
+			viewed++
+		}
+	}
+	if viewed != 1 {
+		t.Errorf("%d output_viewed events, want 1", viewed)
 	}
 }

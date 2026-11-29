@@ -73,7 +73,8 @@ func (f *Front) adminSession(w http.ResponseWriter, r *http.Request, actor, id s
 		e.When = f.when(ev.At)
 		v.Timeline = append(v.Timeline, e)
 	}
-	f.render(w, http.StatusOK, adminSessionPage, map[string]any{"User": actor, "Admin": true, "Tab": "sessions", "S": v})
+	f.render(w, http.StatusOK, adminSessionPage, map[string]any{"User": actor, "Admin": true, "Tab": "sessions", "S": v,
+		"Output": f.o.Launcher.OutputEnabled(), "OutputLines": launcher.OutputLines})
 }
 
 // imageTitle is the catalogue's display name for a reference; empty if the catalogue
@@ -161,6 +162,8 @@ func timelineText(ev audit.Event) timelineEntry {
 			e.Detail = "Message to " + ev.Account + ": “" + m + "”"
 		}
 		return e
+	case audit.SessionOutputViewed:
+		return timelineEntry{Text: "Output viewed" + by(ev.Actor)}
 	case audit.SessionKeepRunning:
 		if d["until"] == "off" {
 			return timelineEntry{Text: "Keep running turned off" + by(ev.Account)}

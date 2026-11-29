@@ -7,6 +7,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -432,6 +433,49 @@ func (b *Backend) Usage(ctx context.Context, id string) (backend.Usage, error) {
 	return backend.Usage{CPU: time.Duration(out.CPUStats.CPUUsage.TotalUsage), Memory: int64(mem)}, nil
 }
 
+var _ backend.OutputReader = (*Backend)(nil)
+
+// maxRawBody bounds a raw response read into memory (container output).
+const maxRawBody = 1 << 20
+
+// rawBody, as do's out, takes the response body as it is, up to maxRawBody.
+type rawBody struct {
+	buf         bytes.Buffer
+	multiplexed bool // Docker's stream framing (no TTY): 8-byte headers before each chunk
+}
+
+// Output implements backend.OutputReader: the last lines of stdout and stderr from
+// the container's log. Docker copies the two streams separately, so a line on one can
+// land a little out of order with the other.
+func (b *Backend) Output(ctx context.Context, id string, lines int) ([]byte, error) {
+	var raw rawBody
+	q := "stdout=1&stderr=1&tail=" + strconv.Itoa(lines)
+	if err := b.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs", nil, q, &raw); err != nil {
+		return nil, fmt.Errorf("read output of container %s: %w", short(id), err)
+	}
+	if !raw.multiplexed {
+		return raw.buf.Bytes(), nil
+	}
+	return demux(raw.buf.Bytes()), nil
+}
+
+// demux joins the payloads of Docker's multiplexed stream: each chunk is a header
+// (stream, three zero bytes, a 4-byte big-endian length) and that many bytes. A
+// truncated last chunk keeps what arrived.
+func demux(b []byte) []byte {
+	var out []byte
+	for len(b) >= 8 {
+		n := int(binary.BigEndian.Uint32(b[4:8]))
+		b = b[8:]
+		if n > len(b) {
+			n = len(b)
+		}
+		out = append(out, b[:n]...)
+		b = b[n:]
+	}
+	return out
+}
+
 // Inspect implements backend.Backend.
 func (b *Backend) Inspect(ctx context.Context, id string) (backend.State, error) {
 	var out struct {
@@ -542,6 +586,11 @@ func (b *Backend) do(ctx context.Context, method, path string, body any, query s
 	case resp.StatusCode == http.StatusNotModified:
 		return errNotModified
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		if raw, ok := out.(*rawBody); ok {
+			raw.multiplexed = resp.Header.Get("Content-Type") == "application/vnd.docker.multiplexed-stream"
+			_, err := io.Copy(&raw.buf, io.LimitReader(resp.Body, maxRawBody))
+			return err
+		}
 		if out == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			return nil

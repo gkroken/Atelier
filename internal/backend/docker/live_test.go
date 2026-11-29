@@ -485,3 +485,37 @@ func TestLiveImageHealthcheckOff(t *testing.T) {
 		t.Errorf("healthcheck %v, health %+v: want the image's check off", got.Config.Healthcheck.Test, got.State.Health)
 	}
 }
+
+// TestLiveOutput: the last lines of stdout and stderr, Docker's framing removed.
+func TestLiveOutput(t *testing.T) {
+	image := liveImage(t)
+	b := liveBackend(t)
+	ctx := context.Background()
+	id, err := b.Create(ctx, backend.Spec{
+		Image: image, UID: os.Getuid(), GID: os.Getgid(),
+		Home:       backend.Mount{Source: t.TempDir(), Target: "/home/tester"},
+		Entrypoint: []string{"/bin/sh", "-c"},
+		Cmd:        []string{`for i in $(seq 1 80); do echo "line $i"; done; echo "to stderr" >&2; exec sleep 600`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+	if err := b.Start(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	// Docker copies stdout and stderr separately, so a line on one can land a little
+	// out of order with the other: check what's there and the tail's length, not order.
+	var out []byte
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if out, err = b.Output(ctx, id, 200); err == nil && strings.Contains(string(out), "to stderr") && strings.Contains(string(out), "line 80\n") {
+			break
+		}
+	}
+	if err != nil || strings.Count(string(out), "\n") != 81 || !strings.Contains(string(out), "to stderr\n") || !strings.Contains(string(out), "line 1\n") {
+		t.Errorf("Output(200) = %q, %v; want all 80 lines and the stderr one", out, err)
+	}
+	if out, err := b.Output(ctx, id, 5); err != nil || strings.Count(string(out), "\n") != 5 {
+		t.Errorf("Output(5) = %q, %v; want 5 lines", out, err)
+	}
+}

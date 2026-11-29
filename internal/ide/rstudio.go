@@ -54,6 +54,10 @@ if [ -d /etc/rstudio ]; then cp -R /etc/rstudio/. /tmp/rstudio/conf/ 2>/dev/null
   printf 'session-default-working-dir=%s\n' "$ATELIER_FOLDER"
 } > /tmp/rstudio/conf/rsession.conf.new
 mv /tmp/rstudio/conf/rsession.conf.new /tmp/rstudio/conf/rsession.conf
+# Logs go to stderr, the container's log, rather than files inside the container that
+# nobody reads: an administrator can then see them when admin.showSessionOutput is on.
+# Level info: starts, stops and errors, never debug detail.
+printf '[*]\nlog-level=info\nlogger-type=stderr\n' > /tmp/rstudio/conf/logging.conf
 export RSTUDIO_CONFIG_DIR=/tmp/rstudio/conf
 export RSTUDIO_DATA_HOME="$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"
 exec /usr/lib/rstudio-server/bin/rserver \

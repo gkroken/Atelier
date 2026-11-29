@@ -129,6 +129,12 @@ type Usage struct {
 	Memory int64         // working set in bytes: in use, not counting reclaimable file cache
 }
 
+// OutputReader is a Backend that can return the last lines a container wrote to its
+// stdout and stderr (the IDE's log). Optional.
+type OutputReader interface {
+	Output(ctx context.Context, id string, lines int) ([]byte, error)
+}
+
 // UsageReader is a Backend that can read a container's CPU and memory in one call:
 // what admins see on a session's details. Optional, like CPUReader.
 type UsageReader interface {

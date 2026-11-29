@@ -103,6 +103,7 @@ background:color-mix(in srgb,var(--tint,var(--accent)) 13%,var(--raised));color:
 .notice.warn{background:#FCF6E6;border-color:#EAD9A6}
 .notice.err{background:var(--problem-soft);border-color:color-mix(in srgb,var(--problem) 30%,transparent);color:var(--text)}
 @media (prefers-color-scheme:dark){.notice.warn{background:#2E2814;border-color:#5C4E22}}
+.output{white-space:pre-wrap;word-break:break-word;font:13px/1.5 var(--mono,ui-monospace,monospace);background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:12px 16px;max-height:70vh;overflow:auto}
 .notice p{margin:0}.notice.ended p{flex:1}.notice form.dismiss{margin:-6px -8px -6px 0}.notice .ico{width:18px;height:18px;margin-top:1px;color:var(--accent)}
 .notice.err .ico{color:var(--problem)}.notice.warn .ico{color:var(--busy)}
 .badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600;
@@ -413,7 +414,7 @@ var adminSessionPage = page("admin-session", "Session · Administration · Ateli
 {{if .Running}}<dt>Using</dt><dd id="usage">{{if .MemoryUse}}{{with .CPUUse}}CPU {{.}} <span class="muted">· {{$.S.CPUSpan}}</span><br>{{end}}Memory {{.MemoryUse}}{{else}}<span class="muted">Not measured yet: read once a minute</span>{{end}}</dd>{{end}}
 {{if .Running}}<dt>Idle</dt><dd id="idle">{{with .IdleRule}}{{.}}{{with $.S.IdleAt}} <span class="muted">· at {{.}} if nobody uses it before then</span>{{end}}{{else}}Not suspended for being idle{{end}}</dd>{{end}}
 <dt>Session ID</dt><dd><code title="{{.ID}}">{{.ShortID}}</code></dd></dl>
-<details class="tech"><summary>Technical details</summary><dl class="kv"><dt>Session ID</dt><dd><code>{{.ID}}</code></dd><dt>Container</dt><dd><code>{{.ContainerID}}</code></dd>{{with .ImageID}}<dt>Image ID</dt><dd><code>{{.}}</code></dd>{{end}}</dl></details></section>
+<details class="tech"><summary>Technical details</summary><dl class="kv"><dt>Session ID</dt><dd><code>{{.ID}}</code></dd><dt>Container</dt><dd><code>{{.ContainerID}}</code></dd>{{with .ImageID}}<dt>Image ID</dt><dd><code>{{.}}</code></dd>{{end}}{{if $.Output}}<dt>Output</dt><dd id="output-link"><a href="/admin/sessions/{{.ID}}/output">Last {{$.OutputLines}} lines</a> <span class="muted">· it can hold what {{.Owner}} printed; each view is recorded</span></dd>{{end}}</dl></details></section>
 <section class="panel" aria-labelledby="tl-h"><h2 id="tl-h">Timeline</h2>
 {{if .TimelineErr}}<p class="notice warn">`+iconAlert+`<span>The timeline couldn't be loaded. Try again in a moment.</span></p>
 {{else if not .Timeline}}<p class="muted">No events recorded for this session.</p>
@@ -493,6 +494,16 @@ var adminConfirmPage = page("admin-confirm", "Administration · Atelier", bar+`<
 <label class="field"><span>Message to {{.Owner}} <span class="opt">(optional)</span></span><input type="text" name="message" maxlength="{{.MaxMessage}}" placeholder="Host maintenance tonight, please save your work."><span class="meta">Shown on {{.Owner}}'s home page for a day.</span></label>{{end}}</div>
 <div class="foot"><a class="button" href="/admin/sessions" autofocus>Cancel</a>
 <button class="primary{{if eq .Action "terminate"}} danger{{end}}">{{if eq .Action "suspend"}}Suspend session{{else}}Terminate session{{end}}</button></div></form>
+</main>`)
+
+// adminOutputPage shows a session's last lines of output (admin.showSessionOutput),
+// as plain text: html/template escapes it, and CleanOutput has removed escape codes.
+var adminOutputPage = page("admin-output", "Output · Administration · Atelier", bar+`<main class="wide">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/sessions">Sessions</a><span aria-hidden="true">/</span><a href="/admin/sessions/{{.ID}}">{{.Name}} ({{.Owner}})</a><span aria-hidden="true">/</span><span>Output</span></nav>
+<div class="head"><h1>Last {{.Lines}} lines of output</h1></div>
+<p class="notice" role="note">`+iconInfo+`<span>This is the IDE's log for {{.Owner}}'s session. It can hold whatever they printed; this view is recorded with your name.</span></p>
+{{if .Text}}<pre class="output" id="output">{{range .Text}}{{.}}
+{{end}}</pre>{{else}}<p class="muted" id="output">Nothing yet.</p>{{end}}
 </main>`)
 
 var errorPage = page("error", "Atelier", `<main class="narrow">

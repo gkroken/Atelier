@@ -63,6 +63,10 @@ func (c *Config) Catalogue() (images []Image, builtIn bool) {
 // groups, nobody is (the admin pages answer 403 to everyone).
 type Admin struct {
 	Groups []string `json:"groups,omitempty"`
+	// ShowSessionOutput lets administrators read a session's last lines of output (the
+	// IDE's log, which can hold what users print, secrets included). Off by default,
+	// the user's decision of 2026-11-29; every view is recorded with the admin's name.
+	ShowSessionOutput bool `json:"showSessionOutput,omitempty"`
 }
 
 func (a *Admin) validate(bad func(key, format string, args ...any)) {
