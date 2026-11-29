@@ -7,16 +7,17 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-29):** spines #0, #1, #1b, #3, #4, #5, #6, #7, #8 and #9 done; #2 done
+**Current status (2026-11-29):** spines #0, #1, #1b, #3, #4, #5, #6, #7, #8, #9 and #10 done; #2 done
 except trying OIDC against a real provider (the user is fine leaving that); idle
 suspension is on for RStudio, JupyterLab and VS Code, with Keep running and the cap on
 programs left running. The VS Code site image runs R (Ark, krarkode), Python and Quarto
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
 sign-in, and through Resume. The home page updates live, with dialogs. VS Code matches
-Positron for R's data viewer and plots and Python environments per project. **Left for
-v1:** a short implementation document in docs/ (#10). Keycloak and SSSD in containers stand in for the real
-OIDC and SSSD checks; the bare-metal firewall run and the start-time re-measure wait
-for the work server.
+Positron for R's data viewer and plots and Python environments per project. How it
+is built: docs/implementation.md. **Left for v1:** a few small review notes, and what
+only the work server can show: OIDC against the real provider and SSSD (Keycloak and
+SSSD in containers stand in for now), the bare-metal firewall run, and the start-time
+re-measure.
 
 ---
 
@@ -279,7 +280,7 @@ Dependency-ordered. Each item lists what "done" means.
     activate it. The image adds python-is-python3, so `python` works in a terminal
     outside a venv too, and python.terminal.activateEnvInCurrentTerminal, so a terminal
     opened right after a resume, before the extension is up, gets the venv as well. Checked by FLOWS=vscode scripts/browser-check.sh.)
-- [ ] **#10 Implementation document**: a short docs/ page on how Atelier is built
+- [x] **#10 Implementation document**: a short docs/ page on how Atelier is built
   (components, request flow, session lifecycle, idle, images, security invariants),
   for readers new to the code.
 

@@ -84,6 +84,7 @@ Each prints one line on success and only failures otherwise; full logs go to `.l
 | | |
 |---|---|
 | [`WORKPLAN.md`](WORKPLAN.md) | Scope, v1 features, spine of work items, open questions |
+| [`docs/implementation.md`](docs/implementation.md) | How Atelier is built: components, request path, session life, idle, images, security invariants |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Architecture decisions and why |
 | [`docs/design/`](docs/design/) | Schema, idle detection, UI spec |
 | [`docs/research/workbench.md`](docs/research/workbench.md) | How Workbench works, and session startup timings |
