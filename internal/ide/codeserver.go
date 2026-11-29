@@ -48,6 +48,7 @@ export ATELIER_USER_DATA_DIR="$data"
 # it (by a suspend) from what was written since (atelier-bccfcfd-F1).
 ATELIER_STARTED=$(date +%s)
 export ATELIER_STARTED
+touch "$data/.started" # the same, for the Suspend step, which doesn't inherit it
 exec /usr/bin/code-server \
   --bind-addr "0.0.0.0:$ATELIER_PORT" \
   --auth none \

@@ -14,14 +14,21 @@
 # since it is newer than the container's start (atelier-bccfcfd-F1).
 set -u
 : "${ATELIER_USER_DATA_DIR:?}"
+cd / # find needs a working directory it can return to
 sidecar=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode/resources/binaries/linux-x64/vscode-r-ark-sidecar
 out=$ATELIER_USER_DATA_DIR/ark-workspaces
 deadline=$(( $(date +%s) + 50 )) # the launcher allows a Suspend step 60 s
 status=0
-# Only this run's saves may come back: an earlier refused suspend can have left saves
-# (its request ran once R was free), and a session no longer running must not come
-# back from one. Saves restored already go too.
-rm -f "$out"/*.RData "$out"/*.RData.meta "$out"/*.done "$out"/*.tmp "$out"/*.restored 2>/dev/null
+# Saves written since the container started didn't lead to a suspend (a refused
+# suspend's request that ran once R was free) and go, with restored copies and
+# leftovers. Saves from an earlier suspend that haven't been restored yet stay, so a
+# session the user hasn't recreated yet isn't lost (atelier-634d18f-N1); this run
+# overwrites them for sessions that run now. ".started" is touched by the definition's
+# start script when the container starts.
+if [ -d "$out" ] && [ -f "$ATELIER_USER_DATA_DIR/.started" ]; then
+  find "$out" -maxdepth 1 -type f -newer "$ATELIER_USER_DATA_DIR/.started" -delete
+fi
+rm -f "$out"/*.done "$out"/*.tmp "$out"/*.restored 2>/dev/null
 for p in $(pgrep -x ark); do
   conn=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | sed -n '/^--connection_file$/{n;p;q;}')
   case $conn in */connection.json) ;; *) continue ;; esac
