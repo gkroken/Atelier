@@ -209,7 +209,7 @@ func (f *Front) main(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			next := ""
 			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/open/") {
-				next = r.URL.Path
+				next = r.URL.RequestURI() // with ?to=, which safeNext checks
 			}
 			http.Redirect(w, r, "/signin"+query("next", safeNext(next)), http.StatusSeeOther)
 			return
@@ -294,7 +294,13 @@ func (f *Front) signedInRoutes(w http.ResponseWriter, r *http.Request, l *login.
 			f.render(w, http.StatusOK, suspendedPage, map[string]any{"ID": s.ID, "IDE": f.definition(s.IDE).Title})
 			return
 		}
-		t := f.o.Logins.Ticket(l, proxy.Prefix+id+"/")
+		// A deep link (?to=, from the sessions host or through sign-in) lands where it
+		// pointed, inside this same session only; anything else the session's front page.
+		dest := proxy.Prefix + id + "/"
+		if to, ok := sessionTo(r.URL.Query().Get("to")); ok {
+			dest += to
+		}
+		t := f.o.Logins.Ticket(l, dest)
 		http.Redirect(w, r, f.sessionsOrigin+enterPath+query("ticket", t), http.StatusSeeOther)
 	default:
 		http.NotFound(w, r)
@@ -512,7 +518,16 @@ func (f *Front) sessions(w http.ResponseWriter, r *http.Request) {
 			user, ok := Identify(f.o.Logins)(r)
 			mode := r.Header.Get("Sec-Fetch-Mode")
 			if session.ValidID(id) && (!ok || ((mode == "" || mode == "navigate") && f.suspended(user, id))) {
-				http.Redirect(w, r, f.mainOrigin+"/open/"+id, http.StatusSeeOther)
+				// The rest of the link goes along, so the user lands where it pointed
+				// (a Quarto preview at /s/<id>/proxy/3689/, say).
+				rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.EscapedPath(), proxy.Prefix+id), "/")
+				if r.URL.RawQuery != "" {
+					rest += "?" + r.URL.RawQuery
+				}
+				if _, ok := sessionTo(rest); !ok {
+					rest = ""
+				}
+				http.Redirect(w, r, f.mainOrigin+"/open/"+id+query("to", rest), http.StatusSeeOther)
 				return
 			}
 		}
@@ -548,13 +563,59 @@ func clientAddr(r *http.Request) string {
 }
 
 // safeNext keeps a post-sign-in destination only if it is the home page or a
-// session's /open/<id>; anything else (another host, //evil, a script) becomes "/".
+// session's /open/<id>, with a "to" that sessionTo accepts; anything else (another
+// host, //evil, a script) becomes "/". It returns its own rebuilt form, never next.
 func safeNext(next string) string {
-	if strings.HasPrefix(next, "/open/") && session.ValidID(strings.TrimPrefix(next, "/open/")) {
-		return next
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" || next == "" || next[0] != '/' || strings.HasPrefix(next, "//") {
+		return "/"
 	}
-	return "/"
+	id, ok := strings.CutPrefix(u.Path, "/open/")
+	if !ok || !session.ValidID(id) || u.RawPath != "" {
+		return "/"
+	}
+	to, _ := sessionTo(u.Query().Get("to"))
+	return "/open/" + id + query("to", to)
 }
+
+// sessionTo checks to, the part of a link after /s/<id>/ (a path, and maybe a
+// query), and returns it to be put after /s/<id>/: a relative path only, no scheme,
+// host, "." or ".." segment (also encoded), backslash, control character or space,
+// at most maxTo long. A fragment is dropped (browsers never send one). The caller
+// prefixes it with the session's own path, so it can only ever point inside it.
+func sessionTo(to string) (string, bool) {
+	if to == "" || len(to) > maxTo || to[0] == '/' || strings.ContainsAny(to, "\\ ") {
+		return "", false
+	}
+	for i := 0; i < len(to); i++ {
+		if to[i] < 0x20 || to[i] == 0x7f {
+			return "", false
+		}
+	}
+	u, err := url.Parse(to)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+		return "", false
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == "." || seg == ".." || strings.ContainsAny(seg, "\\") {
+			return "", false
+		}
+	}
+	out := u.EscapedPath()
+	if strings.HasPrefix(out, "/") {
+		return "", false
+	}
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	if out == "" {
+		return "", false
+	}
+	return out, true
+}
+
+// maxTo is the longest deep link carried through /open.
+const maxTo = 2048
 
 func query(key, value string) string {
 	if value == "" || (key == "next" && value == "/") {

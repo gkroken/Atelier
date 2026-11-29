@@ -516,7 +516,7 @@ func TestBookmarkGoesRoundSignIn(t *testing.T) {
 
 func TestNextIsOnlyAnOpenPath(t *testing.T) {
 	e := newEnv(t)
-	for _, next := range []string{"//evil.test/", "https://evil.test/", "/open/../signout", "/open/x", "javascript:alert(1)", "/\\evil.test", "/s/abc/"} {
+	for _, next := range []string{"//evil.test/", "https://evil.test/", "/open/../signout", "/open/x", "javascript:alert(1)", "/\\evil.test", "/s/abc/", "/open/x?to=a", "/open/%61bc", "//evil.test/open/abc"} {
 		b := e.browser()
 		w := b.do("POST", mainOrigin+"/signin", url.Values{"user": {"alice"}, "password": {"pw-a"}, "next": {next}}, nil)
 		if w.Header().Get("Location") != "/" {
@@ -684,5 +684,90 @@ func TestSessionsHostServesNothingElse(t *testing.T) {
 	}
 	if w := e.browser().do("POST", sessOrigin+"/signin", url.Values{"user": {"alice"}, "password": {"pw-a"}}, nil); w.Code != http.StatusNotFound || e.pam.calls != 0 {
 		t.Errorf("sign-in on the sessions host: %d", w.Code)
+	}
+}
+
+// A deep link into a session, opened with nobody signed in, goes round /open and
+// sign-in and lands where it pointed: a Quarto preview at /s/<id>/proxy/3689/.
+func TestDeepLinkGoesRoundSignIn(t *testing.T) {
+	e := newEnv(t)
+	first := e.browser()
+	first.signIn("alice", "pw-a")
+	id := e.start(first)
+
+	b := e.browser()
+	w := b.do("GET", sessOrigin+"/s/"+id+"/proxy/3689/?x=1", nil, nil)
+	open := "/open/" + id + "?to=" + url.QueryEscape("proxy/3689/?x=1")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != mainOrigin+open {
+		t.Fatalf("sessions host: %d %q, want %q", w.Code, w.Header().Get("Location"), mainOrigin+open)
+	}
+	w = b.do("GET", mainOrigin+open, nil, nil)
+	if want := "/signin?next=" + url.QueryEscape(open); w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+		t.Fatalf("main host: %d %q, want %q", w.Code, w.Header().Get("Location"), want)
+	}
+	w = b.do("POST", mainOrigin+"/signin", url.Values{"user": {"alice"}, "password": {"pw-a"}, "next": {open}}, nil)
+	if w.Header().Get("Location") != open {
+		t.Fatalf("after sign-in: %q, want %q", w.Header().Get("Location"), open)
+	}
+	if got := b.enter(open); got != "/s/"+id+"/proxy/3689/?x=1" {
+		t.Fatalf("landed on %q", got)
+	}
+}
+
+// enter follows main-host path open through the ticket and returns where the
+// sessions host sends the browser, or "" if it doesn't get that far.
+func (b *browser) enter(open string) string {
+	b.e.t.Helper()
+	w := b.do("GET", mainOrigin+open, nil, nil)
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), sessOrigin+enterPath+"?ticket=") {
+		return ""
+	}
+	w = b.do("GET", w.Header().Get("Location"), nil, nil)
+	if w.Code != http.StatusSeeOther {
+		return ""
+	}
+	return w.Header().Get("Location")
+}
+
+// Deny cases: a "to" that could leave the session (another session, another host,
+// Atelier's own pages, a script) lands on the session's front page; another user's
+// session is still a 404; sign-in keeps only a checked "to".
+func TestDeepLinkStaysInTheSession(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	b.signIn("alice", "pw-a")
+	id := e.start(b)
+	other := e.start(b)
+	bad := []string{
+		"../" + other + "/", "%2e%2e/" + other + "/", "a/../../" + other + "/", "a/%2E%2E/%2e%2e/x", "a%2f..%2f..%2fx",
+		"./x", "/s/" + other + "/", "//evil.test/", "https://evil.test/", "javascript:alert(1)",
+		"\\evil.test", "a\\..\\b", "a b", "a\nb", "a\x00b", strings.Repeat("a", maxTo+1),
+	}
+	for _, to := range bad {
+		if got := b.enter("/open/" + id + "?to=" + url.QueryEscape(to)); got != "/s/"+id+"/" {
+			t.Errorf("to %q: landed on %q, want the session's front page", to, got)
+		}
+		if got := safeNext("/open/" + id + "?to=" + url.QueryEscape(to)); got != "/open/"+id {
+			t.Errorf("next with to %q: kept as %q", to, got)
+		}
+	}
+	for _, to := range []string{"proxy/3689/", "?folder=/home/alice", "a/b%20c/?q=1#frag"} {
+		want := "/s/" + id + "/" + strings.TrimSuffix(to, "#frag")
+		if got := b.enter("/open/" + id + "?to=" + url.QueryEscape(to)); got != want {
+			t.Errorf("to %q: landed on %q, want %q", to, got, want)
+		}
+	}
+	// Someone else's session, with or without a deep link: not found.
+	bob := e.browser()
+	bob.signIn("bob", "pw-b")
+	if w := bob.do("GET", mainOrigin+"/open/"+id+"?to=proxy%2F3689%2F", nil, nil); w.Code != http.StatusNotFound {
+		t.Errorf("bob /open/<alice's>?to=: %d, want 404", w.Code)
+	}
+	// The sessions host never forwards a bad rest: the link goes to /open with none.
+	for _, p := range []string{"/s/" + id + "/a%2f..%2f..%2fx", "/s/" + id + "/a%5cb"} {
+		w := e.browser().do("GET", sessOrigin+p, nil, nil)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != mainOrigin+"/open/"+id {
+			t.Errorf("sessions host %q: %d %q", p, w.Code, w.Header().Get("Location"))
+		}
 	}
 }
