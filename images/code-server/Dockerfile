@@ -108,9 +108,11 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     fi; \
     rm -rf /tmp/krarkode-patch.js /tmp/atelier-r-ext /tmp/before-suspend
 
-# Python for VS Code: Debian's Python 3 with venv and pip (Debian marks its own Python
+# Python for VS Code: Debian's Python 3 with venv and pip, and "python" as a command
+# (python-is-python3: Debian otherwise has only python3, so "python script.py" in a
+# terminal would fail where it works on users' own machines). Debian marks its own Python
 # as system-managed, so users install packages into a virtual environment, which the
-# Python extension creates for them: "Python: Create Environment"), and ipykernel, so
+# Python extension creates for them ("Python: Create Environment"); and ipykernel, so
 # notebooks and Quarto documents can run Python. PYTHON=0 leaves it out. The debugger
 # keeps endpoint files in a folder inside its own extension folder, and fails to
 # start if it can't create it; it is made writable here (in the session's container
@@ -123,7 +125,7 @@ ARG PIP_INDEX_URL=
 RUN --mount=type=bind,from=python,target=/tmp/python-src \
     if [ "$PYTHON" = 1 ]; then \
       apt-get update \
-      && apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-ipykernel \
+      && apt-get install -y --no-install-recommends python3 python-is-python3 python3-venv python3-pip python3-ipykernel \
       && rm -rf /var/lib/apt/lists/* \
       && vsix-install /tmp/python-src/python.vsix ms-python.python \
       && vsix-install /tmp/python-src/debugpy.vsix ms-python.debugpy \
@@ -154,7 +156,11 @@ RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
 # features are off: without a Copilot account the Chat panel only asks the user to
 # sign in, and when a session reloads it can take the keyboard focus, so typing went
 # into the chat box instead of the editor. Users who want it switch it back on
-# (chat.disableAIFeatures: false). Add other defaults there.
+# (chat.disableAIFeatures: false). A terminal opened before the Python extension has
+# finished starting (right after a resume, say) gets the project's environment
+# activated once it has (python.terminal.activateEnvInCurrentTerminal), as terminals
+# opened later do, so a resumed session's terminal runs the project's .venv like
+# before the suspend. Add other defaults there.
 COPY code-server/atelier-defaults/ /usr/lib/code-server/lib/vscode/extensions/atelier.defaults/
 
 # Add tools every user needs here, for example:

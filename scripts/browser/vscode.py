@@ -1,12 +1,15 @@
-"""R in the VS Code site image, through Atelier, in headless Chromium: the way Positron
-does it, View() opens the data explorer and plot() the plots pane. Prints "ok <check>"
-or "FAIL <check>: why"; exit status 1 if anything failed. Never prints the dev
-password. Run by FLOWS=vscode scripts/browser-check.sh.
+"""R and Python in the VS Code site image, through Atelier, in headless Chromium, the
+way Positron does them: View() opens the data explorer and plot() the plots pane; a
+project's .venv, once created, is its Python, through a suspend and resume and in the
+next session on that folder, and terminals use it. Prints "ok <check>" or
+"FAIL <check>: why"; exit status 1 if anything failed. Never prints the dev password.
+Run by FLOWS=vscode scripts/browser-check.sh.
 
 Usage: vscode.py <atelier log> <port> <user>
 
-Nothing is saved into the home folder: the R file stays untitled. Ark keeps its
-session files in the per-session data folder, which quitting removes.
+The R and Python files stay untitled. The .venv and a terminal's note are written
+into the check's own folder, which browser-check.sh removes. Ark keeps its session
+files in the per-session data folder, which quitting removes.
 """
 import os
 import re
@@ -18,6 +21,7 @@ log, port, user = sys.argv[1], sys.argv[2], sys.argv[3]
 main = f"http://localhost:{port}"
 sessions = f"http://sessions.localhost:{port}"
 password = re.search(r"password (\S+) \(new each start\)", open(log).read()).group(1)
+folder = os.path.expanduser("~/" + os.environ["ATELIER_CHECK_FOLDER"])
 failed = False
 
 
@@ -35,6 +39,86 @@ def wait_tab(tab, title, ms):
     """Waits for an editor tab whose title starts with title."""
     try:
         tab.wait_for_function("t => [...document.querySelectorAll('.tabs-container .tab .label-name')].some(e => e.textContent.trim().startsWith(t))", arg=title, timeout=ms)
+        return True
+    except Exception:
+        return False
+
+
+def palette(tab, cmd):
+    tab.keyboard.press("Escape")
+    tab.keyboard.press("Control+Shift+P")
+    tab.wait_for_selector(".quick-input-widget input", timeout=15000)
+    tab.keyboard.type(cmd)
+    tab.wait_for_timeout(800)
+    tab.keyboard.press("Enter")
+
+
+def open_ide(ctx, action):
+    """Runs action, which opens the session in a new tab; returns the tab once VS Code
+    is up, with the folder trusted (Restricted Mode is per browser), or None."""
+    with ctx.expect_page() as opened:
+        action()
+    tab = opened.value
+    try:
+        tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=180000)
+        tab.wait_for_selector(".monaco-workbench .statusbar", timeout=180000)
+    except Exception:
+        return None
+    tab.wait_for_timeout(5000)  # extensions settle
+    if tab.locator(".statusbar-item:has-text('Restricted Mode')").count():
+        tab.locator(".statusbar-item:has-text('Restricted Mode')").first.click()
+        tab.locator(".workspace-trust-editor .monaco-button:has-text('Trust')").first.click()
+        tab.wait_for_timeout(3000)
+        tab.keyboard.press("Control+W")
+    return tab
+
+
+def start(ctx, pg):
+    pg.goto(main + "/")
+    pg.click("a:has-text('New session')")
+    pg.wait_for_selector("dialog[open] form[action='/start']")
+    pg.check("input[name=ide][value=code-server]")
+    pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
+    return open_ide(ctx, lambda: pg.click("button:has-text('Start session')"))
+
+
+def python_is(tab, want, ms=60000):
+    """Opens an untitled Python file (the status bar names its interpreter there) and
+    waits until the interpreter's name contains want."""
+    palette(tab, "Python: New Python File")
+    try:
+        tab.wait_for_function("w => [...document.querySelectorAll('.statusbar-item')].some(e => e.innerText.includes(w))", arg=want, timeout=ms)
+        return True
+    except Exception:
+        return False
+
+
+def terminal_note(tab, name, settle=8000):
+    """Opens a terminal at once and, settle ms later, has it write $VIRTUAL_ENV and
+    which python it runs into the check's folder; returns that line, or "" if none
+    came. Opened right after a resume, the terminal predates the Python extension's
+    start: the site default activateEnvInCurrentTerminal activates it once it has."""
+    palette(tab, "Terminal: Create New Terminal")
+    tab.wait_for_timeout(settle)
+    tab.locator(".terminal-wrapper.active .xterm").first.click()
+    tab.keyboard.type(f'echo "$VIRTUAL_ENV $(command -v python)" > {name}\n')
+    path = os.path.join(folder, name)
+    for _ in range(60):
+        if os.path.exists(path):
+            tab.wait_for_timeout(300)
+            return open(path).read().strip()
+        tab.wait_for_timeout(500)
+    return ""
+
+
+def quit_all(pg):
+    pg.goto(main + "/")
+    pg.click("li[id^='s-'] details.more summary")
+    pg.click("li[id^='s-'] a:has-text('Quit')")
+    pg.wait_for_selector("dialog[open]")
+    pg.click("dialog button:has-text('Quit session')")
+    try:
+        pg.wait_for_function("() => document.querySelector('main').innerText.includes('No sessions yet')", timeout=120000)
         return True
     except Exception:
         return False
@@ -65,31 +149,10 @@ with sync_playwright() as p:
     pg.fill("input[name=password]", password)
     pg.click("button:has-text('Sign in')")
     pg.wait_for_url(main + "/")
-    pg.click("a:has-text('New session')")
-    pg.wait_for_selector("dialog[open] form[action='/start']")
-    pg.check("input[name=ide][value=code-server]")
-    pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
-    with ctx.expect_page() as opened:
-        pg.click("button:has-text('Start session')")
-    tab = opened.value
-    try:
-        tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=180000)
-        tab.wait_for_selector(".monaco-workbench .statusbar", timeout=180000)
-        up = True
-    except Exception:
-        up = False
-    check("VS Code opens", up, tab.url)
-    if not up:
+    tab = start(ctx, pg)
+    check("VS Code opens", tab is not None)
+    if tab is None:
         sys.exit(1)
-    tab.wait_for_timeout(5000)  # extensions settle
-
-    # Workspace trust is per browser: a fresh one starts in Restricted Mode, where R
-    # doesn't run. Trust the folder, as a user would.
-    if tab.locator(".statusbar-item:has-text('Restricted Mode')").count():
-        tab.locator(".statusbar-item:has-text('Restricted Mode')").first.click()
-        tab.locator(".workspace-trust-editor .monaco-button:has-text('Trust')").first.click()
-        tab.wait_for_timeout(3000)
-        tab.keyboard.press("Control+W")
     check("the folder is trusted", tab.locator(".statusbar-item:has-text('Restricted Mode')").count() == 0)
 
     # An R file from the palette, as File > New File > R File does.
@@ -138,18 +201,53 @@ with sync_playwright() as p:
         tab.wait_for_timeout(1000)
     check("the plots pane shows the plot", img > 0)
 
-    # Quit: removes the per-session data folder (Ark's session files with it).
+    # Python: a project's environment, as Positron finds it. Create it from the
+    # palette, as the Python extension offers: Venv, with the image's Python.
+    palette(tab, "Python: Create Environment")
+    tab.locator(".quick-input-widget .monaco-list-row", has_text="Venv").first.click()
+    tab.locator(".quick-input-widget .monaco-list-row", has_text=re.compile(r"/usr/bin/python3?\b")).first.click()
+    # lexists: .venv/bin/python links to the container's Python, not the host's.
+    for _ in range(240):  # pip is upgraded inside it: slow without a nearby mirror
+        if os.path.lexists(folder + "/.venv/bin/python"):
+            break
+        tab.wait_for_timeout(1000)
+    check("Create Environment makes .venv in the project", os.path.lexists(folder + "/.venv/bin/python"), str(os.listdir(folder)))
+    check("and selects it", python_is(tab, "('.venv': venv)", 240000), tab.locator(".statusbar").inner_text())
+    note = terminal_note(tab, "terminal-1.txt")
+    check("a new terminal runs the project's python", note == f"{folder}/.venv {folder}/.venv/bin/python", note)
+    tab.close()
+
+    # Through a suspend and resume.
     pg.goto(main + "/")
-    pg.click("li[id^='s-'] details.more summary")
-    pg.click("li[id^='s-'] a:has-text('Quit')")
+    sid = pg.locator("li[id^='s-']").first.get_attribute("id")[2:]
+    pg.click(f"#s-{sid} details.more summary")
+    pg.click(f"#s-{sid} a:has-text('Suspend')")
     pg.wait_for_selector("dialog[open]")
-    pg.click("dialog button:has-text('Quit session')")
+    pg.click("dialog button:has-text('Suspend session')")
     try:
-        pg.wait_for_function("() => document.querySelector('main').innerText.includes('No sessions yet')", timeout=120000)
-        quit_ok = True
+        pg.wait_for_function(f"() => document.querySelector('#s-{sid}').innerText.includes('by you')", timeout=120000)
+        suspended = True
     except Exception:
-        quit_ok = False
-    check("Quit removes the session", quit_ok)
+        suspended = False
+    check("the session suspends", suspended, pg.inner_text(f"#s-{sid}"))
+    tab = open_ide(ctx, lambda: pg.click(f"#s-{sid} button:has-text('Resume')"))
+    if tab:
+        # A terminal opened at once, as an eager user would: it gets the project's
+        # environment once the Python extension is up.
+        note = terminal_note(tab, "terminal-2.txt", settle=45000)
+        check("after resume, a terminal opened at once uses .venv", note == f"{folder}/.venv {folder}/.venv/bin/python", note)
+    check("after resume, .venv is still the project's Python", tab is not None and python_is(tab, "('.venv': venv)"), tab and tab.locator(".statusbar").inner_text())
+    if tab:
+        tab.close()
+
+    # Quit: removes the per-session data folder (Ark's session files with it). A new
+    # session on the same folder finds .venv again by itself.
+    check("Quit removes the session", quit_all(pg))
+    tab = start(ctx, pg)
+    check("a new session on the folder picks .venv by itself", tab is not None and python_is(tab, "('.venv': venv)"), tab and tab.locator(".statusbar").inner_text())
+    if tab:
+        tab.close()
+    check("Quit removes the new session", quit_all(pg))
     browser.close()
 
 sys.exit(1 if failed else 0)

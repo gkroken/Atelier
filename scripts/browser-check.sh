@@ -5,9 +5,11 @@
 #
 #   scripts/browser-check.sh          # one line on success; the failure and log path otherwise
 #   FLOWS=vscode scripts/browser-check.sh
-#       R in the VS Code site image instead (scripts/browser/vscode.py): View() opens the
-#       data explorer, plot() the plots pane. Uses VSCODE_IMAGE, by default the newest
-#       atelier/code-server image on this host (scripts/build-images.sh). About 3 min.
+#       R and Python in the VS Code site image instead (scripts/browser/vscode.py):
+#       View() opens the data explorer, plot() the plots pane; a project's .venv is its
+#       Python through a suspend and in the next session. Uses VSCODE_IMAGE, by default
+#       the newest atelier/code-server image on this host (scripts/build-images.sh).
+#       About 6 min; needs PyPI (or PIP_INDEX_URL's mirror) for the venv's pip.
 #
 # Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
 # run while any Atelier session container exists: its Atelier starts on an empty
@@ -55,7 +57,8 @@ cleanup() {
   fi
   docker rm -f "$pg" >/dev/null 2>&1
   rm -rf "$work"
-  [ -n "${folder:-}" ] && rmdir -- "$folder" 2>/dev/null
+  # The check's own folder, made below; the VS Code flow leaves a .venv in it.
+  case ${folder:-} in "$HOME"/.cache/atelier-browser-check-[0-9]*) rm -rf -- "$folder" ;; esac
 }
 trap cleanup EXIT
 
