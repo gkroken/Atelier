@@ -140,7 +140,10 @@ func TestCreateSendsOnlyTheHomeMountAndNoPrivileges(t *testing.T) {
 	}
 	// Exact key sets, not a denylist: any field added to the request (Binds, Tmpfs,
 	// GroupAdd, PortBindings, Runtime, ...) fails here until this test is updated on purpose.
-	assertKeys(t, "body", got, "Image", "Entrypoint", "Cmd", "Env", "User", "WorkingDir", "Labels", "HostConfig")
+	assertKeys(t, "body", got, "Image", "Entrypoint", "Cmd", "Env", "User", "WorkingDir", "Labels", "Healthcheck", "HostConfig")
+	if hcheck, _ := got["Healthcheck"].(map[string]any); fmt.Sprint(hcheck["Test"]) != "[NONE]" {
+		t.Errorf("Healthcheck = %v, want Test [NONE] (the image's own check off)", got["Healthcheck"])
+	}
 	hc := got["HostConfig"].(map[string]any)
 	assertKeys(t, "HostConfig", hc, "Mounts", "Privileged", "CapDrop", "SecurityOpt", "PublishAllPorts", "NetworkMode", "Init")
 	if hc["Init"] != true {

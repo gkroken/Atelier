@@ -85,7 +85,17 @@ type createBody struct {
 	User       string            `json:"User"`
 	WorkingDir string            `json:"WorkingDir"`
 	Labels     map[string]string `json:"Labels,omitempty"`
-	HostConfig hostConfig        `json:"HostConfig"`
+	// Healthcheck is always {"Test": ["NONE"]}: the image's own check is turned off.
+	// Atelier checks the IDE itself (the definition's Health), and an image's check runs
+	// a process inside the session every few seconds: Jupyter's docker-stacks images run
+	// a Python script every 3 s, 0.047 cores per idle session against 0.00002 without
+	// it, which alone sits at the idle rule's 0.05-core bar (docs/design/idle.md).
+	Healthcheck healthcheck `json:"Healthcheck"`
+	HostConfig  hostConfig  `json:"HostConfig"`
+}
+
+type healthcheck struct {
+	Test []string `json:"Test"`
 }
 
 type hostConfig struct {
@@ -155,13 +165,14 @@ func (b *Backend) Create(ctx context.Context, spec backend.Spec) (string, error)
 	}
 
 	body := createBody{
-		Image:      spec.Image,
-		Entrypoint: spec.Entrypoint,
-		Cmd:        spec.Cmd,
-		Env:        spec.Env,
-		User:       strconv.Itoa(spec.UID) + ":" + strconv.Itoa(spec.GID),
-		WorkingDir: spec.Home.Target,
-		Labels:     spec.Labels,
+		Image:       spec.Image,
+		Entrypoint:  spec.Entrypoint,
+		Cmd:         spec.Cmd,
+		Env:         spec.Env,
+		User:        strconv.Itoa(spec.UID) + ":" + strconv.Itoa(spec.GID),
+		WorkingDir:  spec.Home.Target,
+		Labels:      spec.Labels,
+		Healthcheck: healthcheck{Test: []string{"NONE"}},
 		HostConfig: hostConfig{
 			Mounts: []mount{{
 				Type:        "bind",

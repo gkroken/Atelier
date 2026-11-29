@@ -438,3 +438,38 @@ func TestLiveCPUTime(t *testing.T) {
 		t.Errorf("a ~2 s busy loop used %v of CPU (%v)", used, err)
 	}
 }
+
+// TestLiveImageHealthcheckOff: an image with its own HEALTHCHECK (Jupyter's docker-stacks
+// image runs a Python script every 3 s) runs none in a session container.
+func TestLiveImageHealthcheckOff(t *testing.T) {
+	liveImage(t)
+	const image = "quay.io/jupyter/minimal-notebook:lab-4.6.5"
+	b := liveBackend(t)
+	ctx := context.Background()
+	id, err := b.Create(ctx, backend.Spec{
+		Image: image, UID: os.Getuid(), GID: os.Getgid(),
+		Home:       backend.Mount{Source: t.TempDir(), Target: "/home/tester"},
+		Entrypoint: []string{"/bin/sh", "-c"},
+		Cmd:        []string{"exec sleep 600"},
+	})
+	if err != nil {
+		t.Skipf("%s not on this host: %v", image, err)
+	}
+	t.Cleanup(func() { _ = b.Remove(context.Background(), id) })
+	if err := b.Start(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * time.Second) // past the image's 3 s start period and interval
+	var got struct {
+		Config struct {
+			Healthcheck struct{ Test []string }
+		}
+		State struct{ Health *struct{ Status string } }
+	}
+	if err := b.do(ctx, "GET", "/containers/"+id+"/json", nil, "", &got); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got.Config.Healthcheck.Test) != "[NONE]" || got.State.Health != nil {
+		t.Errorf("healthcheck %v, health %+v: want the image's check off", got.Config.Healthcheck.Test, got.State.Health)
+	}
+}

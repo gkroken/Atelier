@@ -140,7 +140,7 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
 |---|---|---|---|---|
 | RStudio | `POST /events/get_events` ×60, `/auth-update-credentials` ×1 | none | 0.003 cores | **on** |
 | VS Code | none | ~5.2 KB/min, spikes to 12 KB | 0.021 cores | off |
-| JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | none idle | 0.047 cores | off |
+| JupyterLab | `/api/contents`, `/api/kernels`, `/api/sessions`, `/api/terminals`, `/lab/api/workspaces` (GET and PUT) every 10 s; `/api/me`, `/api/kernelspecs` each minute | none idle | 0.047 cores, all from the image's HEALTHCHECK (now off; see below) | off |
 
 - **RStudio** is on: `Background` is its event long-poll and its credential refresh;
   everything a user does is an `/rpc/` call or a terminal websocket, and any terminal
@@ -162,9 +162,15 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
   drop terminals and unsaved editors with nobody there to see it.
 - **JupyterLab** stays off. Its file browser polls the folder it shows, under the same
   `/api/contents/` paths as opening and saving a file, so no path prefix separates
-  polling from use; an open tab alone keeps its CPU at the 0.05 bar; and it has no save
-  step, so the kernel's state would be lost. Jupyter Server's own `last_activity`
-  (`/api/status`) is the likely route, once its save step exists.
+  polling from use; and it has no save step, so the kernel's state would be lost. Jupyter Server's own `last_activity`
+  (`/api/status`) is no route: the tab's polling (`GET /api/contents`, `/api/kernels`,
+  ...) moves it, checked 2026-11-29.
+- **Image healthchecks** (2026-11-29). The 0.047 cores measured for JupyterLab were not
+  the tab or the server: the docker-stacks image's HEALTHCHECK runs a Python script every
+  3 s. The jupyter-lab process itself used 0.0003 cores; the container with the check off
+  used 0.00002. Session containers now turn every image's healthcheck off (Atelier checks
+  the IDE through the definition's Health), which also saves that CPU on every running
+  Jupyter session. TestLiveImageHealthcheckOff.
 
 ## Decisions taken in this proposal (for the product)
 
