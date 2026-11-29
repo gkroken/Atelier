@@ -9,13 +9,19 @@
 # Run by the code-server definition's Suspend step, in the session's container, as
 # its user, with ATELIER_USER_DATA_DIR set. Exit 0: saved, or nothing to save. Any
 # other exit refuses the suspend and keeps the session running, its R untouched (for
-# example R busy for longer than the time allowed).
+# example R busy for longer than the time allowed). A request R couldn't take in time
+# stays queued in the kernel and saves once R is free; that save is never restored,
+# since it is newer than the container's start (atelier-bccfcfd-F1).
 set -u
 : "${ATELIER_USER_DATA_DIR:?}"
 sidecar=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode/resources/binaries/linux-x64/vscode-r-ark-sidecar
 out=$ATELIER_USER_DATA_DIR/ark-workspaces
 deadline=$(( $(date +%s) + 50 )) # the launcher allows a Suspend step 60 s
 status=0
+# Only this run's saves may come back: an earlier refused suspend can have left saves
+# (its request ran once R was free), and a session no longer running must not come
+# back from one. Saves restored already go too.
+rm -f "$out"/*.RData "$out"/*.RData.meta "$out"/*.done "$out"/*.tmp "$out"/*.restored 2>/dev/null
 for p in $(pgrep -x ark); do
   conn=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | sed -n '/^--connection_file$/{n;p;q;}')
   case $conn in */connection.json) ;; *) continue ;; esac

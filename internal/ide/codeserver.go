@@ -44,6 +44,10 @@ for f in settings.json keybindings.json; do
   ln -sfn "$base/User/$f" "$data/User/$f"
 done
 export ATELIER_USER_DATA_DIR="$data"
+# When this container (re)started: a site image's hooks can tell what was saved before
+# it (by a suspend) from what was written since (atelier-bccfcfd-F1).
+ATELIER_STARTED=$(date +%s)
+export ATELIER_STARTED
 exec /usr/bin/code-server \
   --bind-addr "0.0.0.0:$ATELIER_PORT" \
   --auth none \

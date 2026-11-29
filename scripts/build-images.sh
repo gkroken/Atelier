@@ -53,6 +53,10 @@ for ide in $ides; do
     --build-arg "PYTHON=${PYTHON:-1}" \
     ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} \
     --tag "$ref" "$root/images"
+  if [ "$ide" = code-server ] && [ "${R:-1}" = 1 ]; then
+    docker run --rm --network none --user 4242:4242 -e HOME=/tmp --entrypoint sh "$ref" \
+      -c "$(cat "$root/images/code-server/check-r-restore.sh")" || { echo "build-images: $ref failed its R restore check" >&2; exit 1; }
+  fi
   built+=("$ide=$ref")
 done
 

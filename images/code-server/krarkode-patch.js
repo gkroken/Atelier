@@ -9,7 +9,8 @@
 // 2. Running R code with no Ark session starts one instead of asking. It is named
 //    after the most recently saved workspace in this VS Code session, if any (saved
 //    by Atelier before a suspend, and restored by the R profile when a session of that
-//    name starts), and otherwise "R".
+//    name starts), and otherwise "R". If other sessions' workspaces were saved too, a
+//    notification names them (atelier-bccfcfd-N1).
 // 3. A session's console gets a terminal of its own. krarkode typed the console
 //    command into whichever terminal was active, which could be the user's shell, or
 //    a program running in it.
@@ -70,7 +71,7 @@ js = edit(js, jsFile,
 // 2. No session: start one, then carry on running the code.
 js = edit(js, jsFile,
   `await t.window.showInformationMessage("No Ark sessions found. Create one now?", "Create", "Cancel") === "Create" && await t.commands.executeCommand("krarkode.createArkSession");\n\t\t\treturn;`,
-  `if (await t.commands.executeCommand("krarkode.createArkSession", __atelierArkName()), e = await bt(), e.length === 0) return;`);
+  `if (await t.commands.executeCommand("krarkode.createArkSession", __atelierArkName()), __atelierOthersSaved(), e = await bt(), e.length === 0) return;`);
 // 3. A console terminal of its own.
 js = edit(js, jsFile,
   `let t = this.getActiveTerminalOrCreate(\`Ark Console: \${e.name}\`), n = Yt(`,
@@ -82,13 +83,21 @@ js = edit(js, jsFile,
 
 js += `
 // Atelier (krarkode-patch.js)
-function __atelierArkName() {
+// Workspaces saved by a suspend (before this container started), newest first.
+function __atelierSaved() {
 	try {
-		const d = i.join(process.env.ATELIER_USER_DATA_DIR || "", "ark-workspaces");
-		const s = n.readdirSync(d).filter((f) => f.endsWith(".RData")).map((f) => [f.slice(0, -6), n.statSync(i.join(d, f)).mtimeMs]).sort((a, b) => b[1] - a[1]);
-		if (process.env.ATELIER_USER_DATA_DIR && s.length && /^[A-Za-z0-9._-]+$/.test(s[0][0])) return s[0][0];
-	} catch {}
-	return "R";
+		const d = i.join(process.env.ATELIER_USER_DATA_DIR || "", "ark-workspaces"), started = Number(process.env.ATELIER_STARTED) * 1000;
+		if (!process.env.ATELIER_USER_DATA_DIR || !(started > 0)) return [];
+		return n.readdirSync(d).filter((f) => f.endsWith(".RData")).map((f) => [f.slice(0, -6), n.statSync(i.join(d, f)).mtimeMs])
+			.filter((s) => s[1] < started && /^[A-Za-z0-9._-]+$/.test(s[0])).sort((a, b) => b[1] - a[1]).map((s) => s[0]);
+	} catch { return []; }
+}
+function __atelierArkName() {
+	return __atelierSaved()[0] || "R";
+}
+function __atelierOthersSaved() {
+	const s = __atelierSaved().slice(1);
+	s.length && t.window.showInformationMessage(\`Also saved when this session was suspended: \${s.join(", ")}. To get one back, run "Krarkode: Create Ark Session" with that name.\`);
 }
 function __atelierNewConsole(name) {
 	const c = t.window.createTerminal({ name: \`Ark Console: \${name}\` });
