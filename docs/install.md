@@ -82,9 +82,11 @@ Every setting is explained in it. Copy it to `/etc/atelier/atelier.yaml` and cha
 least `server.mainHost`, `server.sessionsHost`, `auth` (below), `limits` and `admin`.
 Keep the file in git: it is the installation's source of truth (ADR-0018).
 
-Secrets never go in the file: write `${NAME}`, and set `NAME=value` in
+Secrets never go in the file: write `${NAME}`, and set `NAME='value'` in
 `/etc/atelier/atelier.env` (mode 0600, owned by root; systemd reads it before
-starting Atelier as its own account). Create it even when empty:
+starting Atelier as its own account). Put each value in single quotes: systemd and
+the config check below then both read it as it is, spaces, `$` and `;` included. A
+value can't itself contain a single quote. Create it even when empty:
 `sudo install -m 0600 /dev/null /etc/atelier/atelier.env`.
 
 **The config check.** Run this after every change to atelier.yaml or atelier.env, and
