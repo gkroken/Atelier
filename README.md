@@ -102,5 +102,5 @@ Each prints one line on success and only failures otherwise; full logs go to `.l
 
 ## License
 
-Proprietary, for internal use, for now (see [`NOTICE`](NOTICE) for third-party
-parts).
+[Apache License 2.0](LICENSE). Third-party parts and their licences are listed in
+[`NOTICE`](NOTICE).

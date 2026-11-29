@@ -338,4 +338,5 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   is called Atelier. InterSystems once had an Eclipse IDE of that name (another
   market), and a few small Docker Hub images use it. Publish images under the
   organisation's own registry path.
-- [x] Licence: proprietary, internal use, for now. Opening it up later stays possible.
+- [x] Licence: Apache-2.0 (the user's choice, 2026-11-29, as Skald; it was "proprietary,
+  internal use, for now" before the first public release).

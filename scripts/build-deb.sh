@@ -13,7 +13,8 @@
 #   /usr/sbin/atelier-firewall-load          loads the firewall table
 #   /etc/atelier/atelier.nft                 the firewall rules (conffile)
 #   /etc/pam.d/atelier                       pam_sss for auth and account (conffile)
-#   /usr/share/doc/atelier/                  install.md, the example config, the firewall README
+#   /usr/share/doc/atelier/                  install.md, the example config, the firewall README,
+#                                            copyright (Apache-2.0 and NOTICE)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-0.$(date +%Y%m%d)~git$(git rev-parse --short=7 HEAD)}
@@ -39,6 +40,12 @@ printf 'auth     required pam_sss.so\naccount  required pam_sss.so\n' >"$root/et
 install -m 0644 docs/install.md deploy/config/atelier.example.yaml "$root/usr/share/doc/atelier/"
 install -m 0644 deploy/firewall/README.md "$root/usr/share/doc/atelier/firewall.md"
 install -m 0755 deploy/firewall/verify-host.sh "$root/usr/share/doc/atelier/"
+# Debian's copyright file: the licence (Ubuntu ships its text in common-licenses) and
+# NOTICE, which names the third-party parts linked into the binary.
+{
+  cat NOTICE
+  printf '\nThe Apache License 2.0 in full: /usr/share/common-licenses/Apache-2.0\n'
+} >"$root/usr/share/doc/atelier/copyright"
 printf '/etc/atelier/atelier.nft\n/etc/pam.d/atelier\n' >"$root/DEBIAN/conffiles"
 size=$(du -sk --exclude=DEBIAN "$root" | cut -f1)
 echo "Installed-Size: $size" >>"$root/DEBIAN/control"
