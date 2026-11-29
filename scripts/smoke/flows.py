@@ -187,8 +187,11 @@ with sync_playwright() as p:
     check("the admin overview lists both users' sessions", all(apg.locator(f"#a-{s}").count() == 1 for s in (a1, a2, a3, b1)) and "bob" in rows and "alice" in rows)
     row = " ".join(apg.locator(f"#a-{b1} td").all_text_contents())
     check("the admin row shows owner, IDE, size and age", row.startswith("bob") and "VS Code" in row and "Small" in row and "1 CPU" in row and "min" in row, row)
-    usage = ""
-    for _ in range(25):  # read once a minute
+    # A CPU figure needs two readings, a minute apart, on a fixed ticker: it can take
+    # up to two minutes after the start, so poll to a deadline that covers that
+    # (atelier-5b6aebf-F1).
+    usage, deadline = "", time.monotonic() + 150
+    while time.monotonic() < deadline:
         apg.goto(f"{main}/admin/sessions/{b1}")
         usage = apg.inner_text("#usage")
         if "Memory" in usage and "CPU" in usage:
