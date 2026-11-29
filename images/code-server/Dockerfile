@@ -7,6 +7,9 @@ ARG BASE=codercom/code-server:4.145.2
 ARG R=1
 # 1: Python, with VS Code's Python extension and debugger; 0: neither. Likewise.
 ARG PYTHON=1
+# 1: Quarto, its VS Code extension, and what it needs to run R and Python chunks;
+# 0: none of it. Likewise.
+ARG QUARTO=1
 
 # krarkode's .vsix, fetched in a stage of its own: the final image mounts it only to
 # unpack it, so the file never lands in a layer, and with R=0 the empty stage is
@@ -30,6 +33,17 @@ ADD --checksum=sha256:c7744af4bf72978f5792624a71c80e2b622a1118574fada3a903d70ac0
     https://open-vsx.org/api/ms-python/debugpy/linux-x64/2026.6.0/file/ms-python.debugpy-2026.6.0@linux-x64.vsix /debugpy.vsix
 FROM scratch AS python-0
 FROM python-${PYTHON} AS python
+
+# Quarto (MIT; it bundles Pandoc, GPL-2.0-or-later, Typst, Deno and Dart Sass) from its
+# GitHub release, and the Quarto extension (MIT) from Open VSX. The same way: pinned by
+# version and checksum, only fetched with QUARTO=1.
+FROM scratch AS quarto-1
+ADD --checksum=sha256:64078d1623d9ab89da766591f3410a0756f3737a37efb0897c7e84b863bf092a \
+    https://github.com/quarto-dev/quarto-cli/releases/download/v1.11.9/quarto-1.11.9-linux-amd64.deb /quarto.deb
+ADD --checksum=sha256:f81a865c511a1c674d020d727b30b0cf499365fe0908ee1edbeb579f116cf22b \
+    https://open-vsx.org/api/quarto/quarto/1.139.0/file/quarto.quarto-1.139.0.vsix /quarto.vsix
+FROM scratch AS quarto-0
+FROM quarto-${QUARTO} AS quarto
 
 FROM ${BASE}
 USER root
@@ -116,6 +130,23 @@ RUN --mount=type=bind,from=python,target=/tmp/python-src \
       && mkdir -m 1777 /usr/lib/code-server/lib/vscode/extensions/ms-python.debugpy/.noConfigDebugAdapterEndpoints \
       && dpkg-divert --quiet --rename --divert /usr/bin/debugpy.debian /usr/bin/debugpy \
       && if [ -n "$PIP_INDEX_URL" ]; then printf '[global]\nindex-url = %s\n' "$PIP_INDEX_URL" > /etc/pip.conf; fi; \
+    fi
+
+# Quarto: the CLI, the extension ("Quarto Document" in File > New File, preview,
+# render, run cells in the editor), knitr and rmarkdown so documents can run R (R=1),
+# and Jupyter's nbclient and nbformat so they can run Python (PYTHON=1; ipykernel is
+# above). QUARTO=0 leaves it out.
+ARG QUARTO
+RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
+    if [ "$QUARTO" = 1 ]; then \
+      pkgs="" \
+      && if [ "$R" = 1 ]; then pkgs="$pkgs r-cran-knitr r-cran-rmarkdown"; fi \
+      && if [ "$PYTHON" = 1 ]; then pkgs="$pkgs python3-nbclient python3-nbformat python3-jupyter-core python3-yaml"; fi \
+      && cp /tmp/quarto-src/quarto.deb /tmp/quarto.deb \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends /tmp/quarto.deb $pkgs \
+      && rm -rf /var/lib/apt/lists/* /tmp/quarto.deb \
+      && vsix-install /tmp/quarto-src/quarto.vsix quarto.quarto; \
     fi
 
 # Add tools every user needs here, for example:

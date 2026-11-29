@@ -286,7 +286,8 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   extension and debugger (after v1's main work, the user's request). R works the
   Positron way there: "R File" in New File, running R code starts an Ark session if
   there is none and runs in the console last opened, and a suspend saves each Ark
-  session's workspace, which the next session of that name gets back. Building them with Forge comes in a later
+  session's workspace, which the next session of that name gets back. Quarto 1.11
+  is preinstalled with its extension, rendering R and Python chunks. Building them with Forge comes in a later
   version, once Forge has matured.
 - [x] Migration: a pilot group uses Atelier alongside Workbench for 2-4 weeks, then
   everyone switches on a set day.

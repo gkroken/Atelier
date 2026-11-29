@@ -14,6 +14,8 @@
 #   R              0 leaves R and krarkode out of the VS Code image (default 1)
 #   PYTHON         0 leaves Python and its extensions out of the VS Code image
 #                  (default 1)
+#   QUARTO         0 leaves Quarto and its extension out of the VS Code image
+#                  (default 1)
 #   BUILD_NETWORK  docker build --network (e.g. host, where containers' own network
 #                  drops large packets and downloads stall)
 #
@@ -29,7 +31,7 @@ case $tag in
   *[!A-Za-z0-9_.-]*|""|[.-]*) echo "build-images: bad tag \"$tag\"" >&2; exit 2 ;;
 esac
 
-for v in R PYTHON; do
+for v in R PYTHON QUARTO; do
   case ${!v:-1} in
     0|1) ;;
     *) echo "build-images: $v must be 0 or 1, got \"${!v}\"" >&2; exit 2 ;;
@@ -51,6 +53,7 @@ for ide in $ides; do
     --build-arg "TZ=${TZ:-Etc/UTC}" \
     --build-arg "R=${R:-1}" \
     --build-arg "PYTHON=${PYTHON:-1}" \
+    --build-arg "QUARTO=${QUARTO:-1}" \
     ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} \
     --tag "$ref" "$root/images"
   if [ "$ide" = code-server ] && [ "${R:-1}" = 1 ]; then
