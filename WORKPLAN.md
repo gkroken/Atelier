@@ -7,15 +7,17 @@ stops and escalates.
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-**Current status (2026-11-28):** spines #0, #1, #1b, #3 and #6 done; #2 done except trying
-OIDC against a real provider; #5 in progress (suspend/resume done; idle waits on the
-user's answer in docs/design/idle.md); #4 in progress (dashboard, New Session and
-confirmations). The user approved on 2026-11-28: the schema change for session names,
-folders and why a session was suspended; the admin role (D3, admin.groups) and the image
-catalogue for #7; pulling the code-server and JupyterLab images. **NEXT:** #4 names and
-folders, then #7, then idle (#5). Keycloak and SSSD in containers stand in for the real
-OIDC and SSSD checks; the bare-metal firewall run waits for a real server. The
-re-measure on the work server is owed.
+**Current status (2026-11-29):** spines #0, #1, #1b, #3, #6 and #8 done; #2 done except
+trying OIDC against a real provider (the user is fine leaving that); #5 idle on for
+RStudio and JupyterLab; #4 and #7 nearly done. The user approved on 2026-11-29: migration
+0006 for the terminate message and the owner's notice; a session column for Keep
+running; admins seeing a session's last output lines only behind an atelier.yaml
+setting, off by default; and answered the open questions (§7). **NEXT, in order:** the
+terminate message and notice (0006); Keep running; the output-lines setting; the example
+config for a medium host and images/ Dockerfiles; then a VS Code extension that reports
+real typing and clicks, so VS Code's idle suspension can be switched on. Keycloak and
+SSSD in containers stand in for the real OIDC and SSSD checks; the bare-metal firewall
+run and the start-time re-measure wait for the work server.
 
 ---
 
@@ -258,17 +260,28 @@ background jobs; any forge or Skald integration.
 
 ## 7. Open questions
 
-- [ ] Confirm the Workbench server is joined to AD through SSSD (`realm list`,
-  `id <user>`, `/etc/pam.d/rstudio`), and that a new host would map users to the same IDs.
-- [ ] How many users and concurrent sessions, and how big the host is (CPU/RAM/disk).
-- [ ] Do homes stay on the Workbench server's disk, or move to an NFS share?
-- [ ] TLS: does Atelier handle it itself, or sit behind an existing reverse proxy? (If
-  behind one, the proxy needs a trusted-front-proxy setting for X-Forwarded-Proto,
-  atelier-fa69e6c-N4.)
+Answered by the user on 2026-11-29 unless marked otherwise.
+
+- [~] AD: most likely joined through SSSD; proceed on that. Still to confirm on the
+  server (`realm list`, `id <user>`, `/etc/pam.d/rstudio`), and that a new host would
+  map users to the same IDs.
+- [x] Size: a medium host, 20-60 users, about 64 CPUs and 256 GB. The example
+  atelier.yaml gets profiles to match (small 2 CPU/8 GB for everyone, large 8 CPU/32 GB
+  for a power group) and 3 sessions per person.
+- [x] Homes stay on the server's local disk (one host, ADR-0007). NFS only if a second
+  host is ever needed.
+- [x] TLS: Atelier handles it itself, with the certificate files in atelier.yaml. No
+  reverse proxy, so no trusted-front-proxy setting is needed (atelier-fa69e6c-N4).
 - [x] ADR-0016 confirmed with a subdomain (2026-11-07).
-- [ ] The two hostnames on the work server, and who issues their certificate.
-- [ ] Who builds session images, and where: plain Dockerfiles in this repo, or Skald's
-  build sandbox?
-- [ ] Migration: move users over one at a time, or switch everyone on a set day?
-- [ ] Check that the name Atelier is free on GitHub and as a container image name.
-- [ ] License for the repository.
+- [x] Hostnames: two names, e.g. atelier.<domain> and sessions.atelier.<domain>, with
+  one certificate from the internal CA covering both.
+- [x] Session images: Dockerfiles in this repo (images/), one per IDE, built on the
+  server and published through /admin/images. Building them with Forge comes in a later
+  version, once Forge has matured.
+- [x] Migration: a pilot group uses Atelier alongside Workbench for 2-4 weeks, then
+  everyone switches on a set day.
+- [x] The name: checked 2026-11-29. No other self-hosted browser-IDE or session project
+  is called Atelier. InterSystems once had an Eclipse IDE of that name (another
+  market), and a few small Docker Hub images use it. Publish images under the
+  organisation's own registry path.
+- [x] Licence: proprietary, internal use, for now. Opening it up later stays possible.
