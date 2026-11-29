@@ -14,11 +14,12 @@ programs left running. The VS Code site image runs R (Ark, krarkode), Python and
 the Positron way, with VS Code's built-in AI off. A link deep into a session survives
 sign-in, and through Resume. The home page updates live, with dialogs. VS Code matches
 Positron for R's data viewer and plots and Python environments per project.
-Installing: docs/install.md; the code: docs/implementation.md. **Left for v1:** a few
-small review notes, and what only the work server can show: sign-in against the real
-AD (SSSD) and OIDC provider (scripts/sssd-check.sh and scripts/oidc-check.sh check
-both against stand-ins), the bare-metal firewall run and the service unit under
-systemd, and the start-time re-measure.
+Installing: `apt install ./atelier_*.deb` (#11) and docs/install.md; the code:
+docs/implementation.md. **Left for v1:** a few small review notes, and what only the
+work server can show: sign-in against the real AD (SSSD) and OIDC provider
+(scripts/sssd-check.sh and scripts/oidc-check.sh check both against stand-ins), the
+bare-metal firewall run, the package on a real Ubuntu server (scripts/deb-check.sh
+checks it on a stand-in), and the start-time re-measure.
 
 ---
 
@@ -288,6 +289,14 @@ Dependency-ordered. Each item lists what "done" means.
   AD), scripts/oidc-check.sh (Keycloak 26.0), the firewall check; what waits for the
   work server is marked. Beside it, docs/implementation.md maps the code for
   contributors. (atelier-afdd3d2-F1: #10 was first taken as the code map.)
+- [x] **#11 Ubuntu package** (the user's choice, 2026-11-29: the work server runs
+  Ubuntu). scripts/build-deb.sh builds atelier_<version>_amd64.deb with dpkg-deb (no
+  new tool): the program, the service and firewall units, the PAM file, the docs. It
+  makes the atelier account and adds it to docker (said in the output and the guide:
+  Atelier can't start sessions without it), turns the firewall on, and starts Atelier
+  once atelier.yaml exists. scripts/deb-check.sh installs, upgrades, removes,
+  reinstalls and purges it on an Ubuntu 24.04 stand-in booting systemd. Releases on
+  GitHub carry the package.
 
 ## 6. Non-goals for v1
 

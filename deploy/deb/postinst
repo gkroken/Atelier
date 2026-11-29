@@ -1,0 +1,42 @@
+#!/bin/sh
+# atelier postinst. What it changes on the server is listed in docs/install.md
+# ("What the package changes").
+set -e
+
+if [ "$1" = configure ]; then
+  # Atelier's own account: no password, no shell, no home. Only atelier.service
+  # runs as it.
+  if ! getent passwd atelier >/dev/null; then
+    adduser --quiet --system --group --no-create-home --home /nonexistent \
+      --shell /usr/sbin/nologin --gecos "Atelier service" atelier
+  fi
+  # Atelier starts sessions through Docker, which needs the docker group. Anything in
+  # that group can take root on this server: only this account should be in it.
+  if getent group docker >/dev/null && ! id -nG atelier | tr ' ' '\n' | grep -qx docker; then
+    adduser --quiet atelier docker
+    echo "atelier: added the atelier service account to the docker group (needed to start sessions; see /usr/share/doc/atelier/install.md)"
+  fi
+  chown root:atelier /etc/atelier /etc/atelier/tls
+  chmod 0750 /etc/atelier /etc/atelier/tls
+  # Secrets for atelier.yaml's ${NAME}s. Not a conffile: it holds the site's secrets.
+  if [ ! -e /etc/atelier/atelier.env ]; then
+    install -m 0600 -o root -g root /dev/null /etc/atelier/atelier.env
+  fi
+
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable --quiet atelier-firewall.service atelier-firewall-check.timer atelier.service
+    # The firewall goes on at once: it only touches Atelier's session network.
+    systemctl restart atelier-firewall.service
+    systemctl start atelier-firewall-check.timer
+    if [ -e /etc/atelier/atelier.yaml ]; then
+      # An upgrade restarts Atelier; sessions keep running, and it adopts them.
+      systemctl restart atelier.service || {
+        echo "atelier: didn't start; see journalctl -u atelier" >&2
+      }
+    else
+      echo "atelier: installed. Next: write /etc/atelier/atelier.yaml (from /usr/share/doc/atelier/atelier.example.yaml), then systemctl start atelier"
+    fi
+  fi
+fi
+exit 0

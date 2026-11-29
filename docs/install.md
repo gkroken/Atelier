@@ -11,38 +11,66 @@ How it works inside: [`implementation.md`](implementation.md).
 
 | | |
 |---|---|
-| **Host** | One Linux x86-64 server. Sized for your users: the example config is shaped for about 64 CPUs and 256 GB of memory for 20 to 60 users. Ubuntu 24.04 is what the checks use. |
-| **Docker Engine** | Docker CE or the distribution's package. Atelier talks to its socket. |
+| **Host** | One x86-64 server running Ubuntu. Sized for your users: the example config is shaped for about 64 CPUs and 256 GB of memory for 20 to 60 users. Ubuntu 24.04 is what the checks use. |
+| **Docker Engine** | Ubuntu's `docker.io` or Docker CE (`docker-ce`). Atelier talks to its socket. |
 | **PostgreSQL** | 14 or newer, on the host or elsewhere. |
 | **Accounts** | The host is joined to AD through SSSD, so `getent passwd <name>` and `id <name>` answer for your users, and their home folders exist on the host (local disk or NFS). Atelier has no LDAP settings of its own: it takes account IDs and groups from the OS. |
 | **DNS** | Two names for the host, for example `atelier.example.org` (sign-in, home page, admin) and `sessions.atelier.example.org` (the IDEs). Two names keep the IDEs away from Atelier's own cookies (ADR-0016). |
 | **TLS** | One certificate naming both hosts (two subjectAltNames), from your internal CA. Atelier serves https itself; no reverse proxy goes in front. |
-| **To build** | Go 1.27, a C compiler and the PAM headers (`apt install golang gcc libpam0g-dev`, or Go from go.dev). Build on any machine of the same distribution. |
+| **Ubuntu** | 22.04 or 24.04: Atelier comes as a `.deb` package. The checks use 24.04. |
 
 **Moving from another server (Posit Workbench):** the new host must map AD users to
 the **same account IDs** as the old one, or existing home folders will look like
 someone else's. Copy the old host's SSSD ID-mapping settings (`ldap_id_mapping`,
 `ldap_idmap_range_*`, or the POSIX attributes it uses), then compare `id alice` on both.
 
-## 2. Build and install the binary
+## 2. Install the package
+
+Build the package once, on any Ubuntu 22.04 or newer machine with Go 1.27, a C
+compiler and the PAM headers (`apt install golang gcc libpam0g-dev`, or Go from
+go.dev):
 
 ```sh
 git clone <atelier repository> && cd Atelier
-go build -o atelier ./cmd/atelier
-sudo install -m 0755 atelier /usr/local/bin/atelier
+scripts/build-deb.sh            # prints dist/atelier_<version>_amd64.deb
 ```
 
-## 3. Atelier's account
-
-Atelier runs as its own system account, never as root (ADR-0017). It needs the
-`docker` group to start containers. **Membership of `docker` is root-equivalent:**
-no other account on the host should have it.
+Copy it to the server and install it there:
 
 ```sh
-sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin atelier
-sudo usermod -aG docker atelier
-sudo install -d -m 0750 -o root -g atelier /etc/atelier /etc/atelier/tls
+sudo apt install ./atelier_<version>_amd64.deb
 ```
+
+apt brings in Docker and nftables if they aren't there, and by default PostgreSQL and
+SSSD too (recommended; add `--no-install-recommends` when the database is on another
+server and SSSD is already set up). Atelier doesn't start yet: it waits for its
+config (section 6).
+
+## 3. What the package changes on your server
+
+So whoever installs it can tell IT exactly what it does:
+
+| | |
+|---|---|
+| **Files** | `/usr/bin/atelier`; the services `atelier`, `atelier-firewall` and `atelier-firewall-check.timer` in `/usr/lib/systemd/system/`; `/usr/sbin/atelier-firewall-load`; `/etc/pam.d/atelier` and `/etc/atelier/atelier.nft` (yours to edit; upgrades keep your edits); this guide and the example config in `/usr/share/doc/atelier/`. |
+| **An account, `atelier`** | A system account with no password, no shell and no home. Only the Atelier service runs as it, never as root (ADR-0017). |
+| **`atelier` joins the `docker` group** | Atelier starts each session as a Docker container, so it must be allowed to use Docker; without that it can't start any session. **Anything in the `docker` group can take root on the server**, so this means trusting the Atelier program with the server. No person logs in as `atelier`. Keep everyone else out of `docker`. The install prints a line saying it did this. |
+| **`/etc/atelier`** | Owned by root, readable by the `atelier` group (0750), with `tls/` for the certificate and an empty `atelier.env` for secrets (root only, 0600). |
+| **The host firewall, on at once** | It touches only Atelier's own session network (section 9). |
+| **Services** | `atelier` is enabled and starts at boot once `/etc/atelier/atelier.yaml` exists. |
+
+**Upgrading** is `sudo apt install ./atelier_<newer>_amd64.deb`: Atelier restarts,
+sessions keep running, and your config and secrets are kept. **Removing**
+(`apt remove atelier`) stops Atelier and keeps the config; the firewall stays loaded
+until reboot, and the install says how many session containers are still running.
+**Purging** (`apt purge atelier`) also deletes `/etc/atelier` (config, secrets,
+certificate) and the firewall. Neither touches home folders or the database; the
+`atelier` account stays, as Debian packages leave their accounts.
+
+*Checked:* `scripts/deb-check.sh` does all of this on an Ubuntu 24.04 stand-in booting
+systemd, with its own Docker, nftables and PostgreSQL: install with no network, what
+the table above says, the config check and start below, the sign-in page served by
+the `atelier` account, an upgrade, remove, install again on the kept config, and purge.
 
 ## 4. The database
 
@@ -83,11 +111,10 @@ least `server.mainHost`, `server.sessionsHost`, `auth` (below), `limits` and `ad
 Keep the file in git: it is the installation's source of truth (ADR-0018).
 
 Secrets never go in the file: write `${NAME}`, and set `NAME='value'` in
-`/etc/atelier/atelier.env` (mode 0600, owned by root; systemd reads it before
-starting Atelier as its own account). Put each value in single quotes: systemd and
-the config check below then both read it as it is, spaces, `$` and `;` included. A
-value can't itself contain a single quote. Create it even when empty:
-`sudo install -m 0600 /dev/null /etc/atelier/atelier.env`.
+`/etc/atelier/atelier.env` (mode 0600, owned by root; the package creates it empty;
+systemd reads it before starting Atelier as its own account). Put each value in single
+quotes: systemd and the config check below then both read it as it is, spaces, `$` and
+`;` included. A value can't itself contain a single quote.
 
 **The config check.** Run this after every change to atelier.yaml or atelier.env, and
 before every restart. It reads the env file as the service does (an unset `${NAME}`
@@ -95,7 +122,7 @@ is an error) and starts nothing:
 
 ```sh
 sudo sh -c 'set -a; . /etc/atelier/atelier.env; exec runuser -u atelier -- \
-  /usr/local/bin/atelier -config-check -config /etc/atelier/atelier.yaml'
+  /usr/bin/atelier -config-check -config /etc/atelier/atelier.yaml'
 ```
 
 It prints `config ok`, or what is wrong and where. Unknown keys are errors. The
@@ -236,21 +263,14 @@ and Large from directory groups, and neither for someone outside them); deny cas
 
 The IDEs run with their own login off: Atelier's proxy is the only gate. The firewall
 keeps every other path to a session closed (other accounts on the host, the LAN, one
-session to another). Install it from [`deploy/firewall`](../deploy/firewall/README.md),
-which explains each rule; in short, as root:
+session to another). The package installs it and turns it on; what each rule does is
+in [`deploy/firewall/README.md`](../deploy/firewall/README.md)
+(`/usr/share/doc/atelier/firewall.md` on the server). If Atelier runs under another
+account name, or `docker.bridge` isn't `atelier0`, say so in `/etc/atelier/firewall.env`
+and `systemctl reload atelier-firewall`.
 
-```sh
-cd deploy/firewall
-install -D -m 0644 atelier.nft /etc/atelier/atelier.nft
-install -m 0755 atelier-firewall-load /usr/local/sbin/
-install -m 0644 atelier-firewall.service atelier-firewall-check.service \
-  atelier-firewall-check.timer /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now atelier-firewall atelier-firewall-check.timer
-```
-
-Once Atelier has started a session once (step 11), check every path:
-`deploy/firewall/verify-host.sh rocker/rstudio:4.5`. Run it again after any change to
+Once Atelier has started a session once (step 11), check every path, as root:
+`/usr/share/doc/atelier/verify-host.sh rocker/rstudio:4.5`. Run it again after any change to
 the host's firewall or Docker.
 
 *Checked:* in a privileged container running systemd, its own Docker and nftables
@@ -279,32 +299,30 @@ check (section 6), restart.
 ## 11. Start it
 
 ```sh
-sudo install -m 0644 deploy/systemd/atelier.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now atelier
+sudo systemctl start atelier
 journalctl -u atelier -f
 ```
 
-The unit checks the config before starting, runs Atelier as `atelier` with the
+The service checks the config before starting, runs Atelier as `atelier` with the
 `docker` group, and lets it bind port 443 without root. The log says "database ready",
-then "sessions reconciled"; a line per image that no listed image provides is a
-warning worth reading. Then:
+then "sessions reconciled"; a line per IDE that no listed image provides is a warning
+worth reading. Then:
 
 1. Open `https://<mainHost>/` and sign in as a member of an admin group.
 2. **Administration → Images**: every image *Ready* (the first pull can take minutes).
 3. Start a session from **New session**, open it, and quit it.
-4. Run `deploy/firewall/verify-host.sh` (step 9).
+4. Run `verify-host.sh` (section 9).
 
-*Checked:* the unit passes `systemd-analyze verify`. **Not yet tried:** running it
-under systemd on a real host.
+*Checked:* by `scripts/deb-check.sh` (section 3), up to the sign-in page. **Not yet
+tried:** on a real host, with TLS on port 443.
 
 ## 12. Upgrades and backups
 
-**Upgrading Atelier:** build the new binary, `install` it over the old one, `systemctl
-restart atelier`. Sessions keep running through the restart: Atelier adopts them when
+**Upgrading Atelier:** build the new package and `sudo apt install` it (section 3); it
+restarts Atelier. Sessions keep running through the restart: Atelier adopts them when
 it starts. Database migrations run by themselves at startup and only go forward, so
 back up the database first. Read the release's notes for atelier.yaml changes, and
-run the config check (section 6) with the new binary before the restart.
+run the config check (section 6) before upgrading.
 
 **Upgrading an image:** build or list the new one, restart Atelier. Running and
 suspended sessions keep the image they started with; new sessions get the new one.
@@ -326,4 +344,4 @@ whose container is gone is shown as ended, and its files are in the home folder.
 - Sign-in against the real AD domain through SSSD (`id_provider = ad`), and the ID
   mapping matching the old server.
 - OIDC against the organisation's provider (Entra ID or other).
-- The firewall check on bare metal, and the service unit under systemd.
+- The firewall check on bare metal, and the package on a real Ubuntu server.

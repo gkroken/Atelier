@@ -1,0 +1,14 @@
+#!/bin/sh
+# atelier prerm. An upgrade leaves everything running (postinst restarts Atelier).
+# Removing stops Atelier and the firewall check, but leaves the firewall table loaded
+# until reboot, so sessions still running stay closed to everyone else.
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl stop atelier.service atelier-firewall-check.timer || true
+  systemctl disable --quiet atelier.service atelier-firewall.service atelier-firewall-check.timer || true
+  n=$(docker ps -q --filter label=atelier.session 2>/dev/null | wc -l)
+  if [ "$n" -gt 0 ]; then
+    echo "atelier: $n session container(s) still running. Their files are in the users' homes; to remove them: docker rm -f \$(docker ps -aq --filter label=atelier.session)"
+  fi
+fi
+exit 0

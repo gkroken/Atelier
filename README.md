@@ -11,6 +11,10 @@ run, and `scripts/smoke.sh` checks the v1 Definition of Done for two users, deny
 included. What is left for v1 is in [`WORKPLAN.md`](WORKPLAN.md); the locked decisions,
 with their reasons, are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+**Installing** on an Ubuntu server: the `.deb` from
+[Releases](https://github.com/gkroken/Atelier/releases) (or `scripts/build-deb.sh`),
+then [`docs/install.md`](docs/install.md).
+
 ## How it works
 
 - **One Go binary.** It handles sign-in (PAM or OIDC), launches sessions, proxies each
@@ -77,6 +81,8 @@ FLOWS=vscode scripts/browser-check.sh  # the VS Code image: R's data explorer an
 scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
 scripts/sssd-check.sh     # password sign-in through SSSD and pam_sss, groups from the directory
 scripts/oidc-check.sh     # single sign-on through Keycloak
+scripts/build-deb.sh      # the Ubuntu package, in dist/
+scripts/deb-check.sh      # install, upgrade, remove and purge it on a systemd stand-in
 ```
 
 Each prints one line on success and only failures otherwise; full logs go to `.logs/`.

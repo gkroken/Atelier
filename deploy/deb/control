@@ -1,0 +1,16 @@
+Package: atelier
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Atelier maintainers <89836666+gkroken@users.noreply.github.com>
+Section: net
+Priority: optional
+Depends: libc6 (>= 2.34), libpam0g, adduser, docker.io | docker-ce, nftables
+Recommends: postgresql (>= 14), sssd, libpam-sss
+Homepage: https://github.com/gkroken/Atelier
+Description: browser IDE sessions (RStudio, VS Code, JupyterLab) for a server's users
+ Atelier gives each user of one Linux server RStudio, VS Code and JupyterLab
+ sessions in their browser, each in its own Docker container running as that
+ user's own account with only their home folder. People sign in with their
+ Active Directory account through SSSD, or through single sign-on (OpenID
+ Connect). Configure /etc/atelier/atelier.yaml, then start atelier.service;
+ /usr/share/doc/atelier/install.md says how.

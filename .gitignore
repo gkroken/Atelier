@@ -13,3 +13,6 @@ coverage.out
 /.claude/settings.local.json
 
 __pycache__/
+
+# Packages from scripts/build-deb.sh
+/dist/

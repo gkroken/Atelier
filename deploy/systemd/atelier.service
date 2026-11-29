@@ -1,7 +1,6 @@
-# Atelier as a systemd service (docs/install.md). Install as root:
-#
-#   install -m 0644 atelier.service /etc/systemd/system/
-#   systemctl daemon-reload && systemctl enable --now atelier
+# Atelier as a systemd service (docs/install.md). The package (scripts/build-deb.sh)
+# installs it in /usr/lib/systemd/system with /usr/bin/atelier in place of the
+# /usr/local path below, which is for a hand install.
 #
 # Atelier runs as its own account, never root (ADR-0017). Membership of the docker
 # group is root-equivalent: only this account may have it. Sessions keep running
@@ -11,6 +10,8 @@ Description=Atelier browser IDE sessions
 Wants=network-online.target
 After=network-online.target docker.service postgresql.service sssd.service atelier-firewall.service
 Requires=docker.service
+# Not before it is configured: a fresh install doesn't fail at every boot.
+ConditionPathExists=/etc/atelier/atelier.yaml
 
 [Service]
 User=atelier

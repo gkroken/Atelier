@@ -1,0 +1,17 @@
+#!/bin/sh
+# atelier postrm. Purge removes /etc/atelier (the config, secrets and certificate) and
+# the firewall table. It never touches home folders or the database, and keeps the
+# atelier account, as files it owned may remain (Debian policy).
+set -e
+case "$1" in
+  remove)
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    ;;
+  purge)
+    rm -rf /etc/atelier
+    nft delete table inet atelier 2>/dev/null || true
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    echo "atelier: purged /etc/atelier. Kept: the atelier account, the database, and everything in home folders."
+    ;;
+esac
+exit 0
