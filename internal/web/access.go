@@ -143,6 +143,18 @@ func (f *Front) adminAccess(w http.ResponseWriter, r *http.Request, actor string
 		"DefaultCap": capText(s.Limits.Sessions), "Retention": plural(s.RetentionDays, "day"),
 		"Admins": s.Admin.Groups,
 	}
+	// Which IDEs the idle timer suspends: only those whose detection is validated.
+	if d := s.Limits.Idle(); d > 0 {
+		var on, off []string
+		for _, name := range f.o.IDEs() {
+			if def, err := f.o.LookupIDE(name); err == nil && def.IdleSuspend {
+				on = append(on, def.Title)
+			} else if err == nil {
+				off = append(off, def.Title)
+			}
+		}
+		data["IdleRule"], data["IdleOn"], data["IdleOff"] = idleText(d), on, off
+	}
 	if q := strings.TrimSpace(r.URL.Query().Get("user")); q != "" {
 		data["Check"] = f.checkUser(r, actor, q, relevant)
 	}

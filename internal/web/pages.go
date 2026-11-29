@@ -297,7 +297,7 @@ var homePage = page("home", "Your sessions · Atelier", bar+`<main>
 </main>
 {{define "row"}}<li id="s-{{.ID}}"><span class="mark" style="--tint:{{.Tint}}" aria-hidden="true">{{.Mark}}</span>
 <div class="what"><div class="name">{{.Name}}</div><div class="meta">{{if .Named}}{{.IDE}} · {{end}}{{with .Folder}}<span class="mono">{{.}}</span>{{else}}Home folder{{end}}</div></div>
-<div class="state"><div class="st {{.Class}}"><span class="glyph" aria-hidden="true">{{.Icon}}</span> {{.StateText}}</div><div class="meta">{{.Started}}</div></div>
+<div class="state"><div class="st {{.Class}}"><span class="glyph" aria-hidden="true">{{.Icon}}</span> {{.StateText}}</div><div class="meta">{{.Started}}</div>{{with .Idle}}<div class="meta idle">{{.}}</div>{{end}}</div>
 <div class="acts">{{if .Busy}}<button disabled>{{.StateText}}</button>
 {{else if .Running}}<a class="button outline" href="/open/{{.ID}}" target="atelier-{{.ID}}" rel="noopener">Open</a>
 {{else if .Suspended}}<form method="post" action="/resume" target="atelier-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><button class="outline">Resume</button></form>{{end}}
@@ -407,6 +407,7 @@ var adminSessionPage = page("admin-session", "Session · Administration · Ateli
 <dt>Profile</dt><dd>{{.Profile}} <span class="muted">· {{.Limits}}</span>{{with .ProfileNote}}<div class="note warn" id="profile-note">`+iconAlert+`<span>{{.}}</span></div>{{end}}</dd>
 <dt>Folder</dt><dd>{{if .Folder}}<span class="mono">{{.Folder}}</span>{{else}}Home folder{{end}}</dd>
 <dt>Started</dt><dd>{{.Created}} <span class="muted">· {{.Age}} ago</span></dd>
+{{if .Running}}<dt>Idle</dt><dd id="idle">{{with .IdleRule}}{{.}}{{with $.S.IdleAt}} <span class="muted">· at {{.}} if nobody uses it before then</span>{{end}}{{else}}Not suspended for being idle{{end}}</dd>{{end}}
 <dt>Session ID</dt><dd><code title="{{.ID}}">{{.ShortID}}</code></dd></dl>
 <details class="tech"><summary>Technical details</summary><dl class="kv"><dt>Session ID</dt><dd><code>{{.ID}}</code></dd><dt>Container</dt><dd><code>{{.ContainerID}}</code></dd>{{with .ImageID}}<dt>Image ID</dt><dd><code>{{.}}</code></dd>{{end}}</dl></details></section>
 <section class="panel" aria-labelledby="tl-h"><h2 id="tl-h">Timeline</h2>
@@ -469,6 +470,8 @@ var adminAccessPage = page("admin-access", "Access · Administration · Atelier"
 <dt>Default cap</dt><dd id="default-cap">{{.DefaultCap}} per person</dd>
 {{with .GroupCaps}}<dt>Group caps</dt><dd>{{range .}}<div><span class="mono">{{.Group}}</span>: {{.Sessions}}</div>{{end}}<div class="meta">Someone in several groups gets the highest.</div></dd>{{end}}
 <dt>Suspended sessions</dt><dd>Don't count toward the cap</dd>
+<dt>Idle sessions</dt><dd id="idle">{{with .IdleOn}}{{$.IdleRule}}: {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}{{with $.IdleOff}}<div class="meta">Never suspended for being idle: {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}</div>{{end}}{{else}}Never suspended for being idle{{end}}
+<div class="meta">Idle means nobody using it and almost no CPU, so a long job keeps running.</div></dd>
 <dt>History</dt><dd id="retention">Keep ended sessions and events for {{.Retention}}</dd></dl></section>
 <section class="panel" aria-labelledby="admins-h"><h2 id="admins-h">Administrators</h2>
 <p class="muted" style="margin:0 0 10px">Members of these groups can use these pages.</p>

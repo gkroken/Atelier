@@ -253,3 +253,36 @@ func TestIdleCPUWindow(t *testing.T) {
 		t.Errorf("kept %d readings", len(st.samples))
 	}
 }
+
+// The pages' view of the timer: IdleAfter is the timeout for a timed IDE, else 0;
+// IdleAt is the last busy moment plus the timeout, and moves with activity.
+func TestIdleAtAndAfter(t *testing.T) {
+	l, be, act, _, s := idleEnv(t, 1)
+	if got := l.IdleAfter(*s); got != testIdle {
+		t.Errorf("IdleAfter = %v", got)
+	}
+	if _, ok := l.IdleAt(s.ID); ok {
+		t.Error("IdleAt known before the timer saw the session")
+	}
+	start := time.Now().Add(time.Second)
+	now := tick(l, be, s, start, 10*time.Minute, 0)
+	at, ok := l.IdleAt(s.ID)
+	// Busy until a whole CPU window has been seen: the last busy tick is at start+cpuWindow-1min.
+	if want := start.Add(cpuWindow - time.Minute + testIdle); !ok || !at.Equal(want) {
+		t.Errorf("IdleAt = %v %v, want %v", at, ok, want)
+	}
+	act.set(s.ID, now)
+	l.idleTick(context.Background(), now)
+	if at, _ := l.IdleAt(s.ID); !at.Equal(now.Add(testIdle)) {
+		t.Errorf("after activity IdleAt = %v, want %v", at, now.Add(testIdle))
+	}
+	l.mu.Lock()
+	for _, x := range l.sessions {
+		x.idleSuspend = false
+	}
+	l.mu.Unlock()
+	got, _ := l.Get("alice", s.ID)
+	if l.IdleAfter(got) != 0 {
+		t.Error("IdleAfter for an IDE without idle detection")
+	}
+}

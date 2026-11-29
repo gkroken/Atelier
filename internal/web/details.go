@@ -26,6 +26,7 @@ type detailsView struct {
 	ShortID, ContainerID  string
 	Timeline              []timelineEntry
 	TimelineErr           bool
+	IdleRule, IdleAt      string // "Suspends after 4 h idle", and the time it would
 }
 
 // adminSession renders /admin/sessions/<id> (ui-spec §6.2): one session, its timeline
@@ -47,6 +48,11 @@ func (f *Front) adminSession(w http.ResponseWriter, r *http.Request, actor, id s
 	}
 	v.ImageTitle = f.imageTitle(r, actor, s.Image)
 	v.ProfileNote = profileNote(f.o.Settings.Limits, s)
+	if v.IdleRule = idleText(f.o.Launcher.IdleAfter(s)); v.IdleRule != "" {
+		if at, ok := f.o.Launcher.IdleAt(s.ID); ok {
+			v.IdleAt = f.when(at)
+		}
+	}
 	evs, err := f.o.Launcher.AdminTimeline(r.Context(), actor, id)
 	if err != nil {
 		f.o.Logger.Error("admin: session timeline", "session", id, "err", err)

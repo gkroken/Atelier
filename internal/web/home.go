@@ -20,6 +20,7 @@ type row struct {
 	Named                    bool
 	StateText, Icon, Class   string
 	Running, Suspended, Busy bool
+	Idle                     string // "Suspends after 4 h idle" on a running session; else empty
 }
 
 func (f *Front) definition(name string) ide.Definition {
@@ -46,8 +47,29 @@ func (f *Front) row(s launcher.Session) row {
 		r.Suspended, r.Icon, r.Class, r.StateText = true, "❚❚", "suspended", "Suspended "+ago(f.now(), s.Since)+suspendedBy[s.SuspendedBy]
 	default:
 		r.Running, r.Icon, r.Class, r.StateText = true, "●", "running", "Running"
+		r.Idle = idleText(f.o.Launcher.IdleAfter(s))
 	}
 	return r
+}
+
+// idleText says when the idle timer suspends a session: "Suspends after 4 h idle";
+// empty if it never does.
+func idleText(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	return "Suspends after " + durText(d) + " idle"
+}
+
+// durText is a timeout as people write it: "4 h", "90 min", "2 days".
+func durText(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour && d%(24*time.Hour) == 0:
+		return strconv.Itoa(int(d/(24*time.Hour))) + " days"
+	case d%time.Hour == 0:
+		return strconv.Itoa(int(d/time.Hour)) + " h"
+	}
+	return strconv.Itoa(int(d.Round(time.Minute)/time.Minute)) + " min"
 }
 
 // suspendedBy is the end of a suspended row's state: who suspended it, if known.

@@ -117,8 +117,9 @@ type Launcher struct {
 	log      *slog.Logger
 	// cleanupTimeout is defaultCleanupTimeout; tests shorten it.
 	cleanupTimeout time.Duration
-	// idleSt is the idle timer's state per running session; only RunIdle's goroutine
-	// touches it.
+	// idleSt is the idle timer's state per running session, under idleMu: RunIdle
+	// writes it, IdleAt reads it for the pages.
+	idleMu sync.Mutex
 	idleSt map[string]*idleState
 	// lookup is Options.Lookup; tests in this package replace it.
 	lookup func(name string) (ide.Definition, error)

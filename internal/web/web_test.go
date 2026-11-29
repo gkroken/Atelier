@@ -22,6 +22,7 @@ import (
 	"github.com/gkroken/Atelier/internal/ide"
 	"github.com/gkroken/Atelier/internal/launcher"
 	"github.com/gkroken/Atelier/internal/login"
+	"github.com/gkroken/Atelier/internal/proxy"
 )
 
 const (
@@ -194,7 +195,7 @@ func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
 	fake := ide.Definition{
 		Name: "fake", Title: "Fake", Image: "fake:1", Port: port, Cmd: []string{"x"},
 		StripPrefix: true, Health: ide.Health{Path: "/health", MaxStatus: 299},
-		Suspend: []string{"save"},
+		Suspend: []string{"save"}, IdleSuspend: true,
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := login.New()
@@ -204,7 +205,8 @@ func newEnvWith(t *testing.T, images *launcher.Catalogue) *env {
 		}
 		return ide.Definition{}, errors.New("unknown")
 	}
-	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images, History: e.history})
+	e.l = launcher.New(e.be, Identify(store), launcher.Options{Logger: quiet, Store: launcher.NewMemStore(), Audit: e.audit, Lookup: lookup, Policy: e.policy, Images: images, History: e.history,
+		Activity: proxy.NewActivity(), IdleTimeout: 4 * time.Hour})
 	e.front = New(Options{
 		MainHost: mainHost, SessionsHost: sessionsHost, HTTPS: true,
 		Launcher: e.l, Logins: store, Password: e.pam, Accounts: accounts, Logger: quiet, Audit: e.audit,

@@ -66,8 +66,29 @@ func (l *Launcher) RunIdle(ctx context.Context) {
 	}
 }
 
+// IdleAfter is how long session s may be idle before it is suspended; 0 if never
+// (the timer is off, or its IDE's idle detection isn't validated).
+func (l *Launcher) IdleAfter(s Session) time.Duration {
+	if !s.idleSuspend || l.opts.Activity == nil {
+		return 0
+	}
+	return l.opts.IdleTimeout
+}
+
+// IdleAt is when running session id will be suspended if it stays idle, as the timer
+// sees it now; false when it doesn't know (not running, not timed, or not yet seen).
+func (l *Launcher) IdleAt(id string) (time.Time, bool) {
+	l.idleMu.Lock()
+	defer l.idleMu.Unlock()
+	st := l.idleSt[id]
+	if st == nil || l.opts.IdleTimeout <= 0 {
+		return time.Time{}, false
+	}
+	return st.busy.Add(l.opts.IdleTimeout), true
+}
+
 // idleTick is one round of RunIdle at now. Only RunIdle's goroutine (or a test) calls
-// it, so l.idleSt needs no lock.
+// it; idleMu guards the state against IdleAt, never held across a suspend.
 func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 	if l.opts.IdleTimeout <= 0 || l.opts.Activity == nil {
 		return
@@ -80,6 +101,8 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		}
 	}
 	l.mu.Unlock()
+	used, ok := l.readCPU(ctx, cands)
+	l.idleMu.Lock()
 	if l.idleSt == nil {
 		l.idleSt = map[string]*idleState{}
 	}
@@ -92,7 +115,7 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			delete(l.idleSt, id)
 		}
 	}
-	used, ok := l.readCPU(ctx, cands)
+	var due []Session
 	for i, s := range cands {
 		st := l.idleSt[s.ID]
 		if st == nil {
@@ -109,11 +132,15 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 		if t := l.opts.Activity.LastActive(s.ID); t.After(st.busy) {
 			st.busy = t
 		}
-		if now.Sub(st.busy) < l.opts.IdleTimeout {
-			continue
+		if now.Sub(st.busy) >= l.opts.IdleTimeout {
+			due = append(due, s)
 		}
+	}
+	l.idleMu.Unlock()
+	for _, s := range due {
 		err := l.suspend(ctx, s.Owner, s.ID, SuspendedByIdle, "")
-		switch {
+		l.idleMu.Lock()
+		switch st := l.idleSt[s.ID]; {
 		case err == nil:
 			delete(l.idleSt, s.ID)
 		case errors.Is(err, ErrNotSaved):
@@ -125,6 +152,7 @@ func (l *Launcher) idleTick(ctx context.Context, now time.Time) {
 			st.busy = now
 			l.log.Warn("idle suspend failed", "session", s.ID, "owner", s.Owner, "err", err)
 		}
+		l.idleMu.Unlock()
 	}
 }
 
