@@ -54,7 +54,8 @@ func (a *Activity) touch(id string) {
 	a.last[id] = a.now()
 }
 
-// wsRead counts n bytes read from the browser on one of session id's websockets.
+// wsRead counts n bytes of data read from the browser on one of session id's
+// websockets (control frames are not counted: countingConn).
 // Once this minute's total passes keepalive, the session was active now.
 func (a *Activity) wsRead(id string, n, keepalive int) {
 	a.mu.Lock()
@@ -92,7 +93,8 @@ func background(method, rest string, entries []string) bool {
 // browser sends on an upgraded (websocket) connection.
 type countingWriter struct {
 	http.ResponseWriter
-	read func(n int)
+	read      func(n int)
+	websocket bool // the request asked for a websocket: count its data frames only
 }
 
 func (c *countingWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
@@ -102,18 +104,31 @@ func (c *countingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &countingConn{Conn: conn, read: c.read}, brw, nil
+	cc := &countingConn{Conn: conn, read: c.read}
+	if c.websocket {
+		cc.frames = &wsFrames{}
+	}
+	return cc, brw, nil
 }
 
+// countingConn counts what the browser sends: on a websocket, the bytes of data frames
+// only (wsFrames); on any other upgraded protocol, every byte.
 type countingConn struct {
 	net.Conn
-	read func(n int)
+	read   func(n int)
+	frames *wsFrames
 }
 
 func (c *countingConn) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	if n > 0 {
-		c.read(n)
+		k := n
+		if c.frames != nil {
+			k = c.frames.feed(b[:n])
+		}
+		if k > 0 {
+			c.read(k)
+		}
 	}
 	return n, err
 }

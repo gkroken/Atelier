@@ -71,7 +71,8 @@ func TestBackgroundMatch(t *testing.T) {
 }
 
 // On a websocket, data from the browser counts once a minute's total passes the
-// keepalive level; heartbeats below it don't, and data from the IDE never does.
+// keepalive level; heartbeats below it don't, control frames (pongs) never do, and
+// data from the IDE never does.
 func TestActivityFromWebsocket(t *testing.T) {
 	ide := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, brw, err := w.(http.Hijacker).Hijack()
@@ -109,9 +110,11 @@ func TestActivityFromWebsocket(t *testing.T) {
 	if _, err := io.ReadFull(br, make([]byte, 4096)); err != nil {
 		t.Fatal(err)
 	}
+	// send writes one binary frame of n bytes in all (6 of header and mask key),
+	// after a pong, which counts for nothing.
 	send := func(n int) {
 		t.Helper()
-		if _, err := conn.Write([]byte(strings.Repeat("h", n))); err != nil {
+		if _, err := conn.Write(append(wsFrame(0xA, true, 0), wsFrame(0x2, true, n-6)...)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -146,5 +149,18 @@ func TestActivityFromWebsocket(t *testing.T) {
 	waitBytes(110)
 	if got := act.LastActive(id); !got.Equal(want) {
 		t.Errorf("typing didn't count: %v", got)
+	}
+	act.mu.Lock()
+	clock = clock.Add(time.Minute)
+	act.mu.Unlock()
+	for i := 0; i < 40; i++ { // 240 bytes of pongs in a minute: still nothing
+		if _, err := conn.Write(wsFrame(0xA, true, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(7) // a 1-byte frame after them: the pongs are skipped, not just this minute's
+	waitBytes(7)
+	if got := act.LastActive(id); !got.Equal(want) {
+		t.Errorf("pongs counted: last active %v, want %v", got, want)
 	}
 }

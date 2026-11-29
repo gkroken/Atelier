@@ -151,7 +151,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Header.Get("Upgrade") != "" {
 			keep := route.KeepaliveBytes
-			w = &countingWriter{ResponseWriter: w, read: func(n int) { p.activity.wsRead(id, n, keep) }}
+			w = &countingWriter{ResponseWriter: w, read: func(n int) { p.activity.wsRead(id, n, keep) },
+				websocket: strings.EqualFold(r.Header.Get("Upgrade"), "websocket")}
 		}
 	}
 	ctx := context.WithValue(r.Context(), routeKey{}, routed{route: route, rest: "/" + rest, id: id})
