@@ -13,4 +13,4 @@ Description: browser IDE sessions (RStudio, VS Code, JupyterLab) for a server's 
  user's own account with only their home folder. People sign in with their
  Active Directory account through SSSD, or through single sign-on (OpenID
  Connect). Configure /etc/atelier/atelier.yaml, then start atelier.service;
- /usr/share/doc/atelier/install.md says how.
+ /usr/share/atelier/install.md says how.

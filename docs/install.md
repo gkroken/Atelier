@@ -52,7 +52,7 @@ So whoever installs it can tell IT exactly what it does:
 
 | | |
 |---|---|
-| **Files** | `/usr/bin/atelier`; the services `atelier`, `atelier-firewall` and `atelier-firewall-check.timer` in `/usr/lib/systemd/system/`; `/usr/sbin/atelier-firewall-load`; `/etc/pam.d/atelier` and `/etc/atelier/atelier.nft` (yours to edit; upgrades keep your edits); this guide and the example config in `/usr/share/doc/atelier/`. |
+| **Files** | `/usr/bin/atelier`; the services `atelier`, `atelier-firewall` and `atelier-firewall-check.timer` in `/usr/lib/systemd/system/`; `/usr/sbin/atelier-firewall-load`; `/etc/pam.d/atelier` and `/etc/atelier/atelier.nft` (yours to edit; upgrades keep your edits); this guide, the example config and `verify-host.sh` in `/usr/share/atelier/`. |
 | **An account, `atelier`** | A system account with no password, no shell and no home. Only the Atelier service runs as it, never as root (ADR-0017). |
 | **`atelier` joins the `docker` group** | Atelier starts each session as a Docker container, so it must be allowed to use Docker; without that it can't start any session. **Anything in the `docker` group can take root on the server**, so this means trusting the Atelier program with the server. No person logs in as `atelier`. Keep everyone else out of `docker`. The install prints a line saying it did this. |
 | **`/etc/atelier`** | Owned by root, readable by the `atelier` group (0750), with `tls/` for the certificate and an empty `atelier.env` for secrets (root only, 0600). |
@@ -265,12 +265,12 @@ The IDEs run with their own login off: Atelier's proxy is the only gate. The fir
 keeps every other path to a session closed (other accounts on the host, the LAN, one
 session to another). The package installs it and turns it on; what each rule does is
 in [`deploy/firewall/README.md`](../deploy/firewall/README.md)
-(`/usr/share/doc/atelier/firewall.md` on the server). If Atelier runs under another
+(`/usr/share/atelier/firewall.md` on the server). If Atelier runs under another
 account name, or `docker.bridge` isn't `atelier0`, say so in `/etc/atelier/firewall.env`
 and `systemctl reload atelier-firewall`.
 
 Once Atelier has started a session once (step 11), check every path, as root:
-`/usr/share/doc/atelier/verify-host.sh rocker/rstudio:4.5`. Run it again after any change to
+`/usr/share/atelier/verify-host.sh rocker/rstudio:4.5`. Run it again after any change to
 the host's firewall or Docker.
 
 *Checked:* in a privileged container running systemd, its own Docker and nftables

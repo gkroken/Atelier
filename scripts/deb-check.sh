@@ -60,6 +60,8 @@ check "atelier is a system account with no shell or home" "getent passwd atelier
 check "in the docker group, and nothing else besides its own" "[ \"\$(id -nG atelier | tr ' ' '\n' | sort | tr '\n' ' ')\" = 'atelier docker ' ]"
 check "/etc/atelier is root:atelier 0750" "[ \"\$(stat -c '%U:%G %a' /etc/atelier)\" = 'root:atelier 750' ]"
 check "atelier.env exists, root-only" "[ \"\$(stat -c '%U:%G %a' /etc/atelier/atelier.env)\" = 'root:root 600' ]"
+check "the guide and example config are there, minimized image or not" "[ -s /usr/share/atelier/install.md ] && [ -s /usr/share/atelier/atelier.example.yaml ] && [ -x /usr/share/atelier/verify-host.sh ] && [ -s /usr/share/doc/atelier/copyright ]"
+check "the example config passes the check" "ATELIER_OIDC_CLIENT_SECRET=x atelier -config-check -config /usr/share/atelier/atelier.example.yaml"
 check "the PAM service uses pam_sss" "grep -q '^auth *required pam_sss.so' /etc/pam.d/atelier"
 check "the firewall is on" "systemctl is-active --quiet atelier-firewall && nft list table inet atelier >/dev/null"
 check "with its check timer" "systemctl is-active --quiet atelier-firewall-check.timer"

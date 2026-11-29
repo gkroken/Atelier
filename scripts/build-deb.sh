@@ -13,8 +13,10 @@
 #   /usr/sbin/atelier-firewall-load          loads the firewall table
 #   /etc/atelier/atelier.nft                 the firewall rules (conffile)
 #   /etc/pam.d/atelier                       pam_sss for auth and account (conffile)
-#   /usr/share/doc/atelier/                  install.md, the example config, the firewall README,
-#                                            copyright (Apache-2.0 and NOTICE)
+#   /usr/share/atelier/                      install.md, the example config, the firewall
+#                                            README and verify-host.sh (not under doc/:
+#                                            minimized Ubuntu images drop /usr/share/doc)
+#   /usr/share/doc/atelier/copyright         Apache-2.0 and NOTICE (kept even there)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-0.$(date +%Y%m%d)~git$(git rev-parse --short=7 HEAD)}
@@ -25,7 +27,7 @@ trap 'rm -rf -- "$root"' EXIT
 
 CGO_ENABLED=1 go build -trimpath -o "$root/usr/bin/atelier" ./cmd/atelier
 install -d -m 0755 "$root/DEBIAN" "$root/usr/lib/systemd/system" "$root/usr/sbin" \
-  "$root/etc/pam.d" "$root/etc/atelier/tls" "$root/usr/share/doc/atelier"
+  "$root/etc/pam.d" "$root/etc/atelier/tls" "$root/usr/share/atelier" "$root/usr/share/doc/atelier"
 sed "s|@VERSION@|$version|" deploy/deb/control >"$root/DEBIAN/control"
 install -m 0755 deploy/deb/postinst deploy/deb/prerm deploy/deb/postrm "$root/DEBIAN/"
 # The units name /usr/local paths for a hand install; a package uses /usr.
@@ -37,9 +39,9 @@ done
 install -m 0755 deploy/firewall/atelier-firewall-load "$root/usr/sbin/"
 install -m 0644 deploy/firewall/atelier.nft "$root/etc/atelier/"
 printf 'auth     required pam_sss.so\naccount  required pam_sss.so\n' >"$root/etc/pam.d/atelier"
-install -m 0644 docs/install.md deploy/config/atelier.example.yaml "$root/usr/share/doc/atelier/"
-install -m 0644 deploy/firewall/README.md "$root/usr/share/doc/atelier/firewall.md"
-install -m 0755 deploy/firewall/verify-host.sh "$root/usr/share/doc/atelier/"
+install -m 0644 docs/install.md deploy/config/atelier.example.yaml "$root/usr/share/atelier/"
+install -m 0644 deploy/firewall/README.md "$root/usr/share/atelier/firewall.md"
+install -m 0755 deploy/firewall/verify-host.sh "$root/usr/share/atelier/"
 # Debian's copyright file: the licence (Ubuntu ships its text in common-licenses) and
 # NOTICE, which names the third-party parts linked into the binary.
 {
