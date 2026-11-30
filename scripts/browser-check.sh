@@ -11,6 +11,10 @@
 #       Python through a suspend and in the next session. Uses VSCODE_IMAGE, by default
 #       the newest atelier/code-server image on this host (scripts/build-images.sh).
 #       About 6 min; needs PyPI (or PIP_INDEX_URL's mirror) for the venv's pip.
+#   FLOWS=shiny scripts/browser-check.sh
+#       A Shiny app in RStudio and in VS Code, through Atelier's session URL: the app
+#       opens, and its websocket works (an input changes an output). Uses the newest
+#       atelier/rstudio and atelier/code-server images (RSTUDIO_IMAGE, VSCODE_IMAGE).
 #
 # Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
 # run while any Atelier session container exists: its Atelier starts on an empty
@@ -21,13 +25,21 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 mkdir -p .logs
 flows=${FLOWS:-main}
+newest() { docker image ls "$1" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -r | head -1 | cut -f2; }
+rstudio=${RSTUDIO_IMAGE:-rocker/rstudio:4.5}
 case $flows in
-  main) image=${RSTUDIO_IMAGE:-rocker/rstudio:4.5}; script=scripts/browser/flows.py; name=browser; vscode=codercom/code-server:4.145.2 ;;
+  main) image=$rstudio; script=scripts/browser/flows.py; name=browser; vscode=codercom/code-server:4.145.2 ;;
   vscode)
-    image=${VSCODE_IMAGE:-$(docker image ls atelier/code-server --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -r | head -1 | cut -f2)}
+    image=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=${image:-atelier/code-server}
     script=scripts/browser/vscode.py; name=browser-vscode; vscode=$image ;;
-  *) echo "browser: FLOWS is main or vscode, not $flows" >&2; exit 2 ;;
+  shiny)
+    # Both site images (shiny comes from the user's library or a throwaway one).
+    rstudio=${RSTUDIO_IMAGE:-$(newest atelier/rstudio)}
+    vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
+    image=$rstudio; script=scripts/browser/shiny.py; name=browser-shiny
+    docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
+  *) echo "browser: FLOWS is main, vscode or shiny, not $flows" >&2; exit 2 ;;
 esac
 log=.logs/$name.log
 
@@ -91,7 +103,7 @@ limits:
 # Two images on the host, and one whose tag doesn't exist: its pull fails, so JupyterLab
 # has no ready image and /admin/images offers Retry pull.
 images:
-  - {name: rstudio, title: R 4.5, description: rocker/rstudio, reference: "rocker/rstudio:4.5", ides: [rstudio]}
+  - {name: rstudio, title: R 4.5, description: rocker/rstudio, reference: "$rstudio", ides: [rstudio]}
   - {name: vscode, title: VS Code, reference: "$vscode", ides: [code-server]}
   - {name: broken, title: Broken, reference: "rocker/rstudio:atelier-no-such-tag", ides: [jupyterlab]}
 YAML
@@ -102,7 +114,7 @@ for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "H
 # The session opens in a folder of the real home, made for this run and removed after.
 folder="$HOME/.cache/atelier-browser-check-$$"
 mkdir -p -- "$folder"
-ATELIER_CHECK_FOLDER="${folder#"$HOME"/}" python3 "$script" "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
+ATELIER_CHECK_SHOTS="$root/.logs" ATELIER_CHECK_RSTUDIO="$rstudio" ATELIER_CHECK_FOLDER="${folder#"$HOME"/}" python3 "$script" "$work/atelier.log" "$webport" "$USER" >>"$log" 2>&1
 status=$?
 # Without the dev password line: never keep a password in a log (atelier-f3b2d63-N1).
 grep -v 'password' "$work/atelier.log" >".logs/$name-atelier.log"

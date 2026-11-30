@@ -164,7 +164,7 @@ with sync_playwright() as p:
     pg.wait_for_url(main + "/admin/images/rstudio")
     body = pg.inner_text("main")
     check("the image details show size, build date and the session using it", "GB" in pg.inner_text("#size") and "—" not in pg.inner_text("#built")
-          and pg.locator(f"a[href='/admin/sessions/{sid}']").count() == 1 and "rocker/rstudio:4.5" in body, body[-2000:])
+          and pg.locator(f"a[href='/admin/sessions/{sid}']").count() == 1 and os.environ["ATELIER_CHECK_RSTUDIO"] in body, body[-2000:])
     check("the image details show its history from the database", "Ready" in pg.inner_text("ol.timeline"), body[-2000:])
     check("no CSP violation on the image details", not csp_errors(), str(csp_errors()))
     pg.goto(main + "/admin/images/broken")
