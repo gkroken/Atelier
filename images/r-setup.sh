@@ -20,6 +20,11 @@
 #    with "utils.so: libR.so: cannot open shared object file".
 # 3. R packages every session has in its site library: knitr and rmarkdown (rendering
 #    R Markdown and Quarto documents in either IDE), from the base image's repository.
+# 4. The keyring package stores secrets in an encrypted file in the user's home
+#    (~/.config/r-keyring), kept across sessions. Without a desktop secret service it
+#    would pick its "env" backend: nothing is kept, and named keyrings (as packages
+#    that store database passwords use: keyring_create("x")) fail with "attempt to
+#    apply non-function". Users can still choose another backend.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -38,4 +43,5 @@ rm -rf /var/lib/apt/lists/*
 echo "$(R RHOME)/lib" >/etc/ld.so.conf.d/atelier-r.conf
 ldconfig
 install2.r --error --skipinstalled knitr rmarkdown
+echo 'R_KEYRING_BACKEND=file' >>"$(R RHOME)/etc/Renviron.site"
 rm -rf /tmp/downloaded_packages

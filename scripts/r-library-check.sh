@@ -26,7 +26,7 @@ echo "RStudio image: $rs; VS Code image: $vs" >>"$log"
 
 home=$(mktemp -d "${TMPDIR:-/tmp}/atelier-rlib-XXXXXX")
 chmod 777 "$home"
-cleanup() { docker run --rm -v "$home:/h" --entrypoint rm "$rs" -rf /h/R >/dev/null 2>&1; rm -rf -- "$home"; }
+cleanup() { docker run --rm -v "$home:/h" --entrypoint rm "$rs" -rf /h/R /h/.config >/dev/null 2>&1; rm -rf -- "$home"; }
 trap cleanup EXIT
 
 # R as a session runs it: the user's own account ID (not in any image's groups), HOME
@@ -76,6 +76,15 @@ check "and load in VS Code" "$vs" 'library(stringi); library(glue); stopifnot(st
 check "cli installs from VS Code" "$vs" 'install.packages("cli", quiet = TRUE); library(cli)'
 check "and loads in RStudio" "$rs" 'library(cli); stopifnot(nzchar(cli::ansi_strip(cli::col_red("ok"))))'
 
+# Secrets kept with keyring persist in the home, in a named keyring as packages that
+# store database passwords use (images/r-setup.sh, 4): stored from RStudio, read back
+# in another R, in VS Code.
+check "keyring stores a password in a named keyring from RStudio" "$rs" 'install.packages("keyring", quiet = TRUE)
+  stopifnot(inherits(keyring::default_backend(), "backend_file"))
+  keyring::keyring_create("atelier-check", password = ""); keyring::keyring_unlock("atelier-check", password = "")
+  keyring::key_set_with_value("db_pwd", "alice", password = "s3cret", keyring = "atelier-check")'
+check "and reads it back in VS Code" "$vs" 'keyring::keyring_unlock("atelier-check", password = "")
+  stopifnot(keyring::key_get("db_pwd", "alice", keyring = "atelier-check") == "s3cret")'
 checks=$(grep -c '^ok ' "$log")
 if [ $failed -ne 0 ]; then
   grep '^FAIL ' "$log" >&2
