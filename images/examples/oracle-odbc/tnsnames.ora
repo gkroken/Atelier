@@ -1,0 +1,3 @@
+# Example TNS aliases: replace with your site's. ROracle and the Oracle ODBC driver
+# find a database by alias here, e.g. DBI::dbConnect(ROracle::Oracle(), dbname = "SALES").
+SALES = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = oracle.example.org)(PORT = 1521)) (CONNECT_DATA = (SERVICE_NAME = sales)))

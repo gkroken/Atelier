@@ -296,6 +296,25 @@ never when someone starts a session; **Administration → Images** shows each on
 state, with Retry pull. To add or retire an image: edit the list, run the config
 check (section 6), restart.
 
+**Databases: Oracle and ODBC.** The R images connect to PostgreSQL (RPostgres) as they
+are. Oracle and ODBC data source names need a layer of your own on top, because the
+drivers, DSNs and TNS aliases are your site's. `images/examples/oracle-odbc/` is a
+tested example: put your DSNs in its `odbc.ini` and aliases in `tnsnames.ora`, then
+
+```sh
+docker build --build-arg BASE=atelier/rstudio:2026.12.01 \
+  -t atelier/rstudio-db:2026.12.01 images/examples/oracle-odbc
+```
+
+and the same with `BASE=atelier/code-server:…`; list those images instead. Without it,
+three things go wrong that are hard to trace: ROracle installs and loads, but
+connecting fails because Oracle Instant Client is missing, often by **killing R**
+(RStudio: "R session aborted") rather than with an error; without `NLS_LANG=….AL32UTF8`, letters outside ASCII come back from Oracle
+as `???`; and `dbConnect(odbc::odbc(), dsn = …)` finds no driver or DSN. The build
+downloads Instant Client from Oracle, under Oracle's terms. Passwords never go in the
+image: users keep them with the `keyring` package, which the images store in an
+encrypted file in each user's home.
+
 ## 11. Start it
 
 ```sh
