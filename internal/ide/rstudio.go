@@ -56,8 +56,11 @@ if [ -d /etc/rstudio ]; then cp -R /etc/rstudio/. /tmp/rstudio/conf/ 2>/dev/null
 mv /tmp/rstudio/conf/rsession.conf.new /tmp/rstudio/conf/rsession.conf
 # Logs go to stderr, the container's log, rather than files inside the container that
 # nobody reads: an administrator can then see them when admin.showSessionOutput is on.
-# Level info: starts, stops and errors, never debug detail.
-printf '[*]\nlog-level=info\nlogger-type=stderr\n' > /tmp/rstudio/conf/logging.conf
+# Level info: starts, stops and errors, never debug detail. Except rsession's: its
+# stderr is the user's R console, where info lines ("No keybindings/addins.json
+# found in RSTUDIO_CONFIG_DIR") greeted every session; warnings and errors still show.
+# The section is the program's log ID, with the user: a plain [@rsession] is ignored.
+printf '[*]\nlog-level=info\nlogger-type=stderr\n\n[@rsession-%s]\nlog-level=warn\n' "$ATELIER_USER" > /tmp/rstudio/conf/logging.conf
 export RSTUDIO_CONFIG_DIR=/tmp/rstudio/conf
 export RSTUDIO_DATA_HOME="$ATELIER_HOME/.local/share/rstudio/atelier/$ATELIER_SESSION_ID"
 exec /usr/lib/rstudio-server/bin/rserver \
