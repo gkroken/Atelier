@@ -15,6 +15,13 @@
 #       A Shiny app in RStudio and in VS Code, through Atelier's session URL: the app
 #       opens, and its websocket works (an input changes an output). Uses the newest
 #       atelier/rstudio and atelier/code-server images (RSTUDIO_IMAGE, VSCODE_IMAGE).
+#   FLOWS=project ATELIER_CHECK_PROJECT=<folder in your home> scripts/browser-check.sh
+#       A real project's Shiny app, started as its developers do (by default golem's
+#       dev/run_dev.R), in RStudio and in VS Code: it opens, its
+#       websocket connects, it settles with no output errors (scripts/browser/project.py
+#       for the settings: ATELIER_CHECK_RUN, ATELIER_CHECK_RLIB, ATELIER_CHECK_IDES).
+#       Same images as shiny. The check changes nothing; the run script may (golem's
+#       document_and_reload() rewrites man/ and NAMESPACE).
 #
 # Skips (exit 0, says so) without Playwright's Chromium or the RStudio image. Refuses to
 # run while any Atelier session container exists: its Atelier starts on an empty
@@ -39,7 +46,13 @@ case $flows in
     vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=$rstudio; script=scripts/browser/shiny.py; name=browser-shiny
     docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
-  *) echo "browser: FLOWS is main, vscode or shiny, not $flows" >&2; exit 2 ;;
+  project)
+    [ -d "$HOME/${ATELIER_CHECK_PROJECT:-/nonexistent}" ] || { echo "browser: FLOWS=project needs ATELIER_CHECK_PROJECT, a folder in your home" >&2; exit 2; }
+    rstudio=${RSTUDIO_IMAGE:-$(newest atelier/rstudio)}
+    vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
+    image=$rstudio; script=scripts/browser/project.py; name=browser-project
+    docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
+  *) echo "browser: FLOWS is main, vscode, shiny or project, not $flows" >&2; exit 2 ;;
 esac
 log=.logs/$name.log
 
