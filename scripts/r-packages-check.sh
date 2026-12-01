@@ -8,8 +8,9 @@
 #   scripts/r-packages-check.sh                  # scripts/r-packages/common.txt
 #   scripts/r-packages-check.sh <list.txt>       # one package per line, # comments
 #   scripts/r-packages-check.sh <project folder> # every package a project uses
-#                                                # (renv::dependencies: DESCRIPTION,
-#                                                # library(), pkg::, Quarto/R Markdown)
+#                                                # (renv::dependencies: library(),
+#                                                # pkg::, Quarto/R Markdown; and every
+#                                                # DESCRIPTION in it, Suggests too)
 #
 # One line on success; otherwise what failed to install or load, with the reason
 # (often a missing system library), and the log path. Packages not on the repository
@@ -48,8 +49,16 @@ if [ -d "$src" ]; then
   docker run --rm --network host -u 20123:20123 -v "$work:/w" -v "$(cd "$src" && pwd):/project:ro" \
     --entrypoint Rscript "$vs" -e '.libPaths(c("/w/tools", .libPaths()))
       for (p in c("renv", "yaml")) if (!requireNamespace(p, quietly = TRUE)) install.packages(p, lib = "/w/tools", quiet = TRUE)
-      d <- renv::dependencies("/project", quiet = TRUE, progress = FALSE)
-      writeLines(sort(unique(d$Package)), "/w/list.txt")' >>"$log" 2>&1 ||
+      d <- renv::dependencies("/project", quiet = TRUE, progress = FALSE)$Package
+      # renv reads only a DESCRIPTION at the top: a folder of packages (a monorepo)
+      # would lose every Imports. Read each one, with Suggests: developers run tests.
+      for (f in list.files("/project", "^DESCRIPTION$", recursive = TRUE, full.names = TRUE)) {
+        dcf <- read.dcf(f)
+        fields <- intersect(c("Depends", "Imports", "LinkingTo", "Suggests"), colnames(dcf))
+        p <- trimws(sub("\\(.*", "", unlist(strsplit(gsub("\\s+", " ", dcf[1, fields]), ","))))
+        d <- c(d, p[nzchar(p) & p != "R"])
+      }
+      writeLines(sort(unique(d)), "/w/list.txt")' >>"$log" 2>&1 ||
     { echo "r-packages: FAILED reading the project's dependencies; see $log" >&2; exit 1; }
 else
   grep -v '^\s*#' "$src" | tr -d ' \t\r' | grep -v '^$' | sort -u >"$work/list.txt"
