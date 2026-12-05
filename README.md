@@ -63,9 +63,12 @@ prints the `images:` section for `atelier.yaml`. Publishing an image there pulls
 onto the host before anyone can start a session from it.
 
 The **VS Code** image is set up to work like Positron: R 4.5 with Posit's Ark kernel
-through krarkode (a console; `View()` opens a data explorer tab; plots go to a plots
-pane beside the editor; variables and help; the R workspace is saved on suspend and
-comes back on resume), Python 3 with VS Code's Python extension and debugger (a
+through krarkode (a Console tab next to the Terminal, with a session picker and
+new, restart and rename buttons; an "R Session" side bar on the right with Variables,
+Plots and Viewer, opened when a session starts; `View()` opens a data explorer tab;
+help; Shiny apps in the Viewer, with a link to open them in a browser tab; Quarto's
+Run Cell sends R cells to the Console; the R workspace is saved on suspend and comes
+back on resume), Python 3 with VS Code's Python extension and debugger (a
 project's `.venv`, made with *Python: Create Environment*, is its Python from then on,
 in the editor and in new terminals, through a suspend and in later sessions), and
 Quarto rendering R and Python. VS Code's built-in AI features are off by default.

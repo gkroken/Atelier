@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.3.1
-ADD --checksum=sha256:0525ed0887020a12f649a37e159e363636933936ceab3a594572f35df6497613 \
+ARG KRARKODE_VERSION=0.4.2
+ADD --checksum=sha256:a82dfafe5969480276d4c6aeb87033729b9ad4eb99cc14659510665d2c162df6 \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -112,28 +112,30 @@ RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/a
 # once the user trusts the folder (Restricted Mode keeps R from running a strange
 # folder's .Rprofile).
 #
-# krarkode-patch.js makes it work the way Positron does (each change is explained
-# there): running R code starts an Ark session if there is none, code runs in the
-# console of the session the user last had open, a console never takes over the
-# user's own terminal, and Ark's log level is warn.
+# The fork works the way Positron does: R runs in a Console tab next to the Terminal,
+# Variables, Plots and Viewer open in an "R Session" side bar on the right when a
+# session starts, running R code starts a session if there is none (named "R",
+# "R-2", ...; users rename them), and Ark logs to a file, not into the console.
 #
 # Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
 # which saves each running Ark session's workspace (before-suspend.sh).
 #
 # "R File" in File > New File comes from a small Atelier extension (atelier-r/).
-COPY code-server/krarkode-patch.js /tmp/krarkode-patch.js
+# Quarto runs R cells only through the R extension's ID and its r.runSelection
+# command; r-quarto/ stands in for it and sends the cells to krarkode's Console.
 COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
+COPY code-server/r-quarto/ /tmp/r-quarto-ext/
 COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
 RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     if [ "$R" = 1 ]; then \
       dir=/usr/lib/code-server/lib/vscode/extensions/gkroken.krarkode-atelier \
       && vsix-install /tmp/krarkode-src/krarkode.vsix gkroken.krarkode-atelier \
       && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
-      && /usr/lib/code-server/lib/node /tmp/krarkode-patch.js "$dir" \
       && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
+      && cp -R /tmp/r-quarto-ext /usr/lib/code-server/lib/vscode/extensions/REditorSupport.r \
       && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend; \
     fi; \
-    rm -rf /tmp/krarkode-patch.js /tmp/atelier-r-ext /tmp/before-suspend
+    rm -rf /tmp/atelier-r-ext /tmp/r-quarto-ext /tmp/before-suspend
 
 # Python for VS Code: Ubuntu's Python 3 with venv and pip, and "python" as a command
 # (python-is-python3: Ubuntu otherwise has only python3, so "python script.py" in a

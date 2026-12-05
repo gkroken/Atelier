@@ -183,37 +183,11 @@ def vscode(ctx, pg, pages):
         tab.keyboard.press("Control+Home")
         tab.keyboard.press("ArrowDown")
         tab.keyboard.press("Control+Enter")
-        opened = None
-        try:
-            btn = tab.locator(".notifications-toasts .monaco-button:has-text('Open in Browser')").first
-            btn.wait_for(timeout=90000)
-            with ctx.expect_page(timeout=30000) as newtab:
-                btn.click()
-            opened = newtab.value
-        except Exception as e:
-            note("no Open in Browser notification:", repr(e)[:200])
-        # Not a failure: VS Code doesn't toast every port (a fixed one in the Shiny check
-        # does; golem's random high ports here don't); the Ports view lists them all.
-        note("VS Code's Open in Browser toast:", "shown" if opened is not None else "not shown")
-        if opened is None:
-            # The Ports view lists what VS Code forwards (the terminal is a canvas). An
-            # app that loads a lot first (golem's document_and_reload) takes minutes.
-            tab.locator(".panel .action-label:has-text('Ports')").first.click()
-            m = []
-            for _ in range(105):
-                m = re.findall(r"\b(\d{4,5})\b", tab.inner_text(".panel"))
-                if m:
-                    break
-                tab.wait_for_timeout(2000)
-            note("VS Code's Ports view:", m[:5])
-            if m:
-                opened = ctx.new_page()
-                opened.goto(tab.url.split("?")[0] + f"proxy/{m[0]}/")
-            else:
-                tab.locator(".panel .action-label:has-text('Terminal')").first.click()
-                tab.wait_for_timeout(1000)
-        fr = app_frame(lambda: [opened], 120000) if opened else None
-        check("the app opens in VS Code, websocket connected", fr is not None)
+        # As in Positron, the app shows in the Viewer (R Session side bar), through
+        # code-server's port proxy. An app that loads a lot first (golem's
+        # document_and_reload) takes minutes.
+        fr = app_frame(lambda: [tab], 420000)
+        check("the app opens in VS Code's Viewer, websocket connected", fr is not None)
         if fr is None:
             tab.screenshot(path=os.path.join(shots, f"project-{name}-vscode-failed.png"))
         else:

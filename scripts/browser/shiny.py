@@ -167,27 +167,35 @@ with sync_playwright() as p:
             tab.keyboard.press("Control+Home")
             tab.keyboard.press("ArrowDown")
             tab.keyboard.press("Control+Enter")
-            # VS Code sees the port and offers it ("Open in Browser" on its notification,
-            # or the Ports view): code-server's /proxy/<port>/ under the session URL.
+            # As in Positron, the app shows in the Viewer (the R Session side bar),
+            # through code-server's /proxy/<port>/ under the session URL, and the
+            # Viewer's "open in the browser" opens it in a tab of its own.
+            fr = app_frame(lambda: [tab], 180000)
+            check("the app shows in VS Code's Viewer", fr is not None, where(lambda: [tab]))
+            if fr is not None:
+                note("VS Code Viewer app at", fr.url)
+                check("and answers through its websocket in the Viewer", greets(fr))
             opened = None
             try:
-                btn = tab.locator(".notifications-toasts .monaco-button:has-text('Open in Browser')").first
-                btn.wait_for(timeout=180000)
+                link = None
+                for f in tab.frames:
+                    if f.locator("a[aria-label='Open in the browser']").count():
+                        link = f.locator("a[aria-label='Open in the browser']").first
                 with ctx.expect_page(timeout=30000) as newtab:
-                    btn.click()
+                    link.click()
                 opened = newtab.value
-                note("VS Code's Open in Browser went to", opened.url)
+                note("the Viewer's open in the browser went to", opened.url)
             except Exception as e:
-                note("no Open in Browser notification:", repr(e)[:200])
-            check("VS Code offers to open the app", opened is not None)
+                note("no browser tab from the Viewer:", repr(e)[:200])
+            check("the Viewer opens the app in a browser tab", opened is not None)
             if opened is None:
                 opened = ctx.new_page()
                 opened.goto(tab.url.split("?")[0] + "proxy/7654/")
             fr = app_frame(lambda: [opened], 120000)
-            check("the app opens in VS Code", fr is not None, where(lambda: [opened]))
+            check("the app opens in that tab", fr is not None, where(lambda: [opened]))
             if fr is not None:
                 note("VS Code app at", fr.url)
-                check("and answers through its websocket in VS Code", greets(fr))
+                check("and answers through its websocket in the tab", greets(fr))
             else:
                 tab.screenshot(path=os.path.join(os.environ.get("ATELIER_CHECK_SHOTS", "/tmp"), "shiny-vscode.png"))
         except Exception as e:

@@ -1,5 +1,6 @@
 """R and Python in the VS Code site image, through Atelier, in headless Chromium, the
-way Positron does them: View() opens the data explorer and plot() the plots pane; a
+way Positron does them: R runs in a Console tab and shows variables and plots in an
+R Session side bar, View() opens the data explorer; a
 project's .venv, once created, is its Python, through a suspend and resume and in the
 next session on that folder, and terminals use it. Prints "ok <check>" or
 "FAIL <check>: why"; exit status 1 if anything failed. Never prints the dev password.
@@ -124,6 +125,45 @@ def quit_all(pg):
         return False
 
 
+CONSOLE_INPUT = "textarea[aria-label='R console input']"
+
+
+def console(tab, ms=60000):
+    """The frame of krarkode's Console tab (a webview), once its input is there."""
+    for _ in range(ms // 500):
+        for f in tab.frames:
+            try:
+                if f.locator(CONSOLE_INPUT).count():
+                    return f
+            except Exception:
+                pass
+        tab.wait_for_timeout(500)
+    return None
+
+
+def idle(con, ms=120000):
+    """The Console's status dot says R is idle."""
+    try:
+        con.wait_for_selector(".dot.status-idle", timeout=ms)
+        return True
+    except Exception:
+        return False
+
+
+def frame_text(tab, needle, ms=30000):
+    """The text of the first frame (a webview) whose text has needle in it."""
+    for _ in range(ms // 500):
+        for f in tab.frames:
+            try:
+                text = f.evaluate("() => document.body ? document.body.innerText : ''")
+            except Exception:
+                continue
+            if needle in text:
+                return text
+        tab.wait_for_timeout(500)
+    return None
+
+
 def editor(tab):
     """Focus the R file's editor (press Escape first: a notification may hold focus)."""
     tab.keyboard.press("Escape")
@@ -166,7 +206,8 @@ with sync_playwright() as p:
     tab.locator(".monaco-editor .view-lines").first.click()
     tab.keyboard.type("x <- head(mtcars, 20)\nView(x)\nplot(mpg ~ wt, data = mtcars)\n")
 
-    # The first run starts an Ark session (about a minute on a slow host).
+    # The first run starts an Ark session (about a minute on a slow host), with its
+    # Console tab next to the Terminal and the R Session side bar on the right.
     run_line(tab, 1)
     try:
         tab.wait_for_selector(".statusbar-item:has-text('Ark: R Idle')", timeout=180000)
@@ -174,34 +215,22 @@ with sync_playwright() as p:
     except Exception:
         ark = False
     check("running a line starts an Ark session", ark, tab.locator(".statusbar").inner_text())
+    con = console(tab)
+    check("and opens R's Console tab, idle", con is not None and idle(con), tab.locator(".statusbar").inner_text())
+    aux = tab.locator(".part.auxiliarybar")
+    heads = aux.locator(".pane-header").all_inner_texts() if aux.is_visible() else []
+    check("and the R Session side bar, with Variables, Plots and Viewer",
+          all(any(v in h for h in heads) for v in ("Variables", "Plots", "Viewer")), str(heads))
+    check("Variables lists x", frame_text(tab, "20 x 11") is not None)
 
-    # Ark reports Idle as soon as the kernel is up, a moment before its console in
-    # tmux takes input (atelier-c8d8f0d-N1): give line 1 time to land, and if the
-    # viewer doesn't open, send line 2 once more, as a user would, saying so.
-    tab.wait_for_timeout(5000)
     run_line(tab, 2)
-    opened = wait_tab(tab, "Data: x", 45000)
-    if not opened:
-        print("note: View(x) sent a second time (the console wasn't taking input yet)", flush=True)
-        run_line(tab, 1)
-        tab.wait_for_timeout(3000)
-        run_line(tab, 2)
-        opened = wait_tab(tab, "Data: x", 45000)
-    check("View(x) opens the data explorer", opened, str(tabs(tab)))
-    grid = ""
-    for f in tab.frames:
-        try:
-            text = f.evaluate("() => document.body ? document.body.innerText : ''")
-        except Exception:
-            continue
-        if "20x11" in text and "mpg" in text:
-            grid = text
+    check("View(x) opens the data explorer", wait_tab(tab, "Data: x", 45000), str(tabs(tab)))
+    grid = frame_text(tab, "20x11") or ""
     check("the data explorer shows x's rows and columns", "Mazda" in grid and "qsec" in grid, grid[:300])
 
     run_line(tab, 3)
-    check("plot() opens the plots pane", wait_tab(tab, "Ark Plots", 60000), str(tabs(tab)))
     img = 0
-    for _ in range(30):
+    for _ in range(60):
         for f in tab.frames:
             try:
                 img = max(img, f.evaluate("() => [...document.querySelectorAll('img')].filter(i => i.naturalWidth > 100).length"))
@@ -210,13 +239,14 @@ with sync_playwright() as p:
         if img:
             break
         tab.wait_for_timeout(1000)
-    check("the plots pane shows the plot", img > 0)
+    check("plot() shows the plot in the side bar's Plots view", img > 0)
+    check("and opens no editor tab for it", not any("Plots" in t for t in tabs(tab)), str(tabs(tab)))
 
     # Questions R asks the editor (rstudioapi via Ark's stdin channel), which the
     # krarkode fork answers instead of leaving R waiting: "save all" (what
     # devtools::load_all does first) saves a modified file, a password prompt (askpass,
-    # so keyring::key_set) opens VS Code's masked input box, and readline() reads its
-    # answer in the console. A hang here would also block the suspend below.
+    # so keyring::key_set) opens VS Code's masked input box, and readline() is answered
+    # in the Console. A hang here would also block the suspend below.
     dirty = os.path.join(folder, "ark-dirty.R")
     with open(dirty, "w") as f:
         f.write("old <- 1\n")
@@ -257,24 +287,62 @@ with sync_playwright() as p:
     except Exception as e:
         print("note: no password box:", repr(e)[:200], flush=True)
     check("a password prompt is answered in VS Code's masked input box", wait_file("ark-password") == "typed-in-box")
+    con = console(tab)
+    check("and the password is not in the Console", con is not None and "typed-in-box" not in con.inner_text("body"))
 
     run_line(tab, 6)
-    tab.wait_for_timeout(3000)
-    tab.locator(".terminal-wrapper.active .xterm").first.click()
-    tab.keyboard.type("typed-in-console\n")
-    check("readline() is answered in the R console", wait_file("ark-readline") == "typed-in-console")
+    answered = False
+    try:
+        answer = console(tab).locator("input[aria-label='Answer to R']")
+        answer.wait_for(timeout=30000)
+        answer.type("typed-in-console")
+        answer.press("Enter")
+        answered = True
+    except Exception as e:
+        print("note: no answer box in the Console:", repr(e)[:200], flush=True)
+    check("readline() is answered in the Console", answered and wait_file("ark-readline") == "typed-in-console")
 
-    # A browser reload restarts VS Code's extension host, but the R console's terminal
-    # survives it: R's next question must still be answered (atelier-45e587c-F1).
+    # A browser reload restarts VS Code's extension host, but R keeps running: the
+    # Console comes back on the same session, and R's next question must still be
+    # answered (atelier-45e587c-F1).
+    # The Console keeps its transcript in VS Code's workspace state, which the window
+    # writes a moment later: a reload right after output can lose the last of it.
+    tab.wait_for_timeout(3000)
     tab.reload()
     tab.wait_for_selector(".monaco-workbench .statusbar", timeout=180000)
     tab.wait_for_timeout(8000)  # extensions settle
-    palette(tab, "Terminal: Focus Terminal")
-    tab.wait_for_timeout(1500)
-    tab.locator(".terminal-wrapper.active .xterm").first.click()
-    tab.keyboard.type(f'.rs.api.documentSaveAll(); writeLines("after-reload", "{folder}/ark-reload")\n')
-    check("after a browser reload, R's \"save all\" from the surviving console returns",
+    tab.locator(".panel .action-label", has_text=re.compile(r"^Console$")).first.click()  # not Debug Console
+    con = console(tab)
+    shown = con.inner_text(".transcript") if con is not None else ""
+    check("after a browser reload, the Console is back on R, idle", con is not None and idle(con), tab.locator(".statusbar").inner_text())
+    check("and still shows what ran before it", "ark-readline" in shown, shown[-300:])
+    if con is not None:
+        con.locator(CONSOLE_INPUT).click()
+        con.locator(CONSOLE_INPUT).type(f'.rs.api.documentSaveAll(); writeLines("after-reload", "{folder}/ark-reload")')
+        con.locator(CONSOLE_INPUT).press("Enter")
+    check("and R's \"save all\" from the Console returns",
           wait_file("ark-reload", 60) == "after-reload", tab.locator(".statusbar").inner_text())
+    # Quarto's Run Cell sends an R cell to the same Console (through the image's stand-in
+    # for the R extension, which Quarto asks for), and suggests installing nothing.
+    qmd = os.path.join(folder, "cells.qmd")
+    with open(qmd, "w") as f:
+        f.write(f'---\ntitle: cells\n---\n\n```{{r}}\nwriteLines(paste("from", "quarto"), "{folder}/quarto-cell")\n```\n')
+    tab.keyboard.press("Escape")
+    palette(tab, "Go to File")
+    tab.keyboard.type("cells.qmd")
+    tab.wait_for_timeout(1500)
+    tab.keyboard.press("Enter")
+    wait_tab(tab, "cells.qmd", 15000)
+    tab.locator(".monaco-editor .view-lines").first.click()
+    tab.keyboard.press("Control+Home")
+    for _ in range(5):
+        tab.keyboard.press("ArrowDown")
+    palette(tab, "Quarto: Run Cell")
+    ran = wait_file("quarto-cell", 60)
+    toasts = " | ".join(tab.locator(".notification-list-item").all_inner_texts())
+    check("Quarto's Run Cell runs an R cell in the Ark session", ran == "from quarto", f"{ran!r}; notifications: {toasts[:300]}")
+    check("and asks to install no R extension", "R extension" not in toasts and "Install" not in toasts, toasts[:300])
+
     tab.keyboard.press("Escape")
     palette(tab, "View: Focus Active Editor Group")  # out of the console (Untitled-1 may not survive the reload)
 
