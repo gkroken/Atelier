@@ -16,6 +16,8 @@
 #                  (default 1)
 #   QUARTO         0 leaves Quarto and its extension out of the VS Code image
 #                  (default 1)
+#   KRARKODE_VSIX  a local krarkode .vsix for the VS Code image, instead of the pinned
+#                  release (to try a build of github.com/gkroken/krarkode)
 #   BUILD_NETWORK  docker build --network (e.g. host, where containers' own network
 #                  drops large packets and downloads stall)
 #
@@ -41,6 +43,16 @@ done
 ncrt=$(find "$root/images/ca" -maxdepth 1 -name '*.crt' | wc -l)
 echo "build-images: tag $tag, $ncrt site CA certificate(s) from images/ca"
 
+# A local krarkode .vsix replaces the Dockerfile's krarkode-1 stage (the pinned download).
+krarkode_context=()
+if [ -n "${KRARKODE_VSIX:-}" ]; then
+  [ -f "$KRARKODE_VSIX" ] || { echo "build-images: KRARKODE_VSIX $KRARKODE_VSIX is not a file" >&2; exit 2; }
+  kdir=$(mktemp -d); trap 'rm -rf "$kdir"' EXIT
+  cp "$KRARKODE_VSIX" "$kdir/krarkode.vsix"
+  krarkode_context=(--build-context "krarkode-1=$kdir")
+  echo "build-images: krarkode from $KRARKODE_VSIX, not the pinned release"
+fi
+
 declare -A title=([rstudio]="RStudio" [code-server]="VS Code" [jupyterlab]="JupyterLab")
 built=()
 for ide in $ides; do
@@ -55,6 +67,7 @@ for ide in $ides; do
     --build-arg "PYTHON=${PYTHON:-1}" \
     --build-arg "QUARTO=${QUARTO:-1}" \
     ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} \
+    "${krarkode_context[@]}" \
     --tag "$ref" "$root/images"
   if [ "$ide" = code-server ] && [ "${R:-1}" = 1 ]; then
     docker run --rm --network none --user 4242:4242 -e HOME=/tmp --entrypoint sh "$ref" \

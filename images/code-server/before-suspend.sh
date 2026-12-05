@@ -15,7 +15,7 @@
 set -u
 : "${ATELIER_USER_DATA_DIR:?}"
 cd / # find needs a working directory it can return to
-sidecar=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode/resources/binaries/linux-x64/vscode-r-ark-sidecar
+sidecar=/usr/lib/code-server/lib/vscode/extensions/gkroken.krarkode-atelier/resources/binaries/linux-x64/vscode-r-ark-sidecar
 out=$ATELIER_USER_DATA_DIR/ark-workspaces
 deadline=$(( $(date +%s) + 50 )) # the launcher allows a Suspend step 60 s
 status=0

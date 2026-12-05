@@ -22,12 +22,14 @@ ARG QUARTO=1
 
 # krarkode's .vsix, fetched in a stage of its own: the final image mounts it only to
 # unpack it, so the file never lands in a layer, and with R=0 the empty stage is
-# chosen and nothing is downloaded (atelier-e33d34a-N1). Pinned by version and
-# checksum; update both together, and see atelier-ark-requests.R.
+# chosen and nothing is downloaded (atelier-e33d34a-N1). It is Atelier's fork
+# (github.com/gkroken/krarkode, extension gkroken.krarkode-atelier), pinned by
+# version and checksum; update both together, and see atelier-ark-requests.R.
+# scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.1.2
-ADD --checksum=sha256:926a56339e428e8d0f22171c008cba4a1adefcdb9a64bad86d37c33b2cb5432a \
-    https://github.com/TTTPOB/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
+ARG KRARKODE_VERSION=0.2.0
+ADD --checksum=sha256:8f5d393dae3f2117d396f6d94f54d4c1d14634c9d655b7610027763b7508b765 \
+    https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
 
@@ -104,7 +106,7 @@ ARG R
 COPY code-server/atelier-activity.R code-server/atelier-r-profile.R code-server/atelier-ark-requests.R /tmp/atelier-r/
 RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R /tmp/atelier-r/atelier-ark-requests.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
 
-# krarkode (MIT, github.com/TTTPOB/krarkode): an R console, variables, plots, help, a
+# krarkode (MIT, github.com/TTTPOB/krarkode, here Atelier's fork of it): an R console, variables, plots, help, a
 # data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the
 # .vsix bundles. It goes in code-server's built-in extensions, so it isn't written
 # into users' home folders and users can't uninstall it by mistake. VS Code enables it
@@ -125,8 +127,8 @@ COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
 COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
 RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
     if [ "$R" = 1 ]; then \
-      dir=/usr/lib/code-server/lib/vscode/extensions/tttpob.krarkode \
-      && vsix-install /tmp/krarkode-src/krarkode.vsix tttpob.krarkode \
+      dir=/usr/lib/code-server/lib/vscode/extensions/gkroken.krarkode-atelier \
+      && vsix-install /tmp/krarkode-src/krarkode.vsix gkroken.krarkode-atelier \
       && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
       && /usr/lib/code-server/lib/node /tmp/krarkode-patch.js "$dir" \
       && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
