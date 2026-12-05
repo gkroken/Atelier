@@ -23,7 +23,7 @@ ARG QUARTO=1
 # krarkode's .vsix, fetched in a stage of its own: the final image mounts it only to
 # unpack it, so the file never lands in a layer, and with R=0 the empty stage is
 # chosen and nothing is downloaded (atelier-e33d34a-N1). Pinned by version and
-# checksum; update both together.
+# checksum; update both together, and see atelier-ark-requests.R.
 FROM scratch AS krarkode-1
 ARG KRARKODE_VERSION=0.1.2
 ADD --checksum=sha256:926a56339e428e8d0f22171c008cba4a1adefcdb9a64bad86d37c33b2cb5432a \
@@ -98,10 +98,11 @@ COPY --chmod=0755 vsix-install.sh /usr/local/sbin/vsix-install
 # leaves out the R extensions; R itself stays, being the base.
 ARG R
 # R profile additions (R=1): typing at an R prompt counts as using the session
-# (Atelier's idle timer), and a new Ark session gets back the workspace its namesake
-# had when the session was suspended.
-COPY code-server/atelier-activity.R code-server/atelier-r-profile.R /tmp/atelier-r/
-RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
+# (Atelier's idle timer), a new Ark session gets back the workspace its namesake
+# had when the session was suspended, and R never hangs on a question to the editor
+# that krarkode can't answer (atelier-ark-requests.R; recheck it when updating krarkode).
+COPY code-server/atelier-activity.R code-server/atelier-r-profile.R code-server/atelier-ark-requests.R /tmp/atelier-r/
+RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R /tmp/atelier-r/atelier-ark-requests.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
 
 # krarkode (MIT, github.com/TTTPOB/krarkode): an R console, variables, plots, help, a
 # data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the

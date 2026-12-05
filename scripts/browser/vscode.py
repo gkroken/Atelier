@@ -212,6 +212,27 @@ with sync_playwright() as p:
         tab.wait_for_timeout(1000)
     check("the plots pane shows the plot", img > 0)
 
+    # Questions R asks the editor, which krarkode can't answer (atelier-ark-requests.R):
+    # "save all" (devtools::load_all's first step) returns, and a password prompt
+    # (askpass, so keyring::key_set) stops at once, saying to use R in a terminal,
+    # instead of hanging R (which would also block the suspend below).
+    editor(tab)
+    tab.keyboard.press("Control+End")
+    tab.keyboard.type(f'.rs.api.documentSaveAll(); writeLines("returned", "{folder}/ark-saveall")\n'
+                      f'tryCatch(getOption("askpass")("Pw"), error = function(e) writeLines(conditionMessage(e), "{folder}/ark-password"))\n')
+    for line, name in ((4, "ark-saveall"), (5, "ark-password")):
+        run_line(tab, line)
+        path = os.path.join(folder, name)
+        for _ in range(60):
+            if os.path.exists(path):
+                tab.wait_for_timeout(300)
+                break
+            tab.wait_for_timeout(500)
+    check("R's \"save all\" request returns instead of hanging", os.path.exists(os.path.join(folder, "ark-saveall")), tab.locator(".statusbar").inner_text())
+    pw = os.path.join(folder, "ark-password")
+    got = open(pw).read().strip() if os.path.exists(pw) else ""
+    check("a password prompt stops at once and points to R in a terminal", "in a terminal" in got, repr(got) or tab.locator(".statusbar").inner_text())
+
     # Python: a project's environment, as Positron finds it. Create it from the
     # palette, as the Python extension offers: Venv, with the image's Python.
     palette(tab, "Python: Create Environment")

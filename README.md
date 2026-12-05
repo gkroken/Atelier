@@ -71,6 +71,13 @@ in the editor and in new terminals, through a suspend and in later sessions), an
 Quarto rendering R and Python. VS Code's built-in AI features are off by default.
 `R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
 
+One difference from Positron: krarkode can't yet answer R when R asks VS Code
+something and waits. `readline()` and `menu()` wait forever, so interrupt R to get back.
+For the common rstudioapi cases the image answers instead of hanging:
+`devtools::load_all()` and friends go on without saving open files (save first, or
+turn on Auto Save), and a password prompt (`keyring::key_set`, `askForPassword`) stops
+with a message to run that step in R in a terminal, where the typing is hidden.
+
 It is built on the RStudio image's own base (`rocker/rstudio`), and both images share
 one R environment ([`images/r-setup.sh`](images/r-setup.sh)): the same R on the same
 Ubuntu, the system libraries common packages need (curl, OpenSSL, libxml2,
