@@ -182,14 +182,14 @@ def vscode(ctx, pg, pages):
         # The first Ctrl+Enter starts the R console; the app's line goes once it's idle.
         tab.keyboard.press("Control+Home")
         tab.keyboard.press("Control+Enter")
-        tab.wait_for_selector(".statusbar-item:has-text('Ark: R Idle')", timeout=180000)
+        tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
         tab.wait_for_timeout(5000)
         tab.keyboard.press("Escape")
         tab.locator(".monaco-editor .view-lines").first.click()
         tab.keyboard.press("Control+Home")
         tab.keyboard.press("ArrowDown")
         tab.keyboard.press("Control+Enter")
-        # As in Positron, the app shows in the Viewer (R Session side bar), through
+        # As in Positron, the app shows in the Viewer (Session side bar), through
         # code-server's port proxy. An app that loads a lot first (golem's
         # document_and_reload) takes minutes.
         fr = app_frame(lambda: [tab], 420000)

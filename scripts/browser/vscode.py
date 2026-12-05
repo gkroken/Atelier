@@ -1,6 +1,6 @@
 """R and Python in the VS Code site image, through Atelier, in headless Chromium, the
 way Positron does them: R runs in a Console tab and shows variables and plots in an
-R Session side bar, View() opens the data explorer; a
+Session side bar, View() opens the data explorer; a
 project's .venv, once created, is its Python, through a suspend and resume and in the
 next session on that folder, and terminals use it. Prints "ok <check>" or
 "FAIL <check>: why"; exit status 1 if anything failed. Never prints the dev password.
@@ -213,10 +213,10 @@ with sync_playwright() as p:
     tab.keyboard.type("x <- head(mtcars, 20)\nView(x)\nplot(mpg ~ wt, data = mtcars)\n")
 
     # The first run starts an Ark session (about a minute on a slow host), with its
-    # Console tab next to the Terminal and the R Session side bar on the right.
+    # Console tab next to the Terminal and the Session side bar on the right.
     run_line(tab, 1)
     try:
-        tab.wait_for_selector(".statusbar-item:has-text('Ark: R Idle')", timeout=180000)
+        tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
         ark = True
     except Exception:
         ark = False
@@ -225,7 +225,7 @@ with sync_playwright() as p:
     check("and opens R's Console tab, idle", con is not None and idle(con), tab.locator(".statusbar").inner_text())
     aux = tab.locator(".part.auxiliarybar")
     heads = aux.locator(".pane-header").all_inner_texts() if aux.is_visible() else []
-    check("and the R Session side bar, with Variables, Plots and Viewer",
+    check("and the Session side bar, with Variables, Plots and Viewer",
           all(any(v in h for h in heads) for v in ("Variables", "Plots", "Viewer")), str(heads))
     check("Variables lists x", frame_text(tab, "20 x 11") is not None)
 
@@ -351,6 +351,34 @@ with sync_playwright() as p:
 
     tab.keyboard.press("Escape")
     palette(tab, "View: Focus Active Editor Group")  # out of the console (Untitled-1 may not survive the reload)
+
+    # A Python session next to R's, as in Positron: the Console's "+" asks which
+    # language. The image's Python has ipykernel (a fresh .venv would offer to install it).
+    con = console(tab)
+    if con is not None:
+        con.locator("button[aria-label='New session']").click()
+        tab.locator(".quick-input-widget .monaco-list-row", has_text="Python").first.click()
+    py = None
+    for _ in range(240):
+        py = con and next((f for f in tab.frames if f.locator("textarea[aria-label='Python console input']").count()), None)
+        if py is not None:
+            break
+        tab.wait_for_timeout(500)
+    check("the Console's + starts a Python session", py is not None and idle(py), tab.locator(".statusbar").inner_text())
+    if py is not None:
+        py.locator("textarea[aria-label='Python console input']").fill('py_answer = 6 * 7\nprint("py", py_answer)')
+        py.locator("textarea[aria-label='Python console input']").press("Enter")
+        # The dot may still be idle from before the run: wait for the output itself.
+        for _ in range(120):
+            shown = py.inner_text("body")
+            if "py 42" in shown:
+                break
+            tab.wait_for_timeout(500)
+        check("and runs Python code", "py 42" in shown, shown[-300:])
+        check("Variables follows it: py_answer", frame_text(tab, "py_answer") is not None)
+        check("the status bar names it", tab.locator(".statusbar-item:has-text('Python: Idle')").count() > 0, tab.locator(".statusbar").inner_text())
+    tab.keyboard.press("Escape")
+    palette(tab, "View: Focus Active Editor Group")
 
     # Python: a project's environment, as Positron finds it. Create it from the
     # palette, as the Python extension offers: Venv, with the image's Python.

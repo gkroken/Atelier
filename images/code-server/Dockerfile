@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.4.3
-ADD --checksum=sha256:0b4a46fd6b021dd316506d62cd4012bcc7ea276b084a003206d45a30c546e641 \
+ARG KRARKODE_VERSION=0.5.0
+ADD --checksum=sha256:01ec85ef8c32687bfd46c1cf3a650b2c56d444963be45df7baa61a48c2f05b9d \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -113,9 +113,10 @@ RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/a
 # folder's .Rprofile).
 #
 # The fork works the way Positron does: R runs in a Console tab next to the Terminal,
-# Variables, Plots and Viewer open in an "R Session" side bar on the right when a
+# Variables, Plots and Viewer open in a "Session" side bar on the right when a
 # session starts, running R code starts a session if there is none (named "R",
 # "R-2", ...; users rename them), and Ark logs to a file, not into the console.
+# Python sessions (ipykernel, in the project's Python) run in the same Console.
 #
 # Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
 # which saves each running Ark session's workspace (before-suspend.sh).
@@ -148,10 +149,12 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
 # only, which has one user). Ubuntu's debugpy command (ipykernel's dependency, which only
 # needs the module) is moved aside, so that "debugpy script.py" in a VS Code terminal
 # is the debugger's own command, which stops in VS Code; the extension puts its folder
-# last on the PATH. python3 -m debugpy still works.
+# last on the PATH. python3 -m debugpy still works. atelier-ipython.py makes commands
+# in a Python session of krarkode's Console count as activity, as the R hook does.
 ARG PYTHON
 ARG PIP_INDEX_URL=
 RUN --mount=type=bind,from=python,target=/tmp/python-src \
+    --mount=type=bind,source=code-server/atelier-ipython.py,target=/tmp/atelier-ipython.py \
     if [ "$PYTHON" = 1 ]; then \
       apt-get update \
       && apt-get install -y --no-install-recommends python3 python-is-python3 python3-venv python3-pip python3-ipykernel \
@@ -160,6 +163,7 @@ RUN --mount=type=bind,from=python,target=/tmp/python-src \
       && vsix-install /tmp/python-src/debugpy.vsix ms-python.debugpy \
       && mkdir -m 1777 /usr/lib/code-server/lib/vscode/extensions/ms-python.debugpy/.noConfigDebugAdapterEndpoints \
       && dpkg-divert --quiet --rename --divert /usr/bin/debugpy.debian /usr/bin/debugpy \
+      && install -D -m 0644 /tmp/atelier-ipython.py /etc/ipython/ipython_kernel_config.py \
       && if [ -n "$PIP_INDEX_URL" ]; then printf '[global]\nindex-url = %s\n' "$PIP_INDEX_URL" > /etc/pip.conf; fi; \
     fi
 

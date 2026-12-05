@@ -166,14 +166,14 @@ with sync_playwright() as p:
             tab.keyboard.type("1 + 1\n" + run + "\n")
             tab.keyboard.press("Control+Home")
             tab.keyboard.press("Control+Enter")
-            tab.wait_for_selector(".statusbar-item:has-text('Ark: R Idle')", timeout=180000)
+            tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
             tab.wait_for_timeout(5000)
             tab.keyboard.press("Escape")
             tab.locator(".monaco-editor .view-lines").first.click()
             tab.keyboard.press("Control+Home")
             tab.keyboard.press("ArrowDown")
             tab.keyboard.press("Control+Enter")
-            # As in Positron, the app shows in the Viewer (the R Session side bar),
+            # As in Positron, the app shows in the Viewer (the Session side bar),
             # through code-server's /proxy/<port>/ under the session URL, and the
             # Viewer's "open in the browser" opens it in a tab of its own.
             fr = app_frame(lambda: [tab], 180000)

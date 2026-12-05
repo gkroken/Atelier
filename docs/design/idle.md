@@ -218,6 +218,10 @@ quay.io/jupyter/minimal-notebook:lab-4.6.5.
     `Rprofile.site`): in interactive R only, a task callback writes the same file
     after each top-level command, so working only in krarkode's Ark console (a
     terminal the extension can't see into) counts. `Rscript` doesn't.
+  - **The Python hook** (`images/code-server/atelier-ipython.py`, installed as
+    `/etc/ipython/ipython_kernel_config.py`, which every IPython kernel reads, also a
+    `.venv`'s): the same after each cell, in kernels krarkode's Console started (they
+    have `ARK_CONNECTION_FILE` set). Kernels Quarto renders with don't count.
   - **`InputCheck`** (a definition field): for an IDE that sets it, the proxy's
     activity doesn't count. When the idle timer would suspend the session (timeout
     reached, CPU quiet), it runs the check in the container, which prints the time
