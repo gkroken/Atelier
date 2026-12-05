@@ -263,7 +263,20 @@ with sync_playwright() as p:
     tab.locator(".terminal-wrapper.active .xterm").first.click()
     tab.keyboard.type("typed-in-console\n")
     check("readline() is answered in the R console", wait_file("ark-readline") == "typed-in-console")
-    editor(tab)  # back from the console, as after the other R lines
+
+    # A browser reload restarts VS Code's extension host, but the R console's terminal
+    # survives it: R's next question must still be answered (atelier-45e587c-F1).
+    tab.reload()
+    tab.wait_for_selector(".monaco-workbench .statusbar", timeout=180000)
+    tab.wait_for_timeout(8000)  # extensions settle
+    palette(tab, "Terminal: Focus Terminal")
+    tab.wait_for_timeout(1500)
+    tab.locator(".terminal-wrapper.active .xterm").first.click()
+    tab.keyboard.type(f'.rs.api.documentSaveAll(); writeLines("after-reload", "{folder}/ark-reload")\n')
+    check("after a browser reload, R's \"save all\" from the surviving console returns",
+          wait_file("ark-reload", 60) == "after-reload", tab.locator(".statusbar").inner_text())
+    tab.keyboard.press("Escape")
+    palette(tab, "View: Focus Active Editor Group")  # out of the console (Untitled-1 may not survive the reload)
 
     # Python: a project's environment, as Positron finds it. Create it from the
     # palette, as the Python extension offers: Venv, with the image's Python.
