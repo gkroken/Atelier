@@ -47,23 +47,16 @@ trap cleanup EXIT
 # throwaway library outside the test home.
 if [ -d "$src" ]; then
   docker run --rm --network host -u 20123:20123 -v "$work:/w" -v "$(cd "$src" && pwd):/project:ro" \
-    --entrypoint Rscript "$vs" -e '.libPaths(c("/w/tools", .libPaths()))
-      for (p in c("renv", "yaml")) if (!requireNamespace(p, quietly = TRUE)) install.packages(p, lib = "/w/tools", quiet = TRUE)
-      d <- renv::dependencies("/project", quiet = TRUE, progress = FALSE)$Package
-      # renv reads only a DESCRIPTION at the top: a folder of packages (a monorepo)
-      # would lose every Imports. Read each one, with Suggests: developers run tests.
-      for (f in list.files("/project", "^DESCRIPTION$", recursive = TRUE, full.names = TRUE)) {
-        dcf <- read.dcf(f)
-        fields <- intersect(c("Depends", "Imports", "LinkingTo", "Suggests"), colnames(dcf))
-        p <- trimws(sub("\\(.*", "", unlist(strsplit(gsub("\\s+", " ", dcf[1, fields]), ","))))
-        d <- c(d, p[nzchar(p) & p != "R"])
-      }
-      writeLines(sort(unique(d)), "/w/list.txt")' >>"$log" 2>&1 ||
+    -v "$PWD/scripts/r-project-deps.R:/r-project-deps.R:ro" \
+    --entrypoint sh "$vs" -c 'Rscript -e ".libPaths(c(\"/w/tools\", .libPaths())); for (p in c(\"renv\", \"yaml\")) if (!requireNamespace(p, quietly = TRUE)) install.packages(p, lib = \"/w/tools\", quiet = TRUE)" &&
+      R_LIBS=/w/tools Rscript /r-project-deps.R /project /w/list.txt' >>"$log" 2>&1 ||
     { echo "r-packages: FAILED reading the project's dependencies; see $log" >&2; exit 1; }
 else
   grep -v '^\s*#' "$src" | tr -d ' \t\r' | grep -v '^$' | sort -u >"$work/list.txt"
 fi
 total=$(wc -l <"$work/list.txt")
+# Nothing found is a mistake (a folder the check's user can't read, a typo), not a pass.
+[ "$total" -gt 0 ] || { echo "r-packages: FAILED: no packages found in $src (can uid 20123 read it?)" >&2; exit 1; }
 echo "RStudio image: $rs; VS Code image: $vs; $total packages from $src" >>"$log"
 
 # As a session runs R: the user's own account ID, HOME their (empty) home folder, the
