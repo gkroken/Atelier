@@ -80,6 +80,13 @@ When R asks something and waits, VS Code answers as Positron does: `readline()` 
 friends) saves modified files. This comes from Atelier's fork of krarkode
 ([gkroken/krarkode](https://github.com/gkroken/krarkode)).
 
+Quarto's *Run Cell* runs R cells only through the R extension (REditorSupport.r), so
+the image has a small built-in stand-in with that ID ("Atelier: R cells for Quarto",
+[`images/code-server/r-quarto/`](images/code-server/r-quarto/)) that sends them to
+the Console. VS Code doesn't update a built-in extension on its own, and installing
+over it takes `--force`. If a user does install the real R extension, Quarto's R
+cells go to that extension's own R terminal instead of Ark.
+
 It is built on the RStudio image's own base (`rocker/rstudio`), and both images share
 one R environment ([`images/r-setup.sh`](images/r-setup.sh)): the same R on the same
 Ubuntu, the system libraries common packages need (curl, OpenSSL, libxml2,
