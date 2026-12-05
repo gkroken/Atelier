@@ -29,6 +29,8 @@ ARG BASE=atelier/rstudio
 FROM ${BASE}
 USER root
 ARG IC=https://download.oracle.com/otn_software/linux/instantclient/2326000
+# Each step in the loop stops the build itself: set -e doesn't apply inside a loop
+# that is part of an && chain (atelier-4d54822-F1).
 RUN set -eu; apt-get update \
  && apt-get install -y --no-install-recommends unzip libaio1t64 unixodbc odbc-postgresql \
  && ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1 \
@@ -37,9 +39,9 @@ RUN set -eu; apt-get update \
              "sdk 3865ff066a9c73b8b4e7d2df1ebbe9c06e39c7a1f764d9742ff457eb8b0945fc" \
              "odbc e4e715d2dbf7f1c6907adceb8a62bea33d3ae2ae4466118df346b6c213af4fb4"; do \
       set -- $p; \
-      curl -fsSL -o "ic-$1.zip" "$IC/instantclient-$1-linux.x64-23.26.0.0.0.zip"; \
-      echo "$2  ic-$1.zip" | sha256sum -c -; \
-      unzip -oq "ic-$1.zip" -d /opt/oracle; \
+      curl -fsSL -o "ic-$1.zip" "$IC/instantclient-$1-linux.x64-23.26.0.0.0.zip" || exit 1; \
+      echo "$2  ic-$1.zip" | sha256sum -c - || exit 1; \
+      unzip -oq "ic-$1.zip" -d /opt/oracle || exit 1; \
     done \
  && ln -s /opt/oracle/instantclient_23_26 /opt/oracle/instantclient \
  && echo /opt/oracle/instantclient >/etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig \
