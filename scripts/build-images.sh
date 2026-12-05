@@ -49,7 +49,9 @@ if [ -n "${KRARKODE_VSIX:-}" ]; then
   [ -f "$KRARKODE_VSIX" ] || { echo "build-images: KRARKODE_VSIX $KRARKODE_VSIX is not a file" >&2; exit 2; }
   kdir=$(mktemp -d); trap 'rm -rf "$kdir"' EXIT
   cp "$KRARKODE_VSIX" "$kdir/krarkode.vsix"
-  krarkode_context=(--build-context "krarkode-1=$kdir")
+  # Labelled, so an image built this way can't pass for a release build (atelier-ef989d7-N1).
+  krarkode_context=(--build-context "krarkode-1=$kdir"
+    --label "org.atelier.krarkode=local $(basename "$KRARKODE_VSIX") sha256:$(sha256sum "$KRARKODE_VSIX" | cut -c1-64)")
   echo "build-images: krarkode from $KRARKODE_VSIX, not the pinned release"
 fi
 

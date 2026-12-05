@@ -212,32 +212,66 @@ with sync_playwright() as p:
         tab.wait_for_timeout(1000)
     check("the plots pane shows the plot", img > 0)
 
-    # Questions R asks the editor, which krarkode can't answer (atelier-ark-requests.R):
-    # "save all" (devtools::load_all's first step) returns, and a password prompt
-    # (askpass, so keyring::key_set) stops at once, saying to use R in a terminal,
-    # instead of hanging R (which would also block the suspend below).
+    # Questions R asks the editor (rstudioapi via Ark's stdin channel), which the
+    # krarkode fork answers instead of leaving R waiting: "save all" (what
+    # devtools::load_all does first) saves a modified file, a password prompt (askpass,
+    # so keyring::key_set) opens VS Code's masked input box, and readline() reads its
+    # answer in the console. A hang here would also block the suspend below.
+    dirty = os.path.join(folder, "ark-dirty.R")
+    with open(dirty, "w") as f:
+        f.write("old <- 1\n")
+    palette(tab, "Go to File")
+    tab.keyboard.type("ark-dirty.R")
+    tab.wait_for_timeout(1500)
+    tab.keyboard.press("Enter")
+    wait_tab(tab, "ark-dirty.R", 15000)
+    tab.locator(".monaco-editor .view-lines").first.click()
+    tab.keyboard.press("Control+End")
+    tab.keyboard.type("new <- 2\n")
     editor(tab)
     tab.keyboard.press("Control+End")
     tab.keyboard.type(f'.rs.api.documentSaveAll(); writeLines("returned", "{folder}/ark-saveall")\n'
-                      f'tryCatch(getOption("askpass")("Pw"), error = function(e) writeLines(conditionMessage(e), "{folder}/ark-password"))\n')
-    for line, name in ((4, "ark-saveall"), (5, "ark-password")):
-        run_line(tab, line)
+                      f'writeLines(getOption("askpass")("Pw"), "{folder}/ark-password")\n'
+                      f'writeLines(readline("Name: "), "{folder}/ark-readline")\n')
+
+    def wait_file(name, seconds=30):
         path = os.path.join(folder, name)
-        for _ in range(60):
+        for _ in range(seconds * 2):
             if os.path.exists(path):
                 tab.wait_for_timeout(300)
-                break
+                return open(path).read().strip()
             tab.wait_for_timeout(500)
-    check("R's \"save all\" request returns instead of hanging", os.path.exists(os.path.join(folder, "ark-saveall")), tab.locator(".statusbar").inner_text())
-    pw = os.path.join(folder, "ark-password")
-    got = open(pw).read().strip() if os.path.exists(pw) else ""
-    check("a password prompt stops at once and points to R in a terminal", "in a terminal" in got, repr(got) or tab.locator(".statusbar").inner_text())
+        return None
+
+    run_line(tab, 4)
+    returned = wait_file("ark-saveall")
+    check("R's \"save all\" request returns", returned == "returned", tab.locator(".statusbar").inner_text())
+    check("and saves the modified file", "new <- 2" in open(dirty).read(), repr(open(dirty).read()))
+
+    run_line(tab, 5)
+    box = tab.locator(".quick-input-widget input[type=password]")
+    try:
+        box.wait_for(timeout=30000)
+        box.type("typed-in-box")
+        tab.keyboard.press("Enter")
+    except Exception as e:
+        print("note: no password box:", repr(e)[:200], flush=True)
+    check("a password prompt is answered in VS Code's masked input box", wait_file("ark-password") == "typed-in-box")
+
+    run_line(tab, 6)
+    tab.wait_for_timeout(3000)
+    tab.locator(".terminal-wrapper.active .xterm").first.click()
+    tab.keyboard.type("typed-in-console\n")
+    check("readline() is answered in the R console", wait_file("ark-readline") == "typed-in-console")
+    editor(tab)  # back from the console, as after the other R lines
 
     # Python: a project's environment, as Positron finds it. Create it from the
     # palette, as the Python extension offers: Venv, with the image's Python.
     palette(tab, "Python: Create Environment")
     tab.locator(".quick-input-widget .monaco-list-row", has_text="Venv").first.click()
-    tab.locator(".quick-input-widget .monaco-list-row", has_text=re.compile(r"/usr/bin/python3?\b")).first.click()
+    # The image's Python: its row's description is the path. It may also be listed as
+    # /bin/python (the same file, /bin links to /usr/bin), so match the text exactly.
+    tab.locator(".quick-input-widget .monaco-list-row").get_by_text(re.compile(r"^/usr/bin/python3?$")).first.click()
     # lexists: .venv/bin/python links to the container's Python, not the host's.
     for _ in range(240):  # pip is upgraded inside it: slow without a nearby mirror
         if os.path.lexists(folder + "/.venv/bin/python"):
