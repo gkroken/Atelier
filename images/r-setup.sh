@@ -43,5 +43,8 @@ rm -rf /var/lib/apt/lists/*
 echo "$(R RHOME)/lib" >/etc/ld.so.conf.d/atelier-r.conf
 ldconfig
 install2.r --error --skipinstalled knitr rmarkdown
-echo 'R_KEYRING_BACKEND=file' >>"$(R RHOME)/etc/Renviron.site"
+# keyring's encrypted file backend by default (no desktop keychain in a container).
+# ${VAR-default}: a backend the container's environment sets (a site image's ENV)
+# still wins; Renviron files otherwise overwrite it (atelier-9a0024e-N1).
+echo 'R_KEYRING_BACKEND=${R_KEYRING_BACKEND-file}' >>"$(R RHOME)/etc/Renviron.site"
 rm -rf /tmp/downloaded_packages

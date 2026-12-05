@@ -75,12 +75,18 @@ def open_ide(ctx, action):
 
 
 def start(ctx, pg):
-    pg.goto(main + "/")
-    pg.click("a:has-text('New session')")
-    pg.wait_for_selector("dialog[open] form[action='/start']")
-    pg.check("input[name=ide][value=code-server]")
-    pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
-    return open_ide(ctx, lambda: pg.click("button:has-text('Start session')"))
+    """Starts a session; None (and a note) if it doesn't open, so the caller reports
+    a FAIL line instead of the script ending in a traceback (atelier-5515c04-N2)."""
+    try:
+        pg.goto(main + "/")
+        pg.click("a:has-text('New session')")
+        pg.wait_for_selector("dialog[open] form[action='/start']")
+        pg.check("input[name=ide][value=code-server]")
+        pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
+        return open_ide(ctx, lambda: pg.click("button:has-text('Start session')"))
+    except Exception as e:
+        print("note: the session didn't open:", repr(e)[:300], flush=True)
+        return None
 
 
 def python_is(tab, want, ms=60000):

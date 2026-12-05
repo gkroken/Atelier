@@ -13,7 +13,11 @@
 #   by killing R with a segfault (in RStudio, "R session aborted") when it is the
 #   session's first database call.
 # - NLS_LANG with AL32UTF8. Without it the client talks ASCII: Norwegian (and every
-#   other non-ASCII) letters come back from Oracle as "???", silently.
+#   other non-ASCII) letters come back from Oracle as "???", silently. The part
+#   before the dot is the client's language and territory: AMERICAN_AMERICA is
+#   Oracle's default. Set yours (NORWEGIAN_NORWAY, ...) only if your queries expect
+#   its message language, date formats and decimal comma (NLS_NUMERIC_CHARACTERS):
+#   it changes how SQL converts strings to numbers (atelier-4d54822-N1).
 # - unixODBC with the PostgreSQL and Oracle drivers, and the site's DSNs in
 #   /etc/odbc.ini, for dbConnect(odbc::odbc(), dsn = "...").
 # - The site's TNS aliases in tnsnames.ora (TNS_ADMIN), for Oracle by alias.
@@ -47,11 +51,11 @@ RUN set -eu; apt-get update \
  && echo /opt/oracle/instantclient >/etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig \
  && printf '[Oracle 23 ODBC driver]\nDescription = Oracle ODBC driver\nDriver = /opt/oracle/instantclient/libsqora.so.23.1\n' >>/etc/odbcinst.ini \
  && mkdir -p /opt/oracle/network/admin \
- && printf 'NLS_LANG=NORWEGIAN_NORWAY.AL32UTF8\nTNS_ADMIN=/opt/oracle/network/admin\nOCI_LIB64=/opt/oracle/instantclient\nOCI_INC=/opt/oracle/instantclient/sdk/include\n' \
+ && printf 'NLS_LANG=AMERICAN_AMERICA.AL32UTF8\nTNS_ADMIN=/opt/oracle/network/admin\nOCI_LIB64=/opt/oracle/instantclient\nOCI_INC=/opt/oracle/instantclient/sdk/include\n' \
       >>"$(R RHOME)/etc/Renviron.site" \
  && rm -rf /tmp/ic-*.zip /var/lib/apt/lists/*
 # R reads Renviron.site; terminals and other programs (isql, sqlplus) read these.
-ENV NLS_LANG=NORWEGIAN_NORWAY.AL32UTF8 TNS_ADMIN=/opt/oracle/network/admin
+ENV NLS_LANG=AMERICAN_AMERICA.AL32UTF8 TNS_ADMIN=/opt/oracle/network/admin
 # The site's own: replace both files with yours.
 COPY tnsnames.ora /opt/oracle/network/admin/tnsnames.ora
 COPY odbc.ini /etc/odbc.ini

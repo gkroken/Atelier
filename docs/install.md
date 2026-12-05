@@ -24,6 +24,15 @@ the **same account IDs** as the old one, or existing home folders will look like
 someone else's. Copy the old host's SSSD ID-mapping settings (`ldap_id_mapping`,
 `ldap_idmap_range_*`, or the POSIX attributes it uses), then compare `id alice` on both.
 
+**Home folder permissions:** make users' homes 0700 (or 0750), not 0755. Atelier
+sessions never see another user's home, but other accounts that log in to the host
+itself (SSH) can read a 0755 home. That includes R's keyring files
+(`~/.config/r-keyring/`), which are encrypted only with the keyring's password: with
+a weak or empty one, a readable file gives the secrets away. `pam_mkhomedir` creates
+homes 0755 by default: set `umask=0077` on its line in `/etc/pam.d/common-session`
+(`HOME_MODE 0700` in `/etc/login.defs` does the same for local accounts that
+`useradd` makes), and `chmod 0700` the homes that already exist.
+
 ## 2. Install the package
 
 Build the package once, on any Ubuntu 22.04 or newer machine with Go 1.27, a C

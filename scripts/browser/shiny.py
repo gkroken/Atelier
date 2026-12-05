@@ -42,19 +42,25 @@ def note(*a):
 
 
 def start(ctx, pg, ide):
-    pg.goto(main + "/")
-    pg.click("a:has-text('New session')")
-    pg.wait_for_selector("dialog[open] form[action='/start']")
-    pg.check(f"input[name=ide][value={ide}]")
-    pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
-    with ctx.expect_page() as opened:
-        pg.click("button:has-text('Start session')")
-    tab = opened.value
+    """Starts a session; None (and a note) if it doesn't open, so the caller reports
+    a FAIL line instead of the script ending in a traceback (atelier-5515c04-N2)."""
     try:
-        tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=180000)
-    except Exception:
+        pg.goto(main + "/")
+        pg.click("a:has-text('New session')")
+        pg.wait_for_selector("dialog[open] form[action='/start']")
+        pg.check(f"input[name=ide][value={ide}]")
+        pg.fill("dialog input[name=folder]", "~/" + os.environ["ATELIER_CHECK_FOLDER"])
+        with ctx.expect_page() as opened:
+            pg.click("button:has-text('Start session')")
+        tab = opened.value
+        try:
+            tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=180000)
+        except Exception:
+            return None
+        return tab
+    except Exception as e:
+        print("note: the session didn't open:", repr(e)[:300], flush=True)
         return None
-    return tab
 
 
 def quit_all(pg):
