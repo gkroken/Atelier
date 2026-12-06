@@ -26,6 +26,28 @@ folder = os.path.expanduser("~/" + os.environ["ATELIER_CHECK_FOLDER"])
 failed = False
 
 
+def convert_code(tab, grid):
+    """Sorts a Data Explorer by its second column (R's x: cyl; Python: temp), then opens
+    its Code dialog: the syntaxes offered and the code it converts to ("" when there is
+    no Code button)."""
+    if not grid.locator("#code-btn").count():
+        return [], ""
+    grid.locator("#table-header .header-cell").nth(1).locator(".header-label, .column-name, span").first.click()
+    tab.wait_for_timeout(1500)
+    grid.locator("#code-btn").click()
+    tab.wait_for_timeout(1500)
+    syntaxes = grid.locator("#code-syntax option").all_inner_texts()
+    grid.locator("#convert-code").click()
+    code = ""
+    for _ in range(30):
+        code = grid.locator("#code-preview").inner_text().strip()
+        if code:
+            break
+        tab.wait_for_timeout(500)
+    grid.locator("#close-code").click()
+    return syntaxes, code
+
+
 def check(name, ok, why=""):
     global failed
     print(("ok " if ok else "FAIL ") + name + ("" if ok else ": " + why), flush=True)
@@ -233,6 +255,13 @@ with sync_playwright() as p:
     check("View(x) opens the data explorer", wait_tab(tab, "Data: x", 45000), str(tabs(tab)))
     grid = frame_text(tab, "20x11") or ""
     check("the data explorer shows x's rows and columns", "Mazda" in grid and "qsec" in grid, grid[:300])
+    # Code (Convert to Code): Ark converts to dplyr only, and wants the syntax as an
+    # object (krarkode 0.5.5; before, every request failed and the preview was empty).
+    grid_frame = next((f for f in tab.frames if f.locator("#code-btn").count()), None)
+    syntaxes, code = convert_code(tab, grid_frame) if grid_frame else ([], "")
+    check("Code offers dplyr and converts the sort to it",
+          syntaxes == ["R (dplyr)"] and code.startswith("library(dplyr)") and "x |>\n  arrange(" in code,
+          f"{syntaxes} {code!r}")
 
     run_line(tab, 3)
     img = 0
@@ -464,6 +493,13 @@ with sync_playwright() as p:
                     break
                 tab.wait_for_timeout(500)
             check(f"and shows its rows ({lib})", all(w in grid for w in want), grid[:300])
+            # Code: the table's own library only, and code that sorts as the view does.
+            target = next((f for f in grids if all(w in f.evaluate("() => document.body.innerText") for w in want)), None)
+            syntaxes, converted = convert_code(tab, target) if target else ([], "")
+            sort = (f"{name}_view = {name}.sort('temp'" if lib == "polars"
+                    else f"{name}_view = {name}.sort_values(by='temp'")
+            check(f"Code converts the sort to {lib} code", syntaxes == [f"Python ({lib})"] and converted.startswith(sort),
+                  f"{syntaxes} {converted!r}")
             tab.keyboard.press("Escape")
 
     # Ports (remote.autoForwardPortsSource: output): the kernels' own ports, R's and
