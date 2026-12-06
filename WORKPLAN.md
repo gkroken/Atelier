@@ -358,13 +358,13 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   organisation's own registry path.
 - [x] Licence: Apache-2.0 (the user's choice, 2026-11-29, as Skald; it was "proprietary,
   internal use, for now" before the first public release).
-- [ ] Two Atelier instances on one Docker host (found 2026-12-06): at startup each
-  removes every container labelled `atelier.session` that its own database doesn't
-  know, so starting a second instance (a dev copy beside the .deb install, or a test
-  run beside a dev copy) removes the other's running sessions. scripts/browser-check.sh
-  refuses to start while session containers exist, for this reason. Proposed: label
-  containers with an instance ID (from the database) and reconcile only those. Waits
-  for the user: it changes what the launcher may remove.
+- [x] Two Atelier instances on one Docker host (found 2026-12-06; the user chose the
+  proposal, 2026-12-06): each database has an instance ID (migration 0009), the
+  containers an Atelier starts carry it (`atelier.instance`), and startup settles only
+  its own (and, from before the label, those with a live row of its own). A dev copy
+  or a test run beside an installed Atelier leaves its sessions alone, so
+  scripts/browser-check.sh no longer refuses to run beside one. Still one Atelier per
+  database (HA is not v1).
 - [ ] "unknown host" (found 2026-12-06): a request for any name but `server.mainHost`
   or `sessionsHost` (http://127.0.0.1:8080/ for a dev copy at localhost:8080) gets a
   bare "unknown host" (421). Proposed: say where Atelier is ("open

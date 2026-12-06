@@ -157,9 +157,15 @@ func run() error {
 	go func() { catalogue.Run(catCtx); close(catDone) }()
 	// The proxy records user activity; the launcher's idle timer reads it.
 	activity := proxy.NewActivity()
+	ictx, icancel := context.WithTimeout(context.Background(), 30*time.Second)
+	instance, err := db.InstanceID(ictx, pool)
+	icancel()
+	if err != nil {
+		return err
+	}
 	l := launcher.New(be, web.Identify(logins), launcher.Options{Logger: log, Store: db.NewSessions(pool), Audit: events, Policy: policy, Images: catalogue, History: db.NewEvents(pool),
 		Activity: activity, IdleTimeout: cfg.Limits.Idle(), KeepRunningMax: cfg.Limits.KeepRunning(),
-		ShowOutput: cfg.Admin.ShowSessionOutput})
+		ShowOutput: cfg.Admin.ShowSessionOutput, Instance: instance})
 	// Before serving: sessions from before a restart are listed again, and containers
 	// nothing knows about are removed (spine #3).
 	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

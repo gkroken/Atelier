@@ -134,12 +134,17 @@ Since 0001, each approved by the user before it was written:
 | 0005 | `sessions.folder` | 2026-11-28 |
 | 0006 | `sessions.end_message` (an admin's message on terminate, ≤ 500 characters, admin ends only) and `sessions.notice_dismissed_at` (the owner dismissed the 24 h notice) | 2026-11-29 |
 | 0007 | `sessions.keep_running_until` (the owner's Keep running: the idle timer doesn't suspend it before then) | 2026-11-29 |
+| 0008 | `'idle-program'` as a suspend reason (the idle timer's cap) | 2026-11-29 |
+| 0009 | `instance(id)`: one row, this database's instance ID, which labels its session containers (`atelier.instance`) | 2026-12-06 |
 
 ## Reconciling after a crash (the #3 done-criterion)
 
 Implemented in `launcher.Reconcile` (on the `launcher.Store` interface, which
 `db.Sessions` implements). At startup, before serving, it lists containers labelled
-`atelier.session` and the rows not yet ended:
+`atelier.session` and the rows not yet ended. Only its own containers are settled:
+those labelled `atelier.instance` with this database's instance ID (migration 0009),
+and, started before that label existed, unlabelled ones whose session has a live row
+here. Another Atelier's containers on the same Docker host are left alone.
 
 | Found | Done | Row ends as |
 |---|---|---|
@@ -159,8 +164,9 @@ A row is written (`starting`) before its container is created, and ended only af
 the container is gone, so every crash point leaves something this table settles. A
 container that can't be removed is logged and its row left live; the next start
 retries. Shutdown no longer quits sessions: they keep running through a restart or
-upgrade and are adopted. It assumes one Atelier per database and Docker host (a second
-would remove the first's starting containers); HA is not v1.
+upgrade and are adopted. It assumes one Atelier per database (a second on the same
+database would remove the first's starting containers); HA is not v1. Several on one
+Docker host, each with its own database, leave each other's sessions alone.
 
 Migration 0002 makes `image_digest` null until the container exists (required from
 `running` on) and `profile`, `cpus`, `memory_bytes` null, all or none, until spine #6

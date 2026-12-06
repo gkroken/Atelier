@@ -587,3 +587,89 @@ func TestFailedStartIsAudited(t *testing.T) {
 		t.Error("no error in the event")
 	}
 }
+
+// Two Ateliers on one Docker host, each with its own database: neither removes the
+// other's sessions at startup, and each still settles its own leftovers.
+func TestReconcileLeavesAnotherInstancesContainers(t *testing.T) {
+	ctx := context.Background()
+	be := newFakeBackend()
+	def, _ := ideServer(t, 200)
+	stA, stB := NewMemStore(), NewMemStore()
+	a := newLauncherWith(be, stA)
+	a.opts.Instance = "aaaa"
+	b := newLauncherWith(be, stB)
+	b.opts.Instance = "bbbb"
+	sa, err := a.Start(ctx, alice, def, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb, err := b.Start(ctx, alice, def, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	be.mu.Lock()
+	if got := be.specs[sa.ContainerID].Labels[InstanceLabel]; got != "aaaa" {
+		t.Errorf("A's container is labelled instance %q", got)
+	}
+	be.mu.Unlock()
+	mk := func(labels map[string]string) string {
+		id, err := be.Create(ctx, backend.Spec{Image: "fake:1", UID: 4321, GID: 4322,
+			Home: backend.Mount{Source: "/home/alice", Target: "/home/alice"}, Labels: labels})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// B's leftover (no row in B's store), and a container from before instance labels
+	// that neither store knows: both left alone by A.
+	bStray := mk(map[string]string{SessionLabel: "cccccccccccccccccccccccccc", OwnerLabel: "alice", InstanceLabel: "bbbb"})
+	legacy := mk(map[string]string{SessionLabel: "dddddddddddddddddddddddddd", OwnerLabel: "alice"})
+	// A's own leftover: removed.
+	aStray := mk(map[string]string{SessionLabel: "eeeeeeeeeeeeeeeeeeeeeeeeee", OwnerLabel: "alice", InstanceLabel: "aaaa"})
+
+	ra := restarted(be, stA, def)
+	ra.opts.Instance = "aaaa"
+	if err := ra.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ra.List("alice"); len(got) != 1 || got[0].ID != sa.ID {
+		t.Fatalf("A adopted %+v, want only %s", got, sa.ID)
+	}
+	exists := func(id string) bool {
+		be.mu.Lock()
+		defer be.mu.Unlock()
+		_, ok := be.specs[id]
+		return ok
+	}
+	for name, id := range map[string]string{"B's session": sb.ContainerID, "B's leftover": bStray, "the unlabelled stranger": legacy} {
+		if !exists(id) {
+			t.Errorf("A's startup removed %s", name)
+		}
+	}
+	if exists(aStray) {
+		t.Error("A's startup kept its own leftover")
+	}
+	if recs, _ := stB.Live(ctx); len(recs) != 1 {
+		t.Errorf("B's store has %d live rows", len(recs))
+	}
+}
+
+// A container started before instance labels, with a live row here, is still
+// adopted after the upgrade.
+func TestReconcileAdoptsAnUnlabelledContainerWithARow(t *testing.T) {
+	ctx := context.Background()
+	be, st := newFakeBackend(), NewMemStore()
+	def, _ := ideServer(t, 200)
+	s, err := newLauncherWith(be, st).Start(ctx, alice, def, "") // no instance: no label
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := restarted(be, st, def)
+	l.opts.Instance = "aaaa"
+	if err := l.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.List("alice"); len(got) != 1 || got[0].ID != s.ID {
+		t.Fatalf("after the upgrade alice has %+v", got)
+	}
+}

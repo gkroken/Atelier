@@ -95,7 +95,9 @@ One process, one host (ADR-0003, -0007). Atelier terminates TLS itself
 - **Atelier restarting** (`launcher/reconcile.go`): sessions are listed from the
   database and matched to containers by label; live ones are adopted (running, or
   suspended), other containers carrying Atelier's label are removed, and a live row
-  whose container is gone is ended.
+  whose container is gone is ended. Only this instance's containers are touched: each
+  database has an instance ID (`atelier.instance` on its containers), so another
+  Atelier on the same Docker host, with its own database, keeps its sessions.
 
 ## Idle suspension
 

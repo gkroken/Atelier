@@ -54,6 +54,11 @@ password each start; refused beyond loopback). Sessions open on `sessions.localh
 machine without a DNS entry. A session mounts your real home folder. For a server,
 start from [`deploy/config/atelier.example.yaml`](deploy/config/atelier.example.yaml).
 
+A development copy can share a Docker host with an installed Atelier or with the
+browser checks, as long as each has its own database. Each database has its own
+instance ID, the session containers carry it, and at startup each Atelier settles
+only its own containers.
+
 ## Session images
 
 [`images/`](images/) has one Dockerfile per IDE: the IDE's upstream image plus your

@@ -62,9 +62,6 @@ fi
 if ! docker image inspect "$image" >/dev/null 2>&1; then
   echo "$name: skipped ($image not on this host)"; exit 0
 fi
-if [ -n "$(docker ps -aq --filter label=atelier.session)" ]; then
-  echo "browser: refused: Atelier session containers exist (stop your dev Atelier's sessions first)" >&2; exit 1
-fi
 
 work=$(mktemp -d)
 pg=atelier-browser-pg-$$
@@ -123,6 +120,11 @@ YAML
 "$work/atelier" -config "$work/atelier.yaml" >"$work/atelier.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$webport/" -H "Host: localhost:$webport" && break; sleep 0.5; done
+# This run's instance ID (migration 0009): its session containers carry it, so a
+# hang's evidence (scripts/browser/rhang.py) is read from them only, not from a dev
+# Atelier's sessions running beside it.
+ATELIER_CHECK_INSTANCE=$(docker exec "$pg" psql -qtAX -U atelier -d atelier -c 'SELECT id FROM instance' 2>>"$log")
+export ATELIER_CHECK_INSTANCE
 
 # The session opens in a folder of the real home, made for this run and removed after.
 folder="$HOME/.cache/atelier-browser-check-$$"

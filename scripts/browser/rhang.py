@@ -3,7 +3,7 @@
 Now and then R never becomes idle after the first Ctrl+Enter (atelier-38203b1-N1), and
 the evidence is gone by the time anyone looks: a later step restarts the session and
 replaces its folder, and the check removes the container. So on that timeout this
-saves, under .logs/r-hang-<label>-<time>/: a screenshot, the session containers'
+saves, under .logs/r-hang-<label>-<time>/: a screenshot, this run's session containers'
 processes, the krarkode session folders' listings, Ark's logs and the extension host
 logs. Not the connection files or anything else with a key in it.
 """
@@ -39,8 +39,14 @@ def dump(tab, label):
         tab.screenshot(path=os.path.join(out, "screen.png"))
     except Exception as err:
         print("note: no screenshot:", repr(err)[:200], flush=True)
+    # Only this run's sessions (browser-check.sh sets its instance ID), never those of
+    # a dev Atelier running beside it.
+    instance = os.environ.get("ATELIER_CHECK_INSTANCE", "")
+    if not instance:
+        print("note: no ATELIER_CHECK_INSTANCE; only the screenshot is kept", flush=True)
+        return out
     names = subprocess.run(
-        ["docker", "ps", "--filter", "label=atelier.session", "--format", "{{.Names}}"],
+        ["docker", "ps", "--filter", f"label=atelier.instance={instance}", "--format", "{{.Names}}"],
         capture_output=True, text=True, timeout=30,
     ).stdout.split()
     for name in names:

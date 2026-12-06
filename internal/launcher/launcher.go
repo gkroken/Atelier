@@ -115,6 +115,10 @@ type Options struct {
 	// ShowOutput lets administrators read a session's last lines of output
 	// (admin.showSessionOutput); off by default.
 	ShowOutput bool
+	// Instance labels the containers this Atelier starts (InstanceLabel), so Reconcile
+	// tells them from another Atelier's on the same Docker host: the database's
+	// instance ID. Empty (tests): no label, and every unlabelled container is ours.
+	Instance string
 }
 
 // Launcher manages sessions on one backend.
@@ -283,6 +287,9 @@ func (l *Launcher) StartWith(ctx context.Context, acct Account, def ide.Definiti
 			PortLabel:        strconv.Itoa(def.Port),
 			StripPrefixLabel: strconv.FormatBool(def.StripPrefix),
 		},
+	}
+	if l.opts.Instance != "" {
+		spec.Labels[InstanceLabel] = l.opts.Instance
 	}
 	for _, f := range def.Files {
 		spec.Files = append(spec.Files, backend.File{Path: f.Path, Mode: f.Mode, Content: f.Content})

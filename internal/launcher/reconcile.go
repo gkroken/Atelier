@@ -23,6 +23,9 @@ const (
 	OwnerLabel       = "atelier.owner"
 	PortLabel        = "atelier.port"
 	StripPrefixLabel = "atelier.strip-prefix"
+	// InstanceLabel is the starting Atelier's instance ID (Options.Instance): Reconcile
+	// leaves containers labelled with another's alone.
+	InstanceLabel = "atelier.instance"
 )
 
 // errNotResumable: the container can't carry the session on (gone, not running, no
@@ -50,8 +53,12 @@ var inspectTries = []time.Duration{0, 500 * time.Millisecond, 2 * time.Second}
 // and its row left live, so the next startup tries again. Reconcile fails only when
 // the store or the backend can't be read at all.
 //
-// It assumes it is the only Atelier on this store and backend: a second one would
-// take the first's starting sessions for crashed ones. HA is not v1.
+// Only this instance's containers are considered (ours): those labelled with its
+// Options.Instance, and those from before instance labels whose session has a live row
+// here. Another Atelier's containers on the same Docker host are left alone, so a dev
+// copy or a test run beside an installed Atelier doesn't remove its sessions. It still
+// assumes it is the only Atelier on this store: a second one would take the first's
+// starting sessions for crashed ones. HA is not v1.
 func (l *Launcher) Reconcile(ctx context.Context) error {
 	rows, err := l.store.Live(ctx)
 	if err != nil {
@@ -69,9 +76,14 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 	hadContainer := map[string]bool{} // rows whose container was found (and removed)
 	var adopted, finished, removed int
 
+	var others int
 	for _, c := range conts {
 		sid := c.Labels[SessionLabel]
 		r, ok := byID[sid]
+		if !l.ours(c.Labels, ok) {
+			others++
+			continue
+		}
 		// Its own container: the ID the row stored, and the owner it was labelled with.
 		mine := ok && r.ContainerID == c.ID && c.Labels[OwnerLabel] == r.Owner && !settled[sid]
 		switch {
@@ -159,8 +171,23 @@ func (l *Launcher) Reconcile(ctx context.Context) error {
 		l.record(audit.SessionEnded, r.Owner, id, "reason", reason, "at", "startup")
 		ended++
 	}
-	l.log.Info("sessions reconciled", "adopted", adopted, "quits_finished", finished, "containers_removed", removed, "rows_ended", ended)
+	l.log.Info("sessions reconciled", "adopted", adopted, "quits_finished", finished, "containers_removed", removed, "rows_ended", ended, "other_instances_containers", others)
 	return nil
+}
+
+// ours says whether a container is this instance's to settle: labelled with its
+// instance ID, or, from before instance labels, unlabelled with a live row here
+// (hasRow). With no instance ID (tests), unlabelled containers are all ours, as before.
+func (l *Launcher) ours(labels map[string]string, hasRow bool) bool {
+	inst, labelled := labels[InstanceLabel]
+	switch {
+	case labelled:
+		return inst == l.opts.Instance
+	case l.opts.Instance == "":
+		return true
+	default:
+		return hasRow
+	}
 }
 
 // adopt rebuilds a session from its row and its container: running if the row is
