@@ -465,7 +465,35 @@ with sync_playwright() as p:
                 tab.wait_for_timeout(500)
             check(f"and shows its rows ({lib})", all(w in grid for w in want), grid[:300])
             tab.keyboard.press("Escape")
-    tab.close()
+
+    # Ports (remote.autoForwardPortsSource: output): the kernels' own ports, R's and
+    # Python's both running now, aren't forwarded; a server started in a terminal is,
+    # with VS Code's "open in browser" notice. From /tmp: the folder's own files mustn't
+    # shadow the standard library.
+    def forwarded():
+        palette(tab, "Ports: Focus on Ports View")
+        tab.wait_for_timeout(2500)
+        rows = tab.locator("[id='~remote.forwardedPortsContainer'] .monaco-list-row, .ports-view .monaco-list-row")
+        return [" ".join(t.split()) for t in rows.all_inner_texts() if "Add Port" not in t]
+
+    kernels = forwarded()
+    check("no kernel port is forwarded", kernels == [], str(kernels)[:300])
+    palette(tab, "Terminal: Create New Terminal")
+    tab.wait_for_timeout(5000)
+    tab.locator(".terminal-wrapper.active .xterm").first.click()
+    tab.keyboard.type("cd /tmp && python3 -m http.server 8622\n")
+    notice = ""
+    for _ in range(40):
+        notice = " ".join(tab.locator(".notification-toast").all_inner_texts())
+        if "8622" in notice:
+            break
+        tab.wait_for_timeout(500)
+    if "port 8622 is available" not in notice:
+        tab.screenshot(path=".logs/debug-ports.png")
+    check("a server started in a terminal gets the open-in-browser notice", "port 8622 is available" in notice, notice[:300])
+    served = forwarded()
+    check("and is forwarded", any(row.startswith("8622 ") and "/proxy/8622/" in row for row in served), str(served)[:300])
+    tab.close()  # the server stops with the suspend below
 
     # Through a suspend and resume.
     pg.goto(main + "/")

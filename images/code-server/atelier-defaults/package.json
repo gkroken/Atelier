@@ -9,7 +9,8 @@
   "contributes": {
     "configurationDefaults": {
       "chat.disableAIFeatures": true,
-      "python.terminal.activateEnvInCurrentTerminal": true
+      "python.terminal.activateEnvInCurrentTerminal": true,
+      "remote.autoForwardPortsSource": "output"
     }
   }
 }

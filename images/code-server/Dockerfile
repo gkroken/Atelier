@@ -202,7 +202,12 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
 # finished starting (right after a resume, say) gets the project's environment
 # activated once it has (python.terminal.activateEnvInCurrentTerminal), as terminals
 # opened later do, so a resumed session's terminal runs the project's .venv like
-# before the suspend. Add other defaults there.
+# before the suspend. Ports are forwarded (with VS Code's "open in browser" notice) when
+# a terminal prints their URL (remote.autoForwardPortsSource: output), not whenever any
+# process listens: R's and Python's kernels listen on 6 to 8 ports each, which filled the
+# Ports view and could pop up notices for ports nobody can open. A server started in a
+# terminal (http.server, Streamlit, Quarto) prints its URL and is offered as before;
+# krarkode opens Shiny and other apps from the Console itself. Add other defaults there.
 COPY code-server/atelier-defaults/ /usr/lib/code-server/lib/vscode/extensions/atelier.defaults/
 
 # Add tools every user needs here, for example:

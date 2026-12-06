@@ -82,7 +82,10 @@ Variables). It uses the project's Python (its `.venv`) and offers to
 install ipykernel into it, from the site's package mirror. Altair, Bokeh and other interactive
 output go to the Viewer too (Altair needs `vl-convert-python` in the environment to
 bundle its JavaScript). A Python session's objects are not saved on suspend (Positron
-doesn't either). VS Code's built-in AI features are off by default.
+doesn't either). VS Code's built-in AI features are off by default. A web server
+started in a terminal (`python -m http.server`, Streamlit, Quarto) is offered at its
+`/proxy/<port>/` address with VS Code's "open in browser" notice; the kernels' own ports
+are not, so the Ports view lists only what users started.
 `R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
 
 When R asks something and waits, VS Code answers as Positron does: `readline()` and
