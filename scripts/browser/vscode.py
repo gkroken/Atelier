@@ -421,6 +421,50 @@ with sync_playwright() as p:
     check("and selects it", python_is(tab, "('.venv': venv)", 240000), tab.locator(".statusbar").inner_text())
     note = terminal_note(tab, "terminal-1.txt")
     check("a new terminal runs the project's python", note == f"{folder}/.venv {folder}/.venv/bin/python", note)
+
+    # The Data Explorer for Python, as R's View(): pandas and polars installed into the
+    # project's .venv from that terminal (as a user would: the image's Python has
+    # neither), then a Python session on .venv, the project's Python.
+    tab.locator(".terminal-wrapper.active .xterm").first.click()
+    tab.keyboard.type("pip install -q --disable-pip-version-check ipykernel pandas polars"
+                      f" && echo ok > {folder}/pip-done || echo failed > {folder}/pip-done\n")
+    installed = wait_file("pip-done", 600)
+    check("pandas and polars install into .venv", installed == "ok", str(installed))
+    palette(tab, "View: Focus Active Editor Group")
+    palette(tab, "Krarkode: Create Python Session")
+    venv_py = None
+    for _ in range(240):
+        frames = [f for f in tab.frames if f.locator("textarea[aria-label='Python console input']").count()]
+        if frames and idle(frames[-1], 1000):
+            box = frames[-1].locator("textarea[aria-label='Python console input']")
+            box.fill("import sys; print('prefix', sys.prefix)")
+            box.press("Enter")
+            if frame_text(tab, f"prefix {folder}/.venv", 10000) is not None:
+                venv_py = frames[-1]
+                break
+        tab.wait_for_timeout(500)
+    check("a Python session starts on .venv", venv_py is not None, tab.locator(".statusbar").inner_text())
+    if venv_py is not None:
+        box = venv_py.locator("textarea[aria-label='Python console input']")
+        for lib, code in (
+            ("polars", 'import polars as pl\nplf = pl.DataFrame({"city": ["Oslo", None, "Bergen"], "temp": [3.5, 7.0, None]})'),
+            ("pandas", 'import pandas as pd\npdf = pd.DataFrame({"city": ["Tromsø", "Bodø"], "temp": [-4.5, 1.25]})'),
+        ):
+            name = "plf" if lib == "polars" else "pdf"
+            box.fill(f"{code}\n%view {name}")
+            box.press("Enter")
+            check(f"%view opens a {lib} DataFrame in the Data Explorer", wait_tab(tab, f"Data: {name}", 60000), str(tabs(tab)))
+            # The grid's frame (the Console's echo of the code has the same words).
+            want = ["Bergen", "NULL", "3.50"] if lib == "polars" else ["Tromsø", "-4.50", "1.25"]
+            grid = ""
+            for _ in range(60):
+                grids = [f for f in tab.frames if f.locator("#table-header .header-cell").count()]
+                grid = " ".join(f.evaluate("() => document.body.innerText") for f in grids)
+                if all(w in grid for w in want):
+                    break
+                tab.wait_for_timeout(500)
+            check(f"and shows its rows ({lib})", all(w in grid for w in want), grid[:300])
+            tab.keyboard.press("Escape")
     tab.close()
 
     # Through a suspend and resume.

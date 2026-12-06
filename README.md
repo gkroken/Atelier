@@ -66,7 +66,9 @@ The **VS Code** image is set up to work like Positron: R 4.5 with Posit's Ark ke
 through krarkode (a Console tab next to the Terminal, with a session picker and
 new, restart and rename buttons; a "Session" side bar on the right with Variables,
 Plots and Viewer, opened when a session starts; `View()` opens a data explorer tab;
-help; Shiny apps in the Viewer, with a link to open them in a browser tab; Quarto's
+help; Shiny apps in an editor tab, with a link to open them in a browser tab, and
+the Viewer's "Open Viewer in Editor" for anything else that needs room; `browser()`
+shows its `Browse[1]>` prompt in the Console; Quarto's
 Run Cell sends R cells to the Console; the R workspace is saved on suspend and comes
 back on resume), Python 3 with VS Code's Python extension and debugger (a
 project's `.venv`, made with *Python: Create Environment*, is its Python from then on,
@@ -74,7 +76,9 @@ in the editor and in new terminals, through a suspend and in later sessions), an
 Quarto rendering R and Python. Python runs in the Console too, next to R sessions:
 the Console's "+" asks R or Python, Ctrl+Enter or Shift+Enter in a `.py` file runs the
 line or statement there, Variables follows it, matplotlib figures go to Plots and
-Plotly figures to the Viewer. It uses the project's Python (its `.venv`) and offers to
+Plotly figures to the Viewer, `?name` prints help, and a pandas or polars DataFrame
+or Series opens in the same data explorer as R's (`%view df`, or the table button in
+Variables). It uses the project's Python (its `.venv`) and offers to
 install ipykernel into it, from the site's package mirror. Altair, Bokeh and other interactive
 output go to the Viewer too (Altair needs `vl-convert-python` in the environment to
 bundle its JavaScript). A Python session's objects are not saved on suspend (Positron
