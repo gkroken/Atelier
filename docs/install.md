@@ -264,6 +264,13 @@ limits:
     - {name: large, title: Large, cpus: 8, memory: 32GiB, groups: [atelier-power]}
 ```
 
+A profile's memory covers everything in the session. In VS Code that includes, after a
+browser reload, the previous window's extension host (about 150 MB), which code-server
+keeps for 3 hours in case that window reconnects (its `--reconnection-grace-time`, left
+at the default: a user back from a long laptop sleep reconnects without reloading).
+*Checked:* four reloads, four extra extension hosts; with a 60 s grace they were gone a
+minute later, and a terminal job kept running either way.
+
 Check what someone will get with `id alice`. *Checked:* the SSSD check above (admin
 and Large from directory groups, and neither for someone outside them); deny cases in
 `scripts/smoke.sh`.

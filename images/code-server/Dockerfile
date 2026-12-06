@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.5.1
-ADD --checksum=sha256:1f94a1871dd2706ebfdc7fb61609b4d5c4bd32a778965b22cc1dd8bf26ad43f0 \
+ARG KRARKODE_VERSION=0.5.2
+ADD --checksum=sha256:0d35b9f90233661110fc746a94c80aa5f124d0693c81372c5a7fab161a1582b4 \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -105,39 +105,6 @@ ARG R
 COPY code-server/atelier-activity.R code-server/atelier-r-profile.R /tmp/atelier-r/
 RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
 
-# krarkode (MIT, github.com/TTTPOB/krarkode, here Atelier's fork of it): an R console, variables, plots, help, a
-# data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the
-# .vsix bundles. It goes in code-server's built-in extensions, so it isn't written
-# into users' home folders and users can't uninstall it by mistake. VS Code enables it
-# once the user trusts the folder (Restricted Mode keeps R from running a strange
-# folder's .Rprofile).
-#
-# The fork works the way Positron does: R runs in a Console tab next to the Terminal,
-# Variables, Plots and Viewer open in a "Session" side bar on the right when a
-# session starts, running R code starts a session if there is none (named "R",
-# "R-2", ...; users rename them), and Ark logs to a file, not into the console.
-# Python sessions (ipykernel, in the project's Python) run in the same Console.
-#
-# Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
-# which saves each running Ark session's workspace (before-suspend.sh).
-#
-# "R File" in File > New File comes from a small Atelier extension (atelier-r/).
-# Quarto runs R cells only through the R extension's ID and its r.runSelection
-# command; r-quarto/ stands in for it and sends the cells to krarkode's Console.
-COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
-COPY code-server/r-quarto/ /tmp/r-quarto-ext/
-COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
-RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
-    if [ "$R" = 1 ]; then \
-      dir=/usr/lib/code-server/lib/vscode/extensions/gkroken.krarkode-atelier \
-      && vsix-install /tmp/krarkode-src/krarkode.vsix gkroken.krarkode-atelier \
-      && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
-      && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
-      && cp -R /tmp/r-quarto-ext /usr/lib/code-server/lib/vscode/extensions/REditorSupport.r \
-      && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend; \
-    fi; \
-    rm -rf /tmp/atelier-r-ext /tmp/r-quarto-ext /tmp/before-suspend
-
 # Python for VS Code: Ubuntu's Python 3 with venv and pip, and "python" as a command
 # (python-is-python3: Ubuntu otherwise has only python3, so "python script.py" in a
 # terminal would fail where it works on users' own machines). Ubuntu marks its own Python
@@ -171,9 +138,11 @@ RUN --mount=type=bind,from=python,target=/tmp/python-src \
 # render, run cells in the editor), knitr and rmarkdown so documents can run R (R=1),
 # and Jupyter's nbclient and nbformat so they can run Python (PYTHON=1; ipykernel is
 # above). knitr and rmarkdown come with the shared R environment. QUARTO=0 leaves it
-# out.
+# out. quarto-cells.js lets Run Cell send R and Python cells to krarkode's Console when
+# the R or Jupyter extension isn't installed (see its header).
 ARG QUARTO
 RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
+    --mount=type=bind,source=code-server/quarto-cells.js,target=/tmp/quarto-cells.js \
     if [ "$QUARTO" = 1 ]; then \
       pkgs="" \
       && if [ "$PYTHON" = 1 ]; then pkgs="$pkgs python3-nbclient python3-nbformat python3-jupyter-core python3-yaml"; fi \
@@ -181,8 +150,40 @@ RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
       && apt-get update \
       && apt-get install -y --no-install-recommends /tmp/quarto.deb $pkgs \
       && rm -rf /var/lib/apt/lists/* /tmp/quarto.deb \
-      && vsix-install /tmp/quarto-src/quarto.vsix quarto.quarto; \
+      && vsix-install /tmp/quarto-src/quarto.vsix quarto.quarto \
+      && /usr/lib/code-server/lib/node /tmp/quarto-cells.js /usr/lib/code-server/lib/vscode/extensions/quarto.quarto "$R" "$PYTHON"; \
     fi
+
+# (Installed after Python and Quarto, so a new krarkode release rebuilds only this layer
+# and the ones after it, not their package installs.)
+# krarkode (MIT, github.com/TTTPOB/krarkode, here Atelier's fork of it): an R console, variables, plots, help, a
+# data viewer and completion in VS Code, on Posit's Ark R kernel (MIT), which the
+# .vsix bundles. It goes in code-server's built-in extensions, so it isn't written
+# into users' home folders and users can't uninstall it by mistake. VS Code enables it
+# once the user trusts the folder (Restricted Mode keeps R from running a strange
+# folder's .Rprofile).
+#
+# The fork works the way Positron does: R runs in a Console tab next to the Terminal,
+# Variables, Plots and Viewer open in a "Session" side bar on the right when a
+# session starts, running R code starts a session if there is none (named "R",
+# "R-2", ...; users rename them), and Ark logs to a file, not into the console.
+# Python sessions (ipykernel, in the project's Python) run in the same Console.
+#
+# Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
+# which saves each running Ark session's workspace (before-suspend.sh).
+#
+# "R File" in File > New File comes from a small Atelier extension (atelier-r/).
+COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
+COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
+RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
+    if [ "$R" = 1 ]; then \
+      dir=/usr/lib/code-server/lib/vscode/extensions/gkroken.krarkode-atelier \
+      && vsix-install /tmp/krarkode-src/krarkode.vsix gkroken.krarkode-atelier \
+      && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
+      && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
+      && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend; \
+    fi; \
+    rm -rf /tmp/atelier-r-ext /tmp/before-suspend
 
 # The site's default settings, as a built-in extension (atelier-defaults/package.json,
 # contributes.configurationDefaults). Users' own settings still win. Built-in AI

@@ -328,8 +328,9 @@ with sync_playwright() as p:
         con.locator(CONSOLE_INPUT).press("Enter")
     check("and R's \"save all\" from the Console returns",
           wait_file("ark-reload", 60) == "after-reload", tab.locator(".statusbar").inner_text())
-    # Quarto's Run Cell sends an R cell to the same Console (through the image's stand-in
-    # for the R extension, which Quarto asks for), and suggests installing nothing.
+    # Quarto's Run Cell sends an R cell to the same Console (the image edits Quarto to
+    # use krarkode when the R extension it asks for isn't there), and suggests installing
+    # nothing.
     qmd = os.path.join(folder, "cells.qmd")
     with open(qmd, "w") as f:
         f.write(f'---\ntitle: cells\n---\n\n```{{r}}\nwriteLines(paste("from", "quarto"), "{folder}/quarto-cell")\n```\n')
@@ -376,7 +377,31 @@ with sync_playwright() as p:
             tab.wait_for_timeout(500)
         check("and runs Python code", "py 42" in shown, shown[-300:])
         check("Variables follows it: py_answer", frame_text(tab, "py_answer") is not None)
+        # Interactive HTML (here inline script, as Bokeh's and Altair's pages are) goes to
+        # the Viewer, and its script runs there.
+        box = py.locator("textarea[aria-label='Python console input']")
+        box.fill("from IPython.display import HTML\nHTML(\"<p id=v>viewer</p><script>document.getElementById('v').textContent = 'viewer-' + 'ran-js'</script>\")")
+        box.press("Enter")
+        check("interactive HTML shows in the Viewer, its script run", frame_text(tab, "viewer-ran-js", 60000) is not None)
         check("the status bar names it", tab.locator(".statusbar-item:has-text('Python: Idle')").count() > 0, tab.locator(".statusbar").inner_text())
+    # Quarto's Run Cell sends a Python cell there too, without asking for Jupyter.
+    pyqmd = os.path.join(folder, "snake.qmd")
+    with open(pyqmd, "w") as f:
+        f.write(f'---\ntitle: py\njupyter: python3\n---\n\n```{{python}}\nopen("{folder}/quarto-py-cell", "w").write("from " + "python")\n```\n')
+    # Opened from the Explorer: keys typed now would go to the Console, which has focus.
+    tab.locator(".explorer-folders-view .monaco-list-row", has_text="snake.qmd").first.click(timeout=30000)
+    check("the Quarto document opens", wait_tab(tab, "snake.qmd", 15000))
+    palette(tab, "View: Focus Active Editor Group")
+    tab.keyboard.press("Control+Home")
+    for _ in range(6):
+        tab.keyboard.press("ArrowDown")
+    palette(tab, "Quarto: Run Cell")
+    ran = wait_file("quarto-py-cell", 90)
+    if ran is None:
+        tab.screenshot(path=".logs/debug-quarto-python.png")
+    toasts = " | ".join(tab.locator(".notification-list-item").all_inner_texts())
+    check("Quarto's Run Cell runs a Python cell in the Python session", ran == "from python", f"{ran!r}; notifications: {toasts[:300]}")
+    check("and asks to install no Jupyter extension", "Jupyter" not in toasts, toasts[:300])
     tab.keyboard.press("Escape")
     palette(tab, "View: Focus Active Editor Group")
 

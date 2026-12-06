@@ -75,9 +75,10 @@ Quarto rendering R and Python. Python runs in the Console too, next to R session
 the Console's "+" asks R or Python, Ctrl+Enter or Shift+Enter in a `.py` file runs the
 line or statement there, Variables follows it, matplotlib figures go to Plots and
 Plotly figures to the Viewer. It uses the project's Python (its `.venv`) and offers to
-install ipykernel into it, from the site's package mirror. A Python session's objects
-are not saved on suspend (Positron doesn't either), and Quarto's Run Cell runs R cells
-only. VS Code's built-in AI features are off by default.
+install ipykernel into it, from the site's package mirror. Altair, Bokeh and other interactive
+output go to the Viewer too (Altair needs `vl-convert-python` in the environment to
+bundle its JavaScript). A Python session's objects are not saved on suspend (Positron
+doesn't either). VS Code's built-in AI features are off by default.
 `R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
 
 When R asks something and waits, VS Code answers as Positron does: `readline()` and
@@ -86,12 +87,13 @@ When R asks something and waits, VS Code answers as Positron does: `readline()` 
 friends) saves modified files. This comes from Atelier's fork of krarkode
 ([gkroken/krarkode](https://github.com/gkroken/krarkode)).
 
-Quarto's *Run Cell* runs R cells only through the R extension (REditorSupport.r), so
-the image has a small built-in stand-in with that ID ("Atelier: R cells for Quarto",
-[`images/code-server/r-quarto/`](images/code-server/r-quarto/)) that sends them to
-the Console. VS Code doesn't update a built-in extension on its own, and installing
-over it takes `--force`. If a user does install the real R extension, Quarto's R
-cells go to that extension's own R terminal instead of Ark.
+Quarto's *Run Cell* runs R cells only through the R extension and Python cells only
+through the Jupyter extension, neither of which the image has. The image edits
+Quarto's extension when it is built
+([`images/code-server/quarto-cells.js`](images/code-server/quarto-cells.js)) so that
+without them, R and Python cells go to the Console. A user who installs the real R or
+Jupyter extension (for notebooks, say) gets Quarto's usual behaviour back: its cells go
+to that extension.
 
 It is built on the RStudio image's own base (`rocker/rstudio`), and both images share
 one R environment ([`images/r-setup.sh`](images/r-setup.sh)): the same R on the same
