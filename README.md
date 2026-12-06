@@ -15,6 +15,8 @@ with their reasons, are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 [Releases](https://github.com/gkroken/Atelier/releases) (or `scripts/build-deb.sh`),
 then [`docs/install.md`](docs/install.md).
 
+<p align="center"><img src="docs/screenshots/new-session.png" width="480" alt="Atelier's New session dialog: VS Code, JupyterLab or RStudio, an image, resources, a name and a folder"></p>
+
 ## How it works
 
 - **One Go binary.** It handles sign-in (PAM or OIDC), launches sessions, proxies each
@@ -57,7 +59,9 @@ start from [`deploy/config/atelier.example.yaml`](deploy/config/atelier.example.
 A development copy can share a Docker host with an installed Atelier or with the
 browser checks, as long as each has its own database. Each database has its own
 instance ID, the session containers carry it, and at startup each Atelier settles
-only its own containers.
+only its own containers. A database restored from another Atelier's dump keeps that
+one's ID: give the copy its own before starting it,
+`UPDATE instance SET id = replace(gen_random_uuid()::text, '-', '');`.
 
 ## Session images
 
@@ -67,49 +71,60 @@ site's CA certificates, package mirrors and time zone. Put the CA in
 prints the `images:` section for `atelier.yaml`. Publishing an image there pulls it
 onto the host before anyone can start a session from it.
 
-The **VS Code** image is set up to work like Positron: R 4.5 with Posit's Ark kernel
-through krarkode (a Console tab next to the Terminal, with a session picker and
-new, restart and rename buttons; a "Session" side bar on the right with Variables,
-Plots and Viewer, opened when a session starts; `View()` opens a data explorer tab;
-help; Shiny apps in an editor tab, with a link to open them in a browser tab, and
-the Viewer's "Open Viewer in Editor" for anything else that needs room; `browser()`
-shows its `Browse[1]>` prompt in the Console; Quarto's
-Run Cell sends R cells to the Console; the R workspace is saved on suspend and comes
-back on resume), Python 3 with VS Code's Python extension and debugger (a
-project's `.venv`, made with *Python: Create Environment*, is its Python from then on,
-in the editor and in new terminals, through a suspend and in later sessions), and
-Quarto rendering R and Python. Python runs in the Console too, next to R sessions:
-the Console's "+" asks R or Python, Ctrl+Enter or Shift+Enter in a `.py` file runs the
-line or statement there, Variables follows it, matplotlib figures go to Plots and
-Plotly figures to the Viewer, `?name` prints help, and a pandas or polars DataFrame
-or Series opens in the same data explorer as R's (`%view df`, or the table button in
-Variables). The data explorer's **Code** turns its filters and sorting into code: dplyr
-for R, pandas or polars for Python. Jupyter notebooks (`.ipynb`) run without the Jupyter
-extension, as in Positron: Ark for an R notebook, ipykernel in the project's `.venv` for
-a Python one, picked by itself; plots, tables and errors show in the notebook, and
-saving keeps them. It uses the project's Python (its `.venv`) and offers to
-install ipykernel into it, from the site's package mirror. Altair, Bokeh and other interactive
-output go to the Viewer too (Altair needs `vl-convert-python` in the environment to
-bundle its JavaScript). A Python session's objects are not saved on suspend (Positron
-doesn't either). VS Code's built-in AI features are off by default. A web server
-started in a terminal (`python -m http.server`, Streamlit, Quarto) is offered at its
-`/proxy/<port>/` address with VS Code's "open in browser" notice; the kernels' own ports
-are not, so the Ports view lists only what users started.
-`R=0`, `PYTHON=0` or `QUARTO=0` leave a part out.
+The **VS Code** image is set up to work like Positron, through Atelier's fork of
+krarkode ([gkroken/krarkode](https://github.com/gkroken/krarkode)) and Posit's Ark
+kernel:
 
-When R asks something and waits, VS Code answers as Positron does: `readline()` and
-`menu()` read from the console, a password prompt (`keyring::key_set`,
-`askForPassword`) opens a masked input box, and "save all" (`devtools::load_all()` and
-friends) saves modified files. This comes from Atelier's fork of krarkode
-([gkroken/krarkode](https://github.com/gkroken/krarkode)).
+![VS Code in Atelier: an R script, R's Console tab, and the Session side bar with Variables and a plot](docs/screenshots/vscode-r.png)
 
-Quarto's *Run Cell* runs R cells only through the R extension and Python cells only
-through the Jupyter extension, neither of which the image has. The image edits
-Quarto's extension when it is built
-([`images/code-server/quarto-cells.js`](images/code-server/quarto-cells.js)) so that
-without them, R and Python cells go to the Console. A user who installs the real R or
-Jupyter extension (for notebooks, say) gets Quarto's usual behaviour back: its cells go
-to that extension.
+- **R 4.5 in a Console** tab next to the Terminal, with a session picker and new,
+  restart and rename buttons. Ctrl+Enter runs the line or statement. A **Session** side
+  bar on the right holds Variables, Plots and Viewer. Help works, and `browser()`
+  shows its `Browse[1]>` prompt.
+- **Python in the same Console**, next to R sessions (the "+" asks which). A
+  project's `.venv`, made with *Python: Create Environment*, is its Python from then
+  on: in the editor, in new terminals, through a suspend and in later sessions.
+  Variables follows it, matplotlib figures go to Plots, Plotly, Altair and Bokeh to
+  the Viewer (Altair needs `vl-convert-python` to bundle its JavaScript), and `?name`
+  prints help. VS Code's Python extension and debugger are there too.
+- **A data explorer** for R data frames (`View()`) and pandas or polars DataFrames
+  and Series (`%view df`, or the table button in Variables): sort, filter, column
+  stats, export. Its **Code** button turns the filters and sorting into dplyr,
+  pandas or polars code.
+
+  ![The data explorer: mtcars sorted by mpg](docs/screenshots/data-explorer.png)
+
+- **Jupyter notebooks** (`.ipynb`) run without the Jupyter extension: Ark for an R
+  notebook, ipykernel in the project's `.venv` for a Python one (offered for install
+  from the site's package mirror), picked by itself. Plots, tables and errors show in
+  the notebook and are saved with it. Interrupt, Restart and `input()` work.
+
+  ![An R notebook: a model's coefficients and a plot inline](docs/screenshots/notebook.png)
+
+- **Shiny apps** open in an editor tab beside the code, with a link to open them in a
+  browser tab. The Viewer's "Open Viewer in Editor" gives anything else room.
+- **Quarto** renders R and Python, and its *Run Cell* sends R and Python cells to the
+  Console.
+- **Web servers** started in a terminal (`python -m http.server`, Streamlit, Quarto)
+  are offered at their `/proxy/<port>/` address. The kernels' own ports are not, so
+  the Ports view lists only what users started.
+- **When R asks something and waits**, VS Code answers as Positron does: `readline()`
+  and `menu()` read from the console, a password prompt (`keyring::key_set`,
+  `askForPassword`) opens a masked input box, and "save all" (`devtools::load_all()`
+  and friends) saves modified files.
+- **Suspend and resume:** the R workspace is saved on suspend and comes back on
+  resume. A Python session's objects are not (Positron doesn't save them either).
+
+VS Code's built-in AI features are off by default. `R=0`, `PYTHON=0` or `QUARTO=0`
+leave a part out when the image is built.
+
+Quarto's *Run Cell* normally runs R cells only through the R extension, and Python
+cells only through the Jupyter extension. The image has neither, so it edits Quarto's
+extension when it is built
+([`images/code-server/quarto-cells.js`](images/code-server/quarto-cells.js)) to send
+those cells to the Console instead. A user who installs the real R or Jupyter
+extension gets Quarto's usual behaviour back: its cells go to that extension. That is
+not needed for notebooks, which run without it.
 
 It is built on the RStudio image's own base (`rocker/rstudio`), and both images share
 one R environment ([`images/r-setup.sh`](images/r-setup.sh)): the same R on the same
@@ -125,7 +140,7 @@ installs a list of packages, or everything a project uses, and loads each in bot
 scripts/check.sh          # fmt, vet, build and unit tests
 scripts/db-test.sh        # tests against PostgreSQL
 scripts/browser-check.sh  # sign in, start, open, suspend, resume, quit in Chromium
-FLOWS=vscode scripts/browser-check.sh  # the VS Code image: R's data explorer and plots, Python venvs
+FLOWS=vscode scripts/browser-check.sh  # the VS Code image: Console, data explorer and Code, plots, venvs, notebooks
 FLOWS=shiny scripts/browser-check.sh   # a Shiny app runs and answers in RStudio and in VS Code
 scripts/smoke.sh          # the v1 Definition of Done, two users, deny cases (~2 min)
 scripts/sssd-check.sh     # password sign-in through SSSD and pam_sss, groups from the directory
