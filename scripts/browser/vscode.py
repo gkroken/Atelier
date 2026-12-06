@@ -12,6 +12,7 @@ The R and Python files stay untitled. The .venv and a terminal's note are writte
 into the check's own folder, which browser-check.sh removes. Ark keeps its session
 files in the per-session data folder, which quitting removes.
 """
+import json
 import os
 import re
 import sys
@@ -501,6 +502,89 @@ with sync_playwright() as p:
             check(f"Code converts the sort to {lib} code", syntaxes == [f"Python ({lib})"] and converted.startswith(sort),
                   f"{syntaxes} {converted!r}")
             tab.keyboard.press("Escape")
+
+    # Notebooks (krarkode 0.5.6): a .ipynb runs with krarkode's kernel (ipykernel in
+    # the project's .venv, Ark for R), picked by itself, outputs inline; after an error
+    # a Run All stops. Saving keeps the outputs. The needles are computed by the cells,
+    # so the cells' own source (also on the page) doesn't match them.
+    def notebook(language, sources):
+        meta = ({"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
+                 "language_info": {"name": "python"}} if language == "python" else
+                {"kernelspec": {"name": "ir", "display_name": "R", "language": "R"}, "language_info": {"name": "R"}})
+        return {"nbformat": 4, "nbformat_minor": 5, "metadata": meta,
+                "cells": [{"cell_type": "code", "id": f"c{i}", "metadata": {}, "execution_count": None,
+                           "outputs": [], "source": src} for i, src in enumerate(sources)]}
+
+    def outputs_text():
+        texts = []
+        for f in tab.frames[1:]:
+            try:
+                texts.append(f.evaluate("() => document.body ? document.body.innerText : ''"))
+            except Exception:
+                pass
+        return "\n".join(texts)
+
+    notebooks = [
+        ("python", "nb-check-py.ipynb", "Python",
+         ["print('nb-py-' + str(6 * 7))",
+          "import pandas as pd\npd.DataFrame({'city': ['Os' + 'lo', 'Ber' + 'gen'], 'temp': [3.5, 7.25]})",
+          "raise ValueError('nb-' + 'boom')",
+          "print('never-' + 'run')"],
+         ["nb-py-42", "Oslo", "Bergen", "nb-boom"]),
+        ("r", "nb-check-r.ipynb", "R (Ark)",
+         ["cat('nb-r-', 6 * 7, '\\n', sep = '')",
+          "head(mtcars, 3)",
+          "plot(mpg ~ wt, data = mtcars)",
+          "stop('r-', 'boom')",
+          "cat('never-', 'run', sep = '')"],
+         ["nb-r-42", "Mazda RX4 Wag", "r-boom"]),
+    ]
+    for language, name, label, sources, want in notebooks:
+        path = os.path.join(folder, name)
+        with open(path, "w") as f:
+            json.dump(notebook(language, sources), f)
+        # From the Explorer: Go to File's search doesn't find a file this new.
+        tab.keyboard.press("Escape")
+        tab.locator(".explorer-folders-view .monaco-list-row", has_text=name).first.dblclick(timeout=30000)
+        wait_tab(tab, name, 30000)
+        tab.wait_for_timeout(4000)
+        kernel = " ".join(tab.locator(".kernel-label").all_inner_texts())
+        if label not in kernel:
+            tab.screenshot(path=f".logs/debug-notebook-{language}.png")
+        check(f"a {language} notebook gets krarkode's kernel by itself", label in kernel, f"{kernel!r} {tabs(tab)}")
+        palette(tab, "Notebook: Run All")
+        # Collected while scrolling: VS Code unrenders the outputs scrolled out of view.
+        text = ""
+        for i in range(120):
+            tab.mouse.move(900, 500)
+            tab.mouse.wheel(0, -20000 if i % 8 == 0 else 500)
+            tab.wait_for_timeout(500)
+            text += "\n" + outputs_text()
+            if all(w in text for w in want):
+                break
+            tab.wait_for_timeout(500)
+        check(f"Run All shows its outputs inline ({language})", all(w in text for w in want),
+              str({w: w in text for w in want}))
+        check(f"and stops at the error ({language})", "never-run" not in text)
+        if language == "r":
+            img = 0
+            for f in tab.frames[1:]:
+                try:
+                    img += f.evaluate("() => [...document.querySelectorAll('img')].filter(i => i.naturalWidth > 100).length")
+                except Exception:
+                    pass
+            check("an R plot draws in the notebook", img > 0)
+        palette(tab, "File: Save")
+        tab.wait_for_timeout(3000)
+        with open(path) as f:
+            saved = json.load(f)
+        counts = [c.get("execution_count") for c in saved["cells"]]
+        kinds = {o.get("output_type") for c in saved["cells"] for o in c.get("outputs", [])}
+        check(f"saving keeps the outputs ({language})",
+              counts[:3] == [1, 2, 3] and {"stream", "execute_result" if language == "python" else "display_data", "error"} <= kinds,
+              f"{counts} {sorted(kinds)}")
+        tab.keyboard.press("Control+W")
+        tab.wait_for_timeout(1500)
 
     # Ports (remote.autoForwardPortsSource: output): the kernels' own ports, R's and
     # Python's both running now, aren't forwarded; a server started in a terminal is,

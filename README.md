@@ -79,7 +79,10 @@ line or statement there, Variables follows it, matplotlib figures go to Plots an
 Plotly figures to the Viewer, `?name` prints help, and a pandas or polars DataFrame
 or Series opens in the same data explorer as R's (`%view df`, or the table button in
 Variables). The data explorer's **Code** turns its filters and sorting into code: dplyr
-for R, pandas or polars for Python. It uses the project's Python (its `.venv`) and offers to
+for R, pandas or polars for Python. Jupyter notebooks (`.ipynb`) run without the Jupyter
+extension, as in Positron: Ark for an R notebook, ipykernel in the project's `.venv` for
+a Python one, picked by itself; plots, tables and errors show in the notebook, and
+saving keeps them. It uses the project's Python (its `.venv`) and offers to
 install ipykernel into it, from the site's package mirror. Altair, Bokeh and other interactive
 output go to the Viewer too (Altair needs `vl-convert-python` in the environment to
 bundle its JavaScript). A Python session's objects are not saved on suspend (Positron
