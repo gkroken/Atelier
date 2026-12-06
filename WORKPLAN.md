@@ -365,8 +365,8 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   or a test run beside an installed Atelier leaves its sessions alone, so
   scripts/browser-check.sh no longer refuses to run beside one. Still one Atelier per
   database (HA is not v1).
-- [ ] "unknown host" (found 2026-12-06): a request for any name but `server.mainHost`
-  or `sessionsHost` (http://127.0.0.1:8080/ for a dev copy at localhost:8080) gets a
-  bare "unknown host" (421). Proposed: say where Atelier is ("open
-  https://<mainHost>/"), or redirect a GET on the main listener's other names to
-  mainHost. Waits for the user: host checking is a security control.
+- [x] "unknown host" (found 2026-12-06; the user chose the proposal, 2026-12-06): a
+  GET or HEAD for any name but `server.mainHost` or `sessionsHost` (the server's
+  address, a short name) is redirected to the same path on mainHost; nothing is
+  served under the other name. Other methods, and a request with no Host, still get
+  421, which now says where Atelier is.

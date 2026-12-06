@@ -117,6 +117,8 @@ signed by it (an OIDC provider, for example): `sudo cp internal-root.crt
 Start from [`deploy/config/atelier.example.yaml`](../deploy/config/atelier.example.yaml).
 Every setting is explained in it. Copy it to `/etc/atelier/atelier.yaml` and change at
 least `server.mainHost`, `server.sessionsHost`, `auth` (below), `limits` and `admin`.
+Users who open the server by another name (its IP address, a short host name) are
+redirected to `mainHost`; nothing is served under any other name.
 Keep the file in git: it is the installation's source of truth (ADR-0018).
 
 Secrets never go in the file: write `${NAME}`, and set `NAME='value'` in

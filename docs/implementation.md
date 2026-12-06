@@ -54,7 +54,9 @@ One process, one host (ADR-0003, -0007). Atelier terminates TLS itself
 
 ## A request's path
 
-1. **Every request** names one of the two configured hosts or gets 421. On the main
+1. **Every request** names one of the two configured hosts. Under any other name (the
+   server's address, a short name) nothing is served: a GET or HEAD is redirected to
+   the same path on the main host, and anything else gets 421. On the main
    host, a POST must come from the main host's own pages (`Sec-Fetch-Site`, or Origin).
    Pages carry a strict CSP: no inline script, scripts and fetches from the main host
    only.

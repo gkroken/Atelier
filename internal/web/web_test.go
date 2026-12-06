@@ -388,20 +388,43 @@ func TestSpellingsShareOneAccount(t *testing.T) {
 	}
 }
 
-func TestUnknownHostRefusedBeforeRouting(t *testing.T) {
+func TestUnknownHostRedirectsOrRefusesBeforeRouting(t *testing.T) {
 	e := newEnv(t)
 	b := e.browser()
 	b.signIn("alice", "pw-a")
 	id := e.start(b)
 	creates := e.be.creates
 	for _, host := range []string{"evil.test", "atelier.test", "127.0.0.1:8443", "atelier.test:8443.evil.test", ""} {
-		for _, path := range []string{"/", "/signin", "/s/" + id + "/", "/open/" + id} {
-			r := httptest.NewRequest("GET", "/x", nil)
-			r.URL.Path, r.Host = path, host
+		for _, path := range []string{"/", "/signin?next=%2Fadmin", "/s/" + id + "/", "/open/" + id, "//evil.test/x"} {
+			for _, method := range []string{"GET", "HEAD"} {
+				r := httptest.NewRequest(method, "/x", nil)
+				r.Host = host
+				r.URL, _ = url.ParseRequestURI(path)
+				w := httptest.NewRecorder()
+				e.front.ServeHTTP(w, r)
+				if host == "" {
+					if w.Code != http.StatusMisdirectedRequest {
+						t.Errorf("no Host, %s %s: %d, want 421", method, path, w.Code)
+					}
+					continue
+				}
+				// A browser's GET goes to the main host, same path; nothing is served
+				// under the other name (no page, no cookie, no proxying).
+				if loc := w.Header().Get("Location"); w.Code != http.StatusFound || loc != "https://atelier.test:8443"+path {
+					t.Errorf("Host %q, %s %s: %d to %q, want 302 to the main host", host, method, path, w.Code, loc)
+				}
+				if len(w.Header().Values("Set-Cookie")) > 0 {
+					t.Errorf("Host %q, %s %s: sets a cookie", host, method, path)
+				}
+			}
+		}
+		for _, method := range []string{"POST", "PUT", "DELETE"} {
+			r := httptest.NewRequest(method, "/signin", nil)
+			r.Host = host
 			w := httptest.NewRecorder()
 			e.front.ServeHTTP(w, r)
-			if w.Code != http.StatusMisdirectedRequest {
-				t.Errorf("Host %q %s: %d, want 421", host, path, w.Code)
+			if w.Code != http.StatusMisdirectedRequest || !strings.Contains(w.Body.String(), "https://atelier.test:8443/") {
+				t.Errorf("Host %q, %s: %d %q, want 421 naming the main host", host, method, w.Code, w.Body.String())
 			}
 		}
 		r := httptest.NewRequest("POST", "/start", strings.NewReader("ide=fake"))

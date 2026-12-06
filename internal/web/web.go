@@ -171,8 +171,23 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case f.o.SessionsHost:
 		f.sessions(w, r)
 	default:
-		http.Error(w, "unknown host", http.StatusMisdirectedRequest)
+		f.unknownHost(w, r)
 	}
+}
+
+// unknownHost answers a request for any other name (the server's address, a short
+// name): a browser's GET or HEAD is sent to the same path on the main host, where
+// sign-in and the host checks apply; anything else is refused (421), saying where
+// Atelier is. Nothing is served under the other name, so DNS rebinding still gets
+// nothing: the redirect only names mainHost, which any page could link to.
+func (f *Front) unknownHost(w http.ResponseWriter, r *http.Request) {
+	if r.Host != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		// The path and query as parsed; a leading "//" stays a path on mainHost,
+		// never another host.
+		http.Redirect(w, r, f.mainOrigin+r.URL.RequestURI(), http.StatusFound)
+		return
+	}
+	http.Error(w, "unknown host: Atelier is at "+f.mainOrigin+"/", http.StatusMisdirectedRequest)
 }
 
 // ---- main host ----
