@@ -1,0 +1,9 @@
+[externally-managed]
+Error=This is the system's Python, shared by everyone in Atelier, so packages
+ can't be installed into it (and apt isn't available to you). Install them into
+ an environment for your project instead, in a terminal in the project folder:
+   python -m venv .venv
+   . .venv/bin/activate
+   pip install <package>
+ or with "Python: Create Environment" in the Command Palette (F1). VS Code, the
+ Console (Krarkode: Create Python Session) and Quarto use a project's .venv.

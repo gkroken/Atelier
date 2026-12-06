@@ -25,6 +25,14 @@
 #    would pick its "env" backend: nothing is kept, and named keyrings (as packages
 #    that store database passwords use: keyring_create("x")) fail with "attempt to
 #    apply non-function". Users can still choose another backend.
+# 5. The user's personal library (R_LIBS_USER, in their home) comes first and exists
+#    from the start, as in RStudio Server and plain R. The base image's Renviron.site
+#    put the site library first (R_LIBS), which works in rocker images because their
+#    users are in the group that may write to it; Atelier's real accounts are not. So
+#    every session's first install.packages() asked "Would you like to use a personal
+#    library instead?", and a newer version a user installed of a package the image
+#    has (knitr, rmarkdown) never loaded, as the image's copy came first. Not for root:
+#    packages a site image installs while it is built still go to the site library.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -47,4 +55,17 @@ install2.r --error --skipinstalled knitr rmarkdown
 # ${VAR-default}: a backend the container's environment sets (a site image's ENV)
 # still wins; Renviron files otherwise overwrite it (atelier-9a0024e-N1).
 echo 'R_KEYRING_BACKEND=${R_KEYRING_BACKEND-file}' >>"$(R RHOME)/etc/Renviron.site"
+# 5: without R_LIBS, R's own order applies: R_LIBS_USER (if it exists), the site
+# library, R's library. The folder is made at startup, so it is there and first.
+sed -i '/^R_LIBS=/d' "$(R RHOME)/etc/Renviron.site"
+cat >>"$(R RHOME)/etc/Rprofile.site" <<'EOR'
+# Atelier: the user's personal library exists and comes first (images/r-setup.sh, 5).
+local({
+  lib <- Sys.getenv("R_LIBS_USER")
+  if (nzchar(lib) && Sys.info()[["effective_user"]] != "root" && !dir.exists(lib) &&
+      dir.create(lib, recursive = TRUE, showWarnings = FALSE)) {
+    .libPaths(c(lib, .libPaths()))
+  }
+})
+EOR
 rm -rf /tmp/downloaded_packages

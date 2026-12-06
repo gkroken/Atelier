@@ -118,10 +118,15 @@ RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/a
 # is the debugger's own command, which stops in VS Code; the extension puts its folder
 # last on the PATH. python3 -m debugpy still works. atelier-ipython.py makes commands
 # in a Python session of krarkode's Console count as activity, as the R hook does.
+# A bare "pip install" is refused (Ubuntu marks its Python as system-managed, PEP 668);
+# externally-managed replaces Ubuntu's reason, which says to "apt install python3-xyz"
+# (users can't), with how to make a project environment. Diverted, so an upgrade of
+# Ubuntu's Python keeps it.
 ARG PYTHON
 ARG PIP_INDEX_URL=
 RUN --mount=type=bind,from=python,target=/tmp/python-src \
     --mount=type=bind,source=code-server/atelier-ipython.py,target=/tmp/atelier-ipython.py \
+    --mount=type=bind,source=code-server/externally-managed,target=/tmp/externally-managed \
     if [ "$PYTHON" = 1 ]; then \
       apt-get update \
       && apt-get install -y --no-install-recommends python3 python-is-python3 python3-venv python3-pip python3-ipykernel \
@@ -131,6 +136,9 @@ RUN --mount=type=bind,from=python,target=/tmp/python-src \
       && mkdir -m 1777 /usr/lib/code-server/lib/vscode/extensions/ms-python.debugpy/.noConfigDebugAdapterEndpoints \
       && dpkg-divert --quiet --rename --divert /usr/bin/debugpy.debian /usr/bin/debugpy \
       && install -D -m 0644 /tmp/atelier-ipython.py /etc/ipython/ipython_kernel_config.py \
+      && managed="$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/EXTERNALLY-MANAGED" \
+      && dpkg-divert --quiet --rename --divert "$managed.debian" "$managed" \
+      && install -m 0644 /tmp/externally-managed "$managed" \
       && if [ -n "$PIP_INDEX_URL" ]; then printf '[global]\nindex-url = %s\n' "$PIP_INDEX_URL" > /etc/pip.conf; fi; \
     fi
 

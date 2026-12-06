@@ -310,8 +310,11 @@ Dependency-ordered. Each item lists what "done" means.
   all load; before the system libraries, 11 failed: odbc, RPostgres, sf, igraph and
   what depends on them). Done. (b) Python: JupyterLab on
   the same base and Python as VS Code, so ~/.local and project .venvs work in both.
-  (c) The first install.packages() doesn't ask about a personal library; a bare pip
-  install in VS Code says to make an environment instead of failing cryptically.
+  (c) The first install.packages() doesn't ask about a personal library: the images
+  make it and put it first (images/r-setup.sh, 5), so a user's newer copy of a package
+  the image has also loads; a bare pip install in VS Code says how to make a project
+  environment instead of Ubuntu's "apt install python3-xyz" (images/code-server/
+  externally-managed). scripts/r-library-check.sh checks both. Done.
 
 ## 6. Non-goals for v1
 

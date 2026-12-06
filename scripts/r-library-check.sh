@@ -30,11 +30,11 @@ cleanup() { docker run --rm -v "$home:/h" --entrypoint rm "$rs" -rf /h/R /h/.con
 trap cleanup EXIT
 
 # R as a session runs it: the user's own account ID (not in any image's groups), HOME
-# their home folder. The personal library is created first, as R offers to on the
-# first install.packages().
+# their home folder. Nothing is set up first: the images make the personal library
+# and put it first themselves (images/r-setup.sh, 5).
 r() { # image, R code
   docker run --rm --network host -u 20123:20123 -e HOME=/home/check -v "$home:/home/check" \
-    --entrypoint Rscript "$1" -e 'lib <- Sys.getenv("R_LIBS_USER"); dir.create(lib, recursive = TRUE, showWarnings = FALSE); .libPaths(c(lib, .libPaths()))' -e "$2"
+    --entrypoint Rscript "$1" -e "$2"
 }
 failed=0
 check() { # name, image, R code
@@ -42,6 +42,16 @@ check() { # name, image, R code
   echo "$out" >>"$log"
 }
 
+# A fresh home: the personal library exists and comes first, so install.packages()
+# needn't ask for one. Root (a site image installing at build time) gets none.
+first='lib <- normalizePath(Sys.getenv("R_LIBS_USER"), mustWork = TRUE); stopifnot(normalizePath(.libPaths()[1]) == lib)'
+check "the personal library is first (RStudio)" "$rs" "$first"
+check "the personal library is first (VS Code)" "$vs" "$first"
+for side in "RStudio:$rs" "VS Code:$vs"; do
+  if out=$(docker run --rm --network none -u 0 -e HOME=/tmp/roothome --entrypoint Rscript "${side#*:}" -e 'cat(.libPaths()[1], dir.exists(Sys.getenv("R_LIBS_USER")))' 2>&1) && [ "$out" = "/usr/local/lib/R/site-library FALSE" ]; then
+    echo "ok root installs to the site library in ${side%%:*}" >>"$log"
+  else echo "FAIL in ${side%%:*}, root's first library is not the site library: $out" >>"$log"; failed=1; fi
+done
 check "both images use the same personal library" "$rs" 'writeLines(Sys.getenv("R_LIBS_USER"), "/home/check/rs-lib")'
 check "(the VS Code image's)" "$vs" 'writeLines(Sys.getenv("R_LIBS_USER"), "/home/check/vs-lib")'
 if [ "$(cat "$home/rs-lib" 2>/dev/null)" != "$(cat "$home/vs-lib" 2>/dev/null)" ]; then
@@ -64,6 +74,13 @@ for side in "RStudio:$rs" "VS Code:$vs"; do
     echo "FAIL in ${side%%:*}, R's libraries are not on the system library path (embedded R fails): $out" >>"$log"; failed=1
   else echo "ok libR.so is on the system library path in ${side%%:*}" >>"$log"; fi
 done
+# A bare pip install in VS Code is refused, and says to make a project environment
+# (images/code-server/externally-managed), not Ubuntu's "apt install python3-xyz".
+if out=$(docker run --rm --network none -u 20123:20123 -e HOME=/tmp --entrypoint pip "$vs" install six 2>&1); then
+  echo "FAIL in VS Code, a bare pip install wasn't refused: $(echo "$out" | tail -1)" >>"$log"; failed=1
+elif echo "$out" | grep -q "python -m venv .venv" && ! echo "$out" | grep -q "apt install"; then
+  echo "ok a bare pip install says to make a project environment" >>"$log"
+else echo "FAIL in VS Code, pip's refusal doesn't say to make an environment: $(echo "$out" | head -4 | tr '\n' ' ')" >>"$log"; failed=1; fi
 # The terminal tools both images' terminals offer (git over SSH, an editor for git
 # commit, curl, LFS): a change of base image must not drop them.
 for side in "RStudio:$rs" "VS Code:$vs"; do
@@ -75,6 +92,10 @@ check "stringi and glue install from RStudio" "$rs" 'install.packages(c("stringi
 check "and load in VS Code" "$vs" 'library(stringi); library(glue); stopifnot(stri_trans_toupper("ok") == "OK", glue("{1+1}") == "2")'
 check "cli installs from VS Code" "$vs" 'install.packages("cli", quiet = TRUE); library(cli)'
 check "and loads in RStudio" "$rs" 'library(cli); stopifnot(nzchar(cli::ansi_strip(cli::col_red("ok"))))'
+# A package the image has too (knitr): the user's own copy is the one that loads, so a
+# user can update one. Before, the site library came first and its copy always won.
+check "a user's own knitr wins over the image's" "$vs" 'install.packages("knitr", quiet = TRUE); stopifnot(dirname(find.package("knitr")) == normalizePath(Sys.getenv("R_LIBS_USER")))'
+check "(in RStudio too)" "$rs" 'stopifnot(dirname(find.package("knitr")) == normalizePath(Sys.getenv("R_LIBS_USER")))'
 
 # Secrets kept with keyring persist in the home, in a named keyring as packages that
 # store database passwords use (images/r-setup.sh, 4): stored from RStudio, read back
