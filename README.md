@@ -101,6 +101,15 @@ kernel:
 
   ![An R notebook: a model's coefficients and a plot inline](docs/screenshots/notebook.png)
 
+- **A Connections pane** in the Session side bar lists R's open database connections
+  without help from the code that made them: a DBI connection or pool in the global
+  environment shows by itself, named after its variable, even when a package's
+  function made it and returned it. Schemas, tables, views and columns open on demand
+  (from the catalog for PostgreSQL and Oracle); Preview opens a table in the data
+  explorer, and its dplyr code or `SELECT` can be copied. `dbDisconnect()` takes it out.
+
+  ![Connections: a PostgreSQL connection made inside a function, open to a table's columns, with the table previewed in the data explorer](docs/screenshots/connections.png)
+
 - **Shiny apps** open in an editor tab beside the code, with a link to open them in a
   browser tab. The Viewer's "Open Viewer in Editor" gives anything else room.
 - **Quarto** renders R and Python, and its *Run Cell* sends R and Python cells to the

@@ -336,6 +336,51 @@ with sync_playwright() as p:
         print("note: no answer box in the Console:", repr(e)[:200], flush=True)
     check("readline() is answered in the Console", answered and wait_file("ark-readline") == "typed-in-console")
 
+    # Connections (krarkode 0.5.7): a DBI connection made inside a function and returned
+    # shows in the Session side bar by itself, named after its variable, with its tables
+    # and their columns. DBI and RSQLite go into a throwaway library in the check's
+    # folder, as the shiny check does, so the user's library is neither used nor changed.
+    def r_console(code):
+        box = console(tab).locator(CONSOLE_INPUT)
+        box.click()
+        box.fill(code)
+        box.press("Enter")
+
+    def session_rows():
+        rows = tab.locator("[id='workbench.view.extension.krarkode-session'] .monaco-list-row")
+        return " | ".join(rows.all_inner_texts())
+
+    def session_row(label):
+        rows = tab.locator("[id='workbench.view.extension.krarkode-session'] .monaco-list-row")
+        return rows.filter(has=tab.locator(".label-name", has_text=re.compile(f"^{re.escape(label)}$"))).first
+
+    def connections_shown(want, ms=30000):
+        for _ in range(ms // 500):
+            if (tab.locator(".pane-header", has_text="Connections").count() > 0) == want:
+                return True
+            tab.wait_for_timeout(500)
+        return False
+
+    check("no Connections view while R has no connection", tab.locator(".pane-header", has_text="Connections").count() == 0)
+    r_console(f'lib <- "{folder}/rlib"; dir.create(lib, showWarnings = FALSE); .libPaths(c(lib, .Library.site, .Library)); '
+              f'install.packages(c("DBI", "RSQLite"), lib = lib, quiet = TRUE); '
+              f'writeLines(as.character(requireNamespace("RSQLite", quietly = TRUE)), "{folder}/conn-installed")')
+    check("DBI and RSQLite install into a throwaway library", wait_file("conn-installed", 300) == "TRUE")
+    r_console(f'shop_db <- (function() {{ db <- DBI::dbConnect(RSQLite::SQLite(), "{folder}/shop.sqlite"); '
+              'DBI::dbWriteTable(db, "orders", data.frame(id = 1:3, amount = c(1.5, 2, 3)), overwrite = TRUE); db })()')
+    check("a connection returned by a function shows in Connections by itself", connections_shown(True))
+    db_row = session_row("shop_db")
+    check("named after its variable", db_row.count() > 0 and "shop.sqlite" in db_row.inner_text(), session_rows())
+    if db_row.count():
+        db_row.click()
+        tab.wait_for_timeout(3000)
+        orders = session_row("orders")
+        check("it lists its tables", orders.count() > 0, session_rows())
+        if orders.count():
+            orders.click()
+            tab.wait_for_timeout(3000)
+            check("and a table's columns", session_row("id").count() > 0 and session_row("amount").count() > 0, session_rows())
+
     # A browser reload restarts VS Code's extension host, but R keeps running: the
     # Console comes back on the same session, and R's next question must still be
     # answered (atelier-45e587c-F1).
@@ -356,6 +401,12 @@ with sync_playwright() as p:
         con.locator(CONSOLE_INPUT).press("Enter")
     check("and R's \"save all\" from the Console returns",
           wait_file("ark-reload", 60) == "after-reload", tab.locator(".statusbar").inner_text())
+    # The reloaded window asks Ark which connections are open (comm_info).
+    check("Connections lists the open connection again after the reload",
+          connections_shown(True) and session_row("shop_db").count() > 0, session_rows())
+    if con is not None:
+        r_console("DBI::dbDisconnect(shop_db)")
+    check("dbDisconnect() takes it out of Connections", connections_shown(False))
     # Quarto's Run Cell sends an R cell to the same Console (the image edits Quarto to
     # use krarkode when the R extension it asks for isn't there), and suggests installing
     # nothing.
@@ -561,8 +612,8 @@ with sync_playwright() as p:
             if all(w in text for w in want):
                 break
             tab.wait_for_timeout(500)
-        check(f"Run All shows its outputs inline ({language})", all(w in text for w in want),
-              str({w: w in text for w in want}))
+        shown_all = all(w in text for w in want)
+        check(f"Run All shows its outputs inline ({language})", shown_all, str({w: w in text for w in want}))
         check(f"and stops at the error ({language})", "never-run" not in text)
         if language == "r":
             img = 0
@@ -576,6 +627,11 @@ with sync_playwright() as p:
         tab.wait_for_timeout(3000)
         with open(path) as f:
             saved = json.load(f)
+        if not shown_all:
+            # What the kernel sent, as saved, against what the page showed.
+            with open(f".logs/debug-notebook-{language}.ipynb", "w") as f:
+                json.dump(saved, f)
+            tab.screenshot(path=f".logs/debug-notebook-{language}-outputs.png")
         counts = [c.get("execution_count") for c in saved["cells"]]
         kinds = {o.get("output_type") for c in saved["cells"] for o in c.get("outputs", [])}
         check(f"saving keeps the outputs ({language})",
