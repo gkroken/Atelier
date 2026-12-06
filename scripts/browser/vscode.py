@@ -19,6 +19,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
+import rhang
+
 log, port, user = sys.argv[1], sys.argv[2], sys.argv[3]
 main = f"http://localhost:{port}"
 sessions = f"http://sessions.localhost:{port}"
@@ -238,11 +240,7 @@ with sync_playwright() as p:
     # The first run starts an Ark session (about a minute on a slow host), with its
     # Console tab next to the Terminal and the Session side bar on the right.
     run_line(tab, 1)
-    try:
-        tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
-        ark = True
-    except Exception:
-        ark = False
+    ark = rhang.wait_idle(tab, "vscode")
     check("running a line starts an Ark session", ark, tab.locator(".statusbar").inner_text())
     con = console(tab)
     check("and opens R's Console tab, idle", con is not None and idle(con), tab.locator(".statusbar").inner_text())

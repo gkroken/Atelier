@@ -23,6 +23,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
+import rhang
+
 log, port, user = sys.argv[1], sys.argv[2], sys.argv[3]
 main = f"http://localhost:{port}"
 sessions = f"http://sessions.localhost:{port}"
@@ -182,7 +184,8 @@ def vscode(ctx, pg, pages):
         # The first Ctrl+Enter starts the R console; the app's line goes once it's idle.
         tab.keyboard.press("Control+Home")
         tab.keyboard.press("Control+Enter")
-        tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
+        if not rhang.wait_idle(tab, "project"):
+            raise TimeoutError("R never became idle")
         tab.wait_for_timeout(5000)
         tab.keyboard.press("Escape")
         tab.locator(".monaco-editor .view-lines").first.click()

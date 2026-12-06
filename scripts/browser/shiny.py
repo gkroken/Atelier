@@ -11,6 +11,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
+import rhang
+
 log, port, user = sys.argv[1], sys.argv[2], sys.argv[3]
 main = f"http://localhost:{port}"
 sessions = f"http://sessions.localhost:{port}"
@@ -166,7 +168,8 @@ with sync_playwright() as p:
             tab.keyboard.type("1 + 1\n" + run + "\n")
             tab.keyboard.press("Control+Home")
             tab.keyboard.press("Control+Enter")
-            tab.wait_for_selector(".statusbar-item:has-text('R: Idle')", timeout=180000)
+            if not rhang.wait_idle(tab, "shiny"):
+                raise TimeoutError("R never became idle")
             tab.wait_for_timeout(5000)
             tab.keyboard.press("Escape")
             tab.locator(".monaco-editor .view-lines").first.click()
