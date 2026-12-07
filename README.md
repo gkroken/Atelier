@@ -118,6 +118,21 @@ kernel:
 
   ![R stopped at a breakpoint: line 4 marked, the function's variables and call stack in Run and Debug, and `n` at the Browse prompt in the Console](docs/screenshots/debugger.png)
 
+- **R package development**: testthat tests in the Test Explorer, each `test_that()`,
+  `describe()` and `it()` with a run button in the gutter. Tests run in an R process of
+  their own, so the Console's session is left alone, and devtools isn't needed. Any
+  single test runs alone, and failures show at their line with the message. RStudio's
+  package keys work in an R file's editor and in the Console: Load All (Ctrl+Shift+L),
+  Document (Ctrl+Shift+D), Test (Ctrl+Shift+T), Check (Ctrl+Shift+E) and Install
+  (Ctrl+Shift+B). They are also in an **R Package** menu on the editor's title bar.
+  Check puts R CMD check's notes, warnings and errors in Problems, at the line they
+  name. Install reloads the package in the running session, so your objects stay.
+  "Open Test File" goes from `R/x.R` to its tests and back, and sets testthat up when a
+  package has none. In a browser tab, Ctrl+Shift+T reopens a closed tab instead; use
+  the menu, or Ctrl+; A.
+
+  ![testthat in the Test Explorer: passed, failed, errored and skipped tests, nested describe() and it(), and failures at their lines](docs/screenshots/testthat.png)
+
 - **Shiny apps** open in an editor tab beside the code, with a link to open them in a
   browser tab. The Viewer's "Open Viewer in Editor" gives anything else room.
 - **Quarto** renders R and Python, and its *Run Cell* sends R and Python cells to the

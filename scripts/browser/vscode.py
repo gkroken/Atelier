@@ -499,6 +499,71 @@ with sync_playwright() as p:
     palette(tab, "View: Show Explorer")  # the side bar Run and Debug took
     palette(tab, "View: Focus Active Editor Group")  # and keys back to the editor
 
+    # testthat in the Test Explorer (krarkode 0.5.9): a package's tests run in an R of
+    # their own, each outcome in the tree, a failure at its line. testthat goes into the
+    # check's throwaway library, which the package's .Rprofile puts first (as renv would),
+    # so the test R finds it and the user's library stays as it was.
+    pkg = os.path.join(folder, "shopcalc")
+    os.makedirs(os.path.join(pkg, "R"), exist_ok=True)
+    os.makedirs(os.path.join(pkg, "tests", "testthat"), exist_ok=True)
+    with open(os.path.join(pkg, "DESCRIPTION"), "w") as f:
+        f.write("Package: shopcalc\nTitle: Order Totals\nVersion: 0.1.0\nDescription: Sample.\n"
+                "License: MIT\nSuggests: testthat (>= 3.0.0)\nConfig/testthat/edition: 3\n")
+    with open(os.path.join(pkg, "NAMESPACE"), "w") as f:
+        f.write("export(order_total)\n")
+    with open(os.path.join(pkg, "R", "totals.R"), "w") as f:
+        f.write("order_total <- function(amounts) round(sum(amounts), 2)\n")
+    with open(os.path.join(pkg, ".Rprofile"), "w") as f:
+        f.write(f'.libPaths(c("{folder}/rlib", .libPaths()))\n')
+    r_console(f'install.packages("testthat", lib = "{folder}/rlib", quiet = TRUE); '
+              f'writeLines(as.character(requireNamespace("testthat", lib.loc = "{folder}/rlib", quietly = TRUE)), "{folder}/tt-installed")')
+    check("testthat installs into the throwaway library", wait_file("tt-installed", 300) == "TRUE")
+    with open(os.path.join(pkg, "tests", "testthat", "test-totals.R"), "w") as f:
+        f.write('test_that("adds", {\n  expect_equal(order_total(c(1.5, 2.25)), 3.75)\n})\n\n'
+                'test_that("wrong on purpose", {\n  expect_equal(order_total(1), 2)\n})\n')
+    go_to_file(tab, "test-totals.R")
+
+    def test_rows():
+        return " | ".join(r.get_attribute("aria-label") or "" for r in tab.locator(".test-explorer .monaco-list-row").all())
+
+    def ran():
+        rows = test_rows()
+        return "adds (Passed" in rows and "wrong on purpose (Failed" in rows
+
+    # The command is listed once krarkode knows the file is in a package (a moment after
+    # it opens): wait for it rather than run whatever else matches.
+    for _ in range(10):
+        tab.keyboard.press("Escape")
+        tab.keyboard.press("Control+Shift+P")
+        tab.wait_for_selector(".quick-input-widget input", timeout=15000)
+        tab.keyboard.type("R: Test Package")
+        tab.wait_for_timeout(800)
+        first = tab.locator(".quick-input-widget .monaco-list-row").first
+        if first.count() and first.inner_text().startswith("R: Test Package"):
+            tab.keyboard.press("Enter")
+            break
+        tab.keyboard.press("Escape")
+        tab.wait_for_timeout(1000)
+    for _ in range(4):  # the tree opens to the file's tests
+        for row in tab.locator(".test-explorer .monaco-list-row[aria-expanded='false']").all():
+            row.click()
+            tab.keyboard.press("ArrowRight")
+        if until(ran, 30000):
+            break
+    tests_ran = until(ran, 120000)
+    if not tests_ran:
+        tab.screenshot(path=".logs/debug-testthat.png")
+        # krarkode's log, before the run's data folder is removed.
+        import glob, shutil
+        for log in glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/*/exthost*/gkroken.krarkode-atelier/*.log")):
+            shutil.copy(log, ".logs/debug-krarkode-" + os.path.basename(log).replace(" ", "-"))
+    check("R: Test Package runs the package's tests: one passes, one fails", tests_ran,
+          f'{test_rows()}; notifications: {" | ".join(tab.locator(".notification-list-item").all_inner_texts())[:300]}')
+    editor_text = " ".join(tab.locator(".editor-group-container .monaco-editor").all_inner_texts())
+    check("the failure shows at its line in the test file", "to equal 2" in editor_text, editor_text[-300:])
+    palette(tab, "View: Show Explorer")
+    palette(tab, "View: Focus Active Editor Group")
+
     # Quarto's Run Cell sends an R cell to the same Console (the image edits Quarto to
     # use krarkode when the R extension it asks for isn't there), and suggests installing
     # nothing.
