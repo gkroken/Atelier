@@ -133,6 +133,12 @@ kernel:
 
   ![testthat in the Test Explorer: passed, failed, errored and skipped tests, nested describe() and it(), and failures at their lines](docs/screenshots/testthat.png)
 
+- **Background jobs**, as in RStudio: *R: Source as Background Job* (the editor's run
+  menu, or right-click an .R file) runs a script in its own R, so the Console stays
+  free. It can start with a copy of the Console's objects and copy its own back when it
+  succeeds. Jobs are listed in a Background Jobs view in the Session side bar, each
+  with its output in a terminal of its own, and keep running through a browser reload.
+  Packages that report progress through rstudioapi's job functions show it there too.
 - **R versions**: the status bar shows the running R's version. Clicking it picks
   another R for the project and starts a session on it; the project keeps that choice.
   A project whose `renv.lock` records an installed R version starts that one. The

@@ -373,6 +373,9 @@ with sync_playwright() as p:
     # folder, as the shiny check does, so the user's library is neither used nor changed.
     def r_console(code):
         box = console(tab).locator(CONSOLE_INPUT)
+        if not box.is_visible():  # another panel tab (a job's terminal) is in front
+            palette(tab, "Focus on Console View")
+            box = console(tab).locator(CONSOLE_INPUT)
         box.click()
         box.fill(code)
         box.press("Enter")
@@ -636,6 +639,78 @@ with sync_playwright() as p:
               f"{got!r}; console: {(console(tab, 2000).locator('body').inner_text() if console(tab, 2000) else '')[-400:]!r}")
         tab.keyboard.press("Escape")
         palette(tab, "View: Focus Active Editor Group")
+
+    # Background jobs (krarkode 0.6.0): a script in an R of its own, with a copy of the
+    # Console's objects in and its own objects back, as RStudio's; and the jobs a
+    # package reports through rstudioapi (installed into the throwaway library).
+    def job_rows():
+        rows = tab.locator("[id='workbench.view.extension.krarkode-session'] .monaco-list-row")
+        return " | ".join(r.get_attribute("aria-label") or "" for r in rows.all())
+
+    jobs_dir = os.path.join(folder, "jobs")
+    os.makedirs(jobs_dir, exist_ok=True)
+    with open(os.path.join(jobs_dir, "fit.R"), "w") as f:
+        f.write('cat("job starts in", basename(getwd()), "\\n")\nSys.sleep(2)\nfit_result <- x_in * 2\n')
+    r_console(f'x_in <- 21; install.packages("rstudioapi", lib = "{folder}/rlib", quiet = TRUE); '
+              f'writeLines(as.character(requireNamespace("rstudioapi", lib.loc = "{folder}/rlib", quietly = TRUE)), "{folder}/rsapi-installed")')
+    check("rstudioapi installs into the throwaway library", wait_file("rsapi-installed", 300) == "TRUE")
+    tab.keyboard.press("Escape")
+    go_to_file(tab, "fit.R")
+    palette(tab, "R: Source as Background Job")
+    rows = tab.locator(".quick-input-widget .monaco-list-row")
+    rows.first.wait_for(timeout=20000)
+    rows.filter(has_text="copy its objects back").first.click()
+    ok_job = until(lambda: "fit.R, Succeeded" in job_rows(), 90000)
+    if not ok_job:
+        tab.screenshot(path=".logs/debug-jobs.png")
+        keep_krarkode_logs()
+    check("R: Source as Background Job runs the script and it succeeds", ok_job, job_rows()[:300])
+    # The terminal draws on a canvas.
+    term_tab = tab.locator(".panel", has_text="Job: fit.R").count() > 0
+    # (xterm writes its rows into the page in screen reader mode: on for a moment.)
+    palette(tab, "Toggle Screen Reader Accessibility Mode")
+    tab.wait_for_timeout(1500)
+    term = " ".join(tab.locator(".xterm-accessibility-tree").all_inner_texts())
+    palette(tab, "Toggle Screen Reader Accessibility Mode")
+    if "job starts in" not in term:
+        tab.screenshot(path=".logs/debug-jobs-term.png")
+    palette(tab, "Focus on Console View")
+    check("the job's terminal is named after it", term_tab)
+    check("its output shows in a terminal of its own, run in the script's folder", "job starts in jobs" in term, term[-300:])
+    r_console(f'writeLines(as.character(fit_result), "{folder}/job-result")')
+    check("its objects are copied back to the Console's session (made from a copied object)",
+          wait_file("job-result", 30) == "42")
+
+    r_console(f'library(rstudioapi, lib.loc = "{folder}/rlib"); '
+              f'dl <- jobAdd("Download", progressUnits = 4L, running = TRUE, autoRemove = FALSE); '
+              f'jobSetProgress(dl, 2L); jobSetStatus(dl, "file 2 of 4"); '
+              f'writeLines("cat(\'from rstudioapi\\\\n\')", "{folder}/jobs/api.R"); '
+              f'api_job <- jobRunScript("{folder}/jobs/api.R", name = "API script")')
+    ok_api = until(lambda: "Download, Running · 50%" in job_rows() and "file 2 of 4" in job_rows()
+                   and "API script, Succeeded" in job_rows(), 60000)
+    if not ok_api:
+        tab.screenshot(path=".logs/debug-jobs-api.png")
+        keep_krarkode_logs()
+    check("rstudioapi's jobAdd, jobSetProgress and jobRunScript show in Background Jobs", ok_api, job_rows()[:400])
+    r_console(f'jobSetState(dl, "succeeded"); writeLines(jobGetState(api_job), "{folder}/api-state")')
+    check("and jobGetState() knows the script job succeeded", wait_file("api-state", 30) == "succeeded")
+    # A browser reload restarts the extension host: a job running then keeps running, and
+    # is listed again, and its end is seen.
+    with open(os.path.join(jobs_dir, "slow.R"), "w") as f:
+        f.write(f'Sys.sleep(15)\nwriteLines("slow-done", "{folder}/slow-done")\n')
+    r_console(f'slow_job <- jobRunScript("{folder}/jobs/slow.R", name = "Slow job")')
+    running = until(lambda: "Slow job, Running" in job_rows(), 30000)
+    tab.reload()
+    tab.wait_for_selector(".monaco-workbench .statusbar", timeout=180000)
+    tab.wait_for_timeout(5000)
+    listed = until(lambda: "Slow job, Running" in job_rows() or "Slow job, Succeeded" in job_rows(), 30000)
+    done = until(lambda: "Slow job, Succeeded" in job_rows(), 60000)
+    if not (running and listed and done):
+        tab.screenshot(path=".logs/debug-jobs-reload.png")
+    check("a job running when the browser reloads is listed again, and ends as it should",
+          running and listed and done and wait_file("slow-done", 10) == "slow-done", job_rows()[:300])
+    tab.keyboard.press("Escape")
+    palette(tab, "View: Focus Active Editor Group")
 
     # A Python session next to R's, as in Positron: the Console's "+" asks which
     # language. The image's Python has ipykernel (a fresh .venv would offer to install it).
