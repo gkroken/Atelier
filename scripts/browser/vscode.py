@@ -174,6 +174,13 @@ def quit_all(pg):
 CONSOLE_INPUT = "textarea[aria-label='R console input']"
 
 
+def keep_krarkode_logs():
+    """krarkode's logs, into .logs, before the run's data folder is removed."""
+    import glob, shutil
+    for log in glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/*/exthost*/gkroken.krarkode-atelier/*.log")):
+        shutil.copy(log, ".logs/debug-krarkode-" + os.path.basename(log).replace(" ", "-"))
+
+
 def frames_with(tab, selector):
     """The page's frames that hold selector. A webview's frame can go while it is asked
     (VS Code replaces them as views open and close); that one just doesn't count."""
@@ -553,10 +560,7 @@ with sync_playwright() as p:
     tests_ran = until(ran, 120000)
     if not tests_ran:
         tab.screenshot(path=".logs/debug-testthat.png")
-        # krarkode's log, before the run's data folder is removed.
-        import glob, shutil
-        for log in glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/*/exthost*/gkroken.krarkode-atelier/*.log")):
-            shutil.copy(log, ".logs/debug-krarkode-" + os.path.basename(log).replace(" ", "-"))
+        keep_krarkode_logs()
     check("R: Test Package runs the package's tests: one passes, one fails", tests_ran,
           f'{test_rows()}; notifications: {" | ".join(tab.locator(".notification-list-item").all_inner_texts())[:300]}')
     editor_text = " ".join(tab.locator(".editor-group-container .monaco-editor").all_inner_texts())
@@ -602,6 +606,12 @@ with sync_playwright() as p:
           f"{r_version_item()!r} vs R {image_r}; {tab.locator('.statusbar').inner_text()[:300]}")
     if extra:
         other = extra[0]
+        if os.path.exists(os.path.join(folder, "r-ver")):
+            os.remove(os.path.join(folder, "r-ver"))
+        # A line typed but not sent while the new session comes up goes with it
+        # (krarkode 0.5.12; before, it stayed behind in the old session's box: N2).
+        line = f'writeLines(paste(R.version$major, R.version$minor, sep = "."), "{folder}/r-ver")'
+        console(tab).locator(CONSOLE_INPUT).fill(line)
         tab.locator(".statusbar-item", has_text=f"R {image_r}").first.click()
         rows = tab.locator(".quick-input-widget .monaco-list-row")
         rows.first.wait_for(timeout=20000)
@@ -612,19 +622,17 @@ with sync_playwright() as p:
         con = console(tab, 120000)
         check("picking one starts a session on it", con is not None and idle(con) and r_version_item() == f"R {other}",
               tab.locator(".statusbar").inner_text()[:300])
-        if os.path.exists(os.path.join(folder, "r-ver")):
-            os.remove(os.path.join(folder, "r-ver"))
-        # The Console may still be switching to the new session: a line typed then is
-        # lost, so type it again until R answers.
-        got = None
-        for _ in range(3):
-            r_console(f'writeLines(paste(R.version$major, R.version$minor, sep = "."), "{folder}/r-ver")')
-            got = wait_file("r-ver", 20)
-            if got:
-                break
+        typed = con.locator(CONSOLE_INPUT).input_value() if con is not None else ""
+        check("the line being typed moves to the new session's input", typed == line, repr(typed[:200]))
+        if con is not None:
+            con.locator(CONSOLE_INPUT).click()
+            con.locator(CONSOLE_INPUT).press("End")
+            con.locator(CONSOLE_INPUT).press("Enter")
+        got = wait_file("r-ver", 60)
         if got != other:
             tab.screenshot(path=".logs/debug-r-version.png")
-        check(f"and that session runs R {other}", got == other,
+            keep_krarkode_logs()
+        check(f"and runs there, in R {other}", got == other,
               f"{got!r}; console: {(console(tab, 2000).locator('body').inner_text() if console(tab, 2000) else '')[-400:]!r}")
         tab.keyboard.press("Escape")
         palette(tab, "View: Focus Active Editor Group")
