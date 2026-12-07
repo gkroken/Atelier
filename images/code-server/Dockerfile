@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.5.9
-ADD --checksum=sha256:3da650c128dc61e54fc4bc552df5bc2657821beb1cda7e0f691e9b4eb380ab14 \
+ARG KRARKODE_VERSION=0.5.11
+ADD --checksum=sha256:b35b05b7834f3522c642d0ebb2ce1adbb6eac5b708155428cadaf46dd4b6279e \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -104,6 +104,28 @@ ARG R
 # had when the session was suspended.
 COPY code-server/atelier-activity.R code-server/atelier-r-profile.R /tmp/atelier-r/
 RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/atelier-r-profile.R >> /usr/local/lib/R/etc/Rprofile.site; fi; rm -rf /tmp/atelier-r
+
+# More R versions beside the image's own (R=1): Posit's builds of R, each in
+# /opt/R/<version>, where Posit Workbench admins put R versions. krarkode lists them
+# ("R: Select R Version", the R version in the status bar, the Console's "+"); a project
+# keeps its choice, and one whose renv.lock records an installed version starts that.
+# Each gets the image's Rprofile.site (the package repository, the idle timer, the
+# workspace brought back after a suspend); packages go to each version's own user
+# library (~/R/<platform>-library/<x.y>), so a build for one R never loads in another;
+# the image's site library is built for its own R and isn't on their path.
+# Space-separated versions ("4.4.3 4.3.3"); empty: none.
+ARG R_EXTRA_VERSIONS=
+RUN if [ "$R" = 1 ] && [ -n "$R_EXTRA_VERSIONS" ]; then \
+      set -e; . /etc/os-release; os="ubuntu-$(echo "$VERSION_ID" | tr -d .)"; arch=$(dpkg --print-architecture); \
+      apt-get update; \
+      for v in $R_EXTRA_VERSIONS; do \
+        curl -fsSL -o "/tmp/r-$v.deb" "https://cdn.posit.co/r/$os/pkgs/r-${v}_1_${arch}.deb"; \
+        apt-get install -y --no-install-recommends "/tmp/r-$v.deb"; rm "/tmp/r-$v.deb"; \
+        cp /usr/local/lib/R/etc/Rprofile.site "/opt/R/$v/lib/R/etc/Rprofile.site"; \
+        "/opt/R/$v/bin/R" --version | head -1; \
+      done; \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # Python for VS Code: Ubuntu's Python 3 with venv and pip, and "python" as a command
 # (python-is-python3: Ubuntu otherwise has only python3, so "python script.py" in a

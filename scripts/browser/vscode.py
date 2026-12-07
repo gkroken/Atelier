@@ -587,6 +587,48 @@ with sync_playwright() as p:
     tab.keyboard.press("Escape")
     palette(tab, "View: Focus Active Editor Group")  # out of the console (Untitled-1 may not survive the reload)
 
+    # The R version (krarkode 0.5.10): the status bar names the running R; with more R
+    # versions in the image (R_EXTRA_VERSIONS, in /opt/R), picking one there starts a
+    # session on it, and the project keeps it.
+    def r_version_item():
+        items = tab.locator(".statusbar-item", has_text=re.compile(r"^R \d+\.\d+\.\d+$"))
+        return items.first.inner_text().strip() if items.count() else ""
+    r_console(f'writeLines(paste(R.version$major, R.version$minor, sep = "."), "{folder}/r-ver"); '
+              f'writeLines(list.files("/opt/R"), "{folder}/opt-r")')
+    image_r = wait_file("r-ver", 60)
+    extra = [v for v in (wait_file("opt-r", 30) or "").split() if v != image_r]
+    until(lambda: r_version_item() == f"R {image_r}", 20000)
+    check("the status bar names the running R", r_version_item() == f"R {image_r}",
+          f"{r_version_item()!r} vs R {image_r}; {tab.locator('.statusbar').inner_text()[:300]}")
+    if extra:
+        other = extra[0]
+        tab.locator(".statusbar-item", has_text=f"R {image_r}").first.click()
+        rows = tab.locator(".quick-input-widget .monaco-list-row")
+        rows.first.wait_for(timeout=20000)
+        listed = " | ".join(rows.all_inner_texts())
+        check("R: Select R Version lists each R with its version", f"R {other}" in listed and f"R {image_r}" in listed, listed[:300])
+        rows.filter(has_text=f"R {other}").first.click()
+        until(lambda: r_version_item() == f"R {other}", 120000)
+        con = console(tab, 120000)
+        check("picking one starts a session on it", con is not None and idle(con) and r_version_item() == f"R {other}",
+              tab.locator(".statusbar").inner_text()[:300])
+        if os.path.exists(os.path.join(folder, "r-ver")):
+            os.remove(os.path.join(folder, "r-ver"))
+        # The Console may still be switching to the new session: a line typed then is
+        # lost, so type it again until R answers.
+        got = None
+        for _ in range(3):
+            r_console(f'writeLines(paste(R.version$major, R.version$minor, sep = "."), "{folder}/r-ver")')
+            got = wait_file("r-ver", 20)
+            if got:
+                break
+        if got != other:
+            tab.screenshot(path=".logs/debug-r-version.png")
+        check(f"and that session runs R {other}", got == other,
+              f"{got!r}; console: {(console(tab, 2000).locator('body').inner_text() if console(tab, 2000) else '')[-400:]!r}")
+        tab.keyboard.press("Escape")
+        palette(tab, "View: Focus Active Editor Group")
+
     # A Python session next to R's, as in Positron: the Console's "+" asks which
     # language. The image's Python has ipykernel (a fresh .venv would offer to install it).
     con = console(tab)
