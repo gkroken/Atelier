@@ -79,8 +79,7 @@ kernel:
 
 - **R 4.5 in a Console** tab next to the Terminal, with a session picker and new,
   restart and rename buttons. Ctrl+Enter runs the line or statement. A **Session** side
-  bar on the right holds Variables, Plots and Viewer. Help works, and `browser()`
-  shows its `Browse[1]>` prompt.
+  bar on the right holds Variables, Plots and Viewer. Help works.
 - **Python in the same Console**, next to R sessions (the "+" asks which). A
   project's `.venv`, made with *Python: Create Environment*, is its Python from then
   on: in the editor, in new terminals, through a suspend and in later sessions.
@@ -109,6 +108,15 @@ kernel:
   explorer, and its dplyr code or `SELECT` can be copied. `dbDisconnect()` takes it out.
 
   ![Connections: a PostgreSQL connection made inside a function, open to a table's columns, with the table previewed in the data explorer](docs/screenshots/connections.png)
+
+- **R's debugger** in VS Code's debug UI, as in Positron: breakpoints in R files (F9),
+  `browser()`, `debug()` and `debugonce()`. When R stops, the line is marked and Run
+  and Debug shows the call stack and each frame's variables; the toolbar steps,
+  continues or stops, and the steps show in the Console as R's own `n`, `s`, `c`.
+  Breakpoints work in code run with Ctrl+Enter and in `source()`. No toolbar while R
+  just runs. Errors and Warnings in Breakpoints stop R where they happen.
+
+  ![R stopped at a breakpoint: line 4 marked, the function's variables and call stack in Run and Debug, and `n` at the Browse prompt in the Console](docs/screenshots/debugger.png)
 
 - **Shiny apps** open in an editor tab beside the code, with a link to open them in a
   browser tab. The Viewer's "Open Viewer in Editor" gives anything else room.

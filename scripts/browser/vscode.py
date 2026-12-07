@@ -79,6 +79,21 @@ def palette(tab, cmd):
     tab.keyboard.press("Enter")
 
 
+def go_to_file(tab, name, tries=6):
+    """Open a file with Go to File. Quick Open can miss a file written from outside VS Code
+    a moment earlier (its file list is cached), so it asks again until the file is listed."""
+    for _ in range(tries):
+        palette(tab, "Go to File")
+        tab.keyboard.type(name)
+        tab.wait_for_timeout(1500)
+        if tab.locator(".quick-input-widget .monaco-list-row", has_text=name).count():
+            tab.keyboard.press("Enter")
+            return wait_tab(tab, name, 15000)
+        tab.keyboard.press("Escape")
+        tab.wait_for_timeout(3000)
+    return False
+
+
 def open_ide(ctx, action):
     """Runs action, which opens the session in a new tab; returns the tab once VS Code
     is up, with the folder trusted (Restricted Mode is per browser), or None."""
@@ -157,6 +172,19 @@ def quit_all(pg):
 
 
 CONSOLE_INPUT = "textarea[aria-label='R console input']"
+
+
+def frames_with(tab, selector):
+    """The page's frames that hold selector. A webview's frame can go while it is asked
+    (VS Code replaces them as views open and close); that one just doesn't count."""
+    found = []
+    for f in tab.frames:
+        try:
+            if f.locator(selector).count():
+                found.append(f)
+        except Exception:
+            pass
+    return found
 
 
 def console(tab, ms=60000):
@@ -256,7 +284,7 @@ with sync_playwright() as p:
     check("the data explorer shows x's rows and columns", "Mazda" in grid and "qsec" in grid, grid[:300])
     # Code (Convert to Code): Ark converts to dplyr only, and wants the syntax as an
     # object (krarkode 0.5.5; before, every request failed and the preview was empty).
-    grid_frame = next((f for f in tab.frames if f.locator("#code-btn").count()), None)
+    grid_frame = next(iter(frames_with(tab, "#code-btn")), None)
     syntaxes, code = convert_code(tab, grid_frame) if grid_frame else ([], "")
     check("Code offers dplyr and converts the sort to it",
           syntaxes == ["R (dplyr)"] and code.startswith("library(dplyr)") and "x |>\n  arrange(" in code,
@@ -284,11 +312,7 @@ with sync_playwright() as p:
     dirty = os.path.join(folder, "ark-dirty.R")
     with open(dirty, "w") as f:
         f.write("old <- 1\n")
-    palette(tab, "Go to File")
-    tab.keyboard.type("ark-dirty.R")
-    tab.wait_for_timeout(1500)
-    tab.keyboard.press("Enter")
-    wait_tab(tab, "ark-dirty.R", 15000)
+    go_to_file(tab, "ark-dirty.R")
     tab.locator(".monaco-editor .view-lines").first.click()
     tab.keyboard.press("Control+End")
     tab.keyboard.type("new <- 2\n")
@@ -407,6 +431,74 @@ with sync_playwright() as p:
     if con is not None:
         r_console("DBI::dbDisconnect(shop_db)")
     check("dbDisconnect() takes it out of Connections", connections_shown(False))
+
+    # R's debugger (krarkode 0.5.8): a breakpoint in an R file stops R when the code runs
+    # from the editor; VS Code's debug UI shows where, the function's variables and its
+    # call stack; F10 steps, F5 runs on, and the debug UI goes when R is done.
+    debug_file = os.path.join(folder, "ark-debug.R")
+    with open(debug_file, "w") as f:
+        f.write("summarise_orders <- function(orders) {\n  total <- sum(orders$amount)\n"
+                "  n <- nrow(orders)\n  avg <- total / n\n  list(total = total, n = n, avg = avg)\n}\n\n"
+                "orders <- data.frame(id = 1:5, amount = c(120, 80, 45, 300, 99))\n"
+                "result <- summarise_orders(orders)\n")
+    tab.keyboard.press("Escape")
+    go_to_file(tab, "ark-debug.R")
+
+    def debug_line(line, key):
+        tab.locator(".monaco-editor .view-lines").first.click()
+        tab.keyboard.press("Control+Home")
+        for _ in range(line - 1):
+            tab.keyboard.press("ArrowDown")
+        tab.keyboard.press(key)
+
+    def debug_toolbar():
+        bar = tab.locator(".debug-toolbar").filter(has=tab.locator(".action-label")).first
+        return bar.count() > 0 and bar.is_visible()
+
+    def stopped_at():
+        deco = tab.locator(".monaco-editor .debug-top-stack-frame-line").first
+        if deco.count() == 0:
+            return None
+        top = deco.bounding_box()["y"]
+        for row in tab.locator(".monaco-editor .margin-view-overlays .line-numbers").all():
+            box = row.bounding_box()
+            if box and abs(box["y"] - top) < 4:
+                return int(row.inner_text().strip())
+        return None
+
+    def debug_vars():
+        return " | ".join(tab.locator(".debug-variables .monaco-list-row").all_inner_texts())
+
+    def until(cond, ms=20000):
+        for _ in range(ms // 300):
+            if cond():
+                return True
+            tab.wait_for_timeout(300)
+        return False
+
+    debug_line(3, "F9")
+    tab.wait_for_timeout(800)
+    check("F9 sets a breakpoint in an R file", tab.locator(".monaco-editor .codicon-debug-breakpoint").count() > 0)
+    debug_line(1, "Control+Enter")
+    tab.wait_for_timeout(1500)
+    check("no debug toolbar while R just runs", not debug_toolbar())
+    debug_line(8, "Control+Enter")
+    tab.wait_for_timeout(1500)
+    debug_line(9, "Control+Enter")
+    check("the breakpoint stops R: the debug toolbar, and line 3 marked",
+          until(lambda: debug_toolbar() and stopped_at() == 3), f"toolbar={debug_toolbar()} line={stopped_at()}")
+    check("Run and Debug shows the function's variables (total = 644)",
+          until(lambda: "total" in debug_vars() and "644" in debug_vars()), debug_vars())
+    stack = " | ".join(tab.locator(".debug-call-stack .monaco-list-row").all_inner_texts())
+    check("and its call stack", "summarise_orders" in stack, stack)
+    tab.keyboard.press("F10")
+    check("F10 steps to the next line", until(lambda: stopped_at() == 4), f"line={stopped_at()}")
+    tab.keyboard.press("F5")
+    check("F5 runs on, and the debug UI goes when R is done", until(lambda: not debug_toolbar()))
+    debug_line(3, "F9")  # the breakpoint off again
+    palette(tab, "View: Show Explorer")  # the side bar Run and Debug took
+    palette(tab, "View: Focus Active Editor Group")  # and keys back to the editor
+
     # Quarto's Run Cell sends an R cell to the same Console (the image edits Quarto to
     # use krarkode when the R extension it asks for isn't there), and suggests installing
     # nothing.
@@ -414,11 +506,7 @@ with sync_playwright() as p:
     with open(qmd, "w") as f:
         f.write(f'---\ntitle: cells\n---\n\n```{{r}}\nwriteLines(paste("from", "quarto"), "{folder}/quarto-cell")\n```\n')
     tab.keyboard.press("Escape")
-    palette(tab, "Go to File")
-    tab.keyboard.type("cells.qmd")
-    tab.wait_for_timeout(1500)
-    tab.keyboard.press("Enter")
-    wait_tab(tab, "cells.qmd", 15000)
+    go_to_file(tab, "cells.qmd")
     tab.locator(".monaco-editor .view-lines").first.click()
     tab.keyboard.press("Control+Home")
     for _ in range(5):
@@ -426,6 +514,8 @@ with sync_playwright() as p:
     palette(tab, "Quarto: Run Cell")
     ran = wait_file("quarto-cell", 60)
     toasts = " | ".join(tab.locator(".notification-list-item").all_inner_texts())
+    if ran != "from quarto":
+        tab.screenshot(path=".logs/debug-quarto-r.png")
     check("Quarto's Run Cell runs an R cell in the Ark session", ran == "from quarto", f"{ran!r}; notifications: {toasts[:300]}")
     check("and asks to install no R extension", "R extension" not in toasts and "Install" not in toasts, toasts[:300])
 
@@ -440,7 +530,7 @@ with sync_playwright() as p:
         tab.locator(".quick-input-widget .monaco-list-row", has_text="Python").first.click()
     py = None
     for _ in range(240):
-        py = con and next((f for f in tab.frames if f.locator("textarea[aria-label='Python console input']").count()), None)
+        py = con and next(iter(frames_with(tab, "textarea[aria-label='Python console input']")), None)
         if py is not None:
             break
         tab.wait_for_timeout(500)
@@ -513,7 +603,7 @@ with sync_playwright() as p:
     palette(tab, "Krarkode: Create Python Session")
     venv_py = None
     for _ in range(240):
-        frames = [f for f in tab.frames if f.locator("textarea[aria-label='Python console input']").count()]
+        frames = frames_with(tab, "textarea[aria-label='Python console input']")
         if frames and idle(frames[-1], 1000):
             box = frames[-1].locator("textarea[aria-label='Python console input']")
             box.fill("import sys; print('prefix', sys.prefix)")
@@ -537,7 +627,7 @@ with sync_playwright() as p:
             want = ["Bergen", "NULL", "3.50"] if lib == "polars" else ["Tromsø", "-4.50", "1.25"]
             grid = ""
             for _ in range(60):
-                grids = [f for f in tab.frames if f.locator("#table-header .header-cell").count()]
+                grids = frames_with(tab, "#table-header .header-cell")
                 grid = " ".join(f.evaluate("() => document.body.innerText") for f in grids)
                 if all(w in grid for w in want):
                     break
