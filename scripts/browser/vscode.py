@@ -75,7 +75,17 @@ def palette(tab, cmd):
     tab.keyboard.press("Control+Shift+P")
     tab.wait_for_selector(".quick-input-widget input", timeout=15000)
     tab.keyboard.type(cmd)
-    tab.wait_for_timeout(800)
+    # Enter once the list has caught up: the top row is the command. A busy window can
+    # filter slower than a fixed wait, and Enter then runs another row or none.
+    top = tab.locator(".quick-input-widget .monaco-list-row").first
+    for _ in range(40):
+        try:
+            if cmd.lower() in (top.get_attribute("aria-label", timeout=500) or "").lower():
+                break
+        except Exception:
+            pass
+        tab.wait_for_timeout(250)
+    tab.wait_for_timeout(200)
     tab.keyboard.press("Enter")
 
 
@@ -177,7 +187,10 @@ CONSOLE_INPUT = "textarea[aria-label='R console input']"
 def keep_krarkode_logs():
     """krarkode's logs, into .logs, before the run's data folder is removed."""
     import glob, shutil
-    for log in glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/*/exthost*/gkroken.krarkode-atelier/*.log")):
+    # This run's: the newest (folders of earlier sessions can be left over).
+    import time
+    logs = glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/**/gkroken.krarkode-atelier/*.log"), recursive=True)
+    for log in sorted((l for l in logs if os.path.getmtime(l) > time.time() - 7200), key=os.path.getmtime):
         shutil.copy(log, ".logs/debug-krarkode-" + os.path.basename(log).replace(" ", "-"))
 
 
@@ -657,9 +670,17 @@ with sync_playwright() as p:
     tab.keyboard.press("Escape")
     go_to_file(tab, "fit.R")
     palette(tab, "R: Source as Background Job")
-    rows = tab.locator(".quick-input-widget .monaco-list-row")
-    rows.first.wait_for(timeout=20000)
-    rows.filter(has_text="copy its objects back").first.click()
+    choice = tab.locator(".quick-input-widget .monaco-list-row").filter(has_text="copy its objects back").first
+    try:
+        choice.wait_for(timeout=30000)
+    except Exception:
+        tab.screenshot(path=".logs/debug-jobs-pick.png")
+        keep_krarkode_logs()
+        palette(tab, "Notifications: Show Notifications")
+        tab.wait_for_timeout(1500)
+        print("DEBUG notifications:", " | ".join(tab.locator(".notifications-center .notification-list-item").all_inner_texts())[:1500], flush=True)
+        raise
+    choice.click()
     ok_job = until(lambda: "fit.R, Succeeded" in job_rows(), 90000)
     if not ok_job:
         tab.screenshot(path=".logs/debug-jobs.png")
@@ -708,7 +729,8 @@ with sync_playwright() as p:
     if not (running and listed and done):
         tab.screenshot(path=".logs/debug-jobs-reload.png")
     check("a job running when the browser reloads is listed again, and ends as it should",
-          running and listed and done and wait_file("slow-done", 10) == "slow-done", job_rows()[:300])
+          running and listed and done and wait_file("slow-done", 10) == "slow-done",
+          f"running before: {running}, listed after: {listed}, done: {done}; {job_rows()[:300]}")
     tab.keyboard.press("Escape")
     palette(tab, "View: Focus Active Editor Group")
 
@@ -855,18 +877,22 @@ with sync_playwright() as p:
 
     notebooks = [
         ("python", "nb-check-py.ipynb", "Python",
-         ["print('nb-py-' + str(6 * 7))",
+         ["nb_var_py = 6 * 7",
+          "print('nb-py-' + str(6 * 7))",
           "import pandas as pd\npd.DataFrame({'city': ['Os' + 'lo', 'Ber' + 'gen'], 'temp': [3.5, 7.25]})",
           "raise ValueError('nb-' + 'boom')",
           "print('never-' + 'run')"],
          ["nb-py-42", "Oslo", "Bergen", "nb-boom"]),
         ("r", "nb-check-r.ipynb", "R (Ark)",
-         ["cat('nb-r-', 6 * 7, '\\n', sep = '')",
+         ["nb_var_r <- 6 * 7",
+          "cat('nb-r-', 6 * 7, ' on R ', paste('v', R.version$major, R.version$minor, sep = '.'), '\\n', sep = '')",
           "head(mtcars, 3)",
           "plot(mpg ~ wt, data = mtcars)",
           "stop('r-', 'boom')",
           "cat('never-', 'run', sep = '')"],
-         ["nb-r-42", "Mazda RX4 Wag", "r-boom"]),
+         # The project's R (krarkode 0.6.1): the one picked above, if the image has two,
+         # kept across the browser reload in the jobs step.
+         ["nb-r-42", f"on R v.{extra[0] if extra else image_r}", "Mazda RX4 Wag", "r-boom"]),
     ]
     for language, name, label, sources, want in notebooks:
         path = os.path.join(folder, name)
@@ -903,6 +929,37 @@ with sync_playwright() as p:
                 except Exception:
                     pass
             check("an R plot draws in the notebook", img > 0)
+        # Variables follows the notebook's kernel while it is the active editor (krarkode
+        # 0.6.1), named in the view's title; a text editor brings back the Console's
+        # session. Checked before saving: a save can put a compare editor in front.
+        nb_var = "nb_var_py" if language == "python" else "nb_var_r"
+
+        def variables_text():
+            # The Variables view's webview: the frame with its filter box.
+            for f in tab.frames:
+                try:
+                    if f.locator("input[placeholder='filter']").count():
+                        return f.evaluate("() => document.body.innerText")
+                except Exception:
+                    pass
+            return ""
+
+        def title():
+            return " ".join(tab.locator("[id='workbench.view.extension.krarkode-session'] .pane-header", has_text="Variables").all_inner_texts())
+
+        seen = until(lambda: nb_var in variables_text() and name in title(), 30000)
+        if not seen:
+            tab.screenshot(path=f".logs/debug-notebook-vars-{language}.png")
+            keep_krarkode_logs()
+        check(f"Variables shows the notebook's variables, named after it ({language})", seen, f"{title()[:100]} | {variables_text()[:200]}")
+        go_to_file(tab, "fit.R")
+        back = until(lambda: "NAME" in variables_text() and nb_var not in variables_text(), 30000)
+        if not back:
+            tab.screenshot(path=f".logs/debug-notebook-vars-back-{language}.png")
+            keep_krarkode_logs()
+        check(f"and the Console session's again when a text editor is in front ({language})", back, variables_text()[:200])
+        tab.keyboard.press("Control+W")  # fit.R: the notebook is in front again
+        tab.wait_for_timeout(1500)
         palette(tab, "File: Save")
         tab.wait_for_timeout(3000)
         with open(path) as f:
@@ -912,6 +969,7 @@ with sync_playwright() as p:
             with open(f".logs/debug-notebook-{language}.ipynb", "w") as f:
                 json.dump(saved, f)
             tab.screenshot(path=f".logs/debug-notebook-{language}-outputs.png")
+            keep_krarkode_logs()
         counts = [c.get("execution_count") for c in saved["cells"]]
         kinds = {o.get("output_type") for c in saved["cells"] for o in c.get("outputs", [])}
         check(f"saving keeps the outputs ({language})",

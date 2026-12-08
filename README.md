@@ -96,7 +96,10 @@ kernel:
 - **Jupyter notebooks** (`.ipynb`) run without the Jupyter extension: Ark for an R
   notebook, ipykernel in the project's `.venv` for a Python one (offered for install
   from the site's package mirror), picked by itself. Plots, tables and errors show in
-  the notebook and are saved with it. Interrupt, Restart and `input()` work.
+  the notebook and are saved with it. Interrupt, Restart and `input()` work. While a
+  notebook is the active editor, Variables shows its variables (its name in the
+  view's title), and the Console session's again when a script is in front. An R
+  notebook starts the project's R, as a new Console session does.
 
   ![An R notebook: a model's coefficients and a plot inline](docs/screenshots/notebook.png)
 
@@ -140,7 +143,8 @@ kernel:
   with its output in a terminal of its own, and keep running through a browser reload.
   Packages that report progress through rstudioapi's job functions show it there too.
 - **R versions**: the status bar shows the running R's version. Clicking it picks
-  another R for the project and starts a session on it; the project keeps that choice.
+  another R for the project and starts a session on it; the project keeps that choice,
+  in your home, through reloads and new sessions.
   A project whose `renv.lock` records an installed R version starts that one. The
   image has one R; `R_EXTRA_VERSIONS="4.4.3 4.3.3"` adds Posit's builds of those
   versions in `/opt/R/<version>` when it is built, each with the image's R settings
