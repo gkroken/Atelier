@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.6.1
-ADD --checksum=sha256:51c0d2c98f094794dd06b152e91f80300352444400ff5d8df2cfddfff6bba6c0 \
+ARG KRARKODE_VERSION=0.6.2
+ADD --checksum=sha256:f6f84d24adc7e98bdb89365a2458de93121145694c18c6922fd092c61b62d76d \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode

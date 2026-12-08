@@ -44,5 +44,17 @@ touch "$w/stale.RData" "$w/stale.RData.meta" "$w/old.RData.restored" "$w/x.RData
 ATELIER_USER_DATA_DIR=$d /usr/local/libexec/atelier/before-suspend || fail "before-suspend failed with no kernel running"
 got=$(cd "$w" && ls | tr '\n' ' ')
 [ "$got" = "kept.RData kept.RData.meta " ] || fail "before-suspend's cleanup left \"$got\""
+
+# A notebook's kernel is an Ark too, but not a Console session: no save to restore it
+# by, so before-suspend leaves it alone (a stand-in named ark, as pgrep -x sees it).
+mkdir -p "$d/bin" "$d/krarkode-notebook-abc123"
+printf '#!/bin/sh\nsleep 30\n' > "$d/bin/ark" && chmod +x "$d/bin/ark"
+"$d/bin/ark" --connection_file "$d/krarkode-notebook-abc123/connection.json" --session-mode notebook &
+nb=$!
+sleep 0.5
+ATELIER_USER_DATA_DIR=$d /usr/local/libexec/atelier/before-suspend 2>"$d/err" || fail "before-suspend failed with only a notebook's kernel running: $(cat "$d/err")"
+kill "$nb" 2>/dev/null || true
+got=$(cd "$w" && ls | tr '\n' ' ')
+[ "$got" = "kept.RData kept.RData.meta " ] || fail "a notebook's kernel was saved: \"$got\""
 rm -rf "$d"
 echo "check-r-restore: ok"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Atelier: before a VS Code session is suspended, save each running Ark R session's
+# Atelier: before a VS Code session is suspended, save each running Ark R Console session's
 # workspace (its objects, attached packages and working directory), so that the next
 # Ark session of the same name starts with it: the R profile (atelier-r-profile.R)
 # restores it, and running R code with no session starts one of that name. As
@@ -31,7 +31,11 @@ fi
 rm -f "$out"/*.done "$out"/*.tmp "$out"/*.restored 2>/dev/null
 for p in $(pgrep -x ark); do
   conn=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | sed -n '/^--connection_file$/{n;p;q;}')
-  case $conn in */connection.json) ;; *) continue ;; esac
+  case $conn in
+    */krarkode-notebook-*/connection.json) continue ;; # a notebook's kernel: no Console session to restore
+    */connection.json) ;;
+    *) continue ;;
+  esac
   name=$(basename "$(dirname "$conn")")
   case $name in
     ''|.*|*[!A-Za-z0-9._-]*) echo "before-suspend: an Ark session with an unusual name isn't saved" >&2; continue ;;

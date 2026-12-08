@@ -188,10 +188,15 @@ def keep_krarkode_logs():
     """krarkode's logs, into .logs, before the run's data folder is removed."""
     import glob, shutil
     # This run's: the newest (folders of earlier sessions can be left over).
+    # Every log code-server wrote in the last 2 hours: the extension host's, and each
+    # output channel's (krarkode's Jobs lines go to its runtime channel, info level, which
+    # the project folder's settings turn on for this check).
     import time
-    logs = glob.glob(os.path.expanduser("~/.local/share/code-server/atelier/*/logs/**/gkroken.krarkode-atelier/*.log"), recursive=True)
-    for log in sorted((l for l in logs if os.path.getmtime(l) > time.time() - 7200), key=os.path.getmtime):
-        shutil.copy(log, ".logs/debug-krarkode-" + os.path.basename(log).replace(" ", "-"))
+    root = os.path.expanduser("~/.local/share/code-server/atelier")
+    logs = glob.glob(os.path.join(root, "*/logs/**/*.log"), recursive=True)
+    for log in (l for l in logs if os.path.getmtime(l) > time.time() - 7200):
+        name = os.path.relpath(log, root).split(os.sep, 2)[-1].replace(os.sep, "_").replace(" ", "-")
+        shutil.copy(log, ".logs/debug-cs-" + name)
 
 
 def frames_with(tab, selector):
@@ -662,6 +667,11 @@ with sync_playwright() as p:
 
     jobs_dir = os.path.join(folder, "jobs")
     os.makedirs(jobs_dir, exist_ok=True)
+    # krarkode's runtime log at info for this project: the jobs steps' log lines are kept
+    # (keep_krarkode_logs) when one fails.
+    os.makedirs(os.path.join(folder, ".vscode"), exist_ok=True)
+    with open(os.path.join(folder, ".vscode", "settings.json"), "w") as f:
+        json.dump({"krarkode.logging.runtime": "info"}, f)
     with open(os.path.join(jobs_dir, "fit.R"), "w") as f:
         f.write('cat("job starts in", basename(getwd()), "\\n")\nSys.sleep(2)\nfit_result <- x_in * 2\n')
     r_console(f'x_in <- 21; install.packages("rstudioapi", lib = "{folder}/rlib", quiet = TRUE); '
