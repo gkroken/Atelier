@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.6.4
-ADD --checksum=sha256:529bad45649af10177f6e5e1c965acc351b71b07ecd913b6cd9d32a9879e5387 \
+ARG KRARKODE_VERSION=0.6.6
+ADD --checksum=sha256:1874eea753bdb8561908be6b24e9d1507af932113287ba15bfe3a511bb893f7e \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -213,7 +213,8 @@ RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
 # A new user's keybindings (the definition copies /usr/local/share/atelier/keybindings.json
 # when they have none) are krarkode's list that leaves the run keys it shares with the
 # R extension (vscode-R: Ctrl+Enter, Ctrl+Shift+S, Alt+Enter, Ctrl+Shift+Enter,
-# Ctrl+Alt+B and E) to krarkode. Without vscode-R they change nothing. VS Code gives a
+# Ctrl+Alt+B and E, and their Cmd forms for a browser on a Mac) to krarkode. Without
+# vscode-R they change nothing. VS Code gives a
 # key two extensions bind under the same condition to whichever it loaded last, and no
 # extension can take a key from another; the user's keybindings can (the user's decision
 # of 2026-12-11: krarkode's Console is the R).

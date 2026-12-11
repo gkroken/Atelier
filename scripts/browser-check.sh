@@ -10,12 +10,13 @@
 #       View() opens the data explorer, plot() the plots pane; a project's .venv is its
 #       Python through a suspend and in the next session. Uses VSCODE_IMAGE, by default
 #       the newest atelier/code-server image on this host (scripts/build-images.sh).
+#       About 6 min; needs PyPI (or PIP_INDEX_URL's mirror) for the venv's pip.
 #   FLOWS=vscode-r scripts/browser-check.sh
 #       The same image with the R extension (vscode-R) installed too, from Open VSX,
 #       pinned, for the run only (scripts/browser/vscode_r.py): Ctrl+Enter, Alt+Enter,
 #       Ctrl+Shift+S and Quarto's R cells still run in krarkode's Console, and vscode-R
-#       neither starts its language server nor asks to install one.
-#       About 6 min; needs PyPI (or PIP_INDEX_URL's mirror) for the venv's pip.
+#       neither starts its language server nor asks to install one. Then the keys
+#       again as a Mac browser (Cmd+Enter, Option+Enter, Cmd+Shift+S).
 #   FLOWS=shiny scripts/browser-check.sh
 #       A Shiny app in RStudio and in VS Code, through Atelier's session URL: the app
 #       opens, and its websocket works (an input changes an output). Uses the newest

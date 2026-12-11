@@ -154,8 +154,15 @@ func init() { register(CodeServer) }
 // codeServerKeybindings fills a new user's keybindings.json ($base/User): the image's
 // /usr/local/share/atelier/keybindings.json if it has one, else empty. "{}" is what an
 // older Atelier wrote for a new user (no bindings, and not a valid keybindings file), so
-// it counts as new; any other content is the user's and stays.
+// it counts as new, and so does a file still exactly as an earlier image wrote it (by
+// sha256: krarkode 0.6.4's list, Ctrl keys only, which missed a Mac browser's Cmd keys);
+// any other content is the user's and stays.
 const codeServerKeybindings = `k="$base/User/keybindings.json"
-if [ ! -e "$k" ] || [ "$(cat "$k")" = "{}" ]; then
+was=$(sha256sum "$k" 2>/dev/null | cut -d' ' -f1)
+if [ ! -e "$k" ] || [ "$(cat "$k")" = "{}" ] || [ "$was" = ` + keybindingsKrarkode064 + ` ]; then
   if [ -f /usr/local/share/atelier/keybindings.json ]; then cp /usr/local/share/atelier/keybindings.json "$k"; else printf '[]\n' > "$k"; fi
 fi`
+
+// keybindingsKrarkode064 is the sha256 of the keybindings.json images with krarkode 0.6.4
+// wrote (its resources/vscode-r-keybindings.json).
+const keybindingsKrarkode064 = "88280d858fea3a7b31b3fbb156e340ec9f59d049f9a9222e8ef3520d1feba98e"

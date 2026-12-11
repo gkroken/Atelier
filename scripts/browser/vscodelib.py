@@ -16,6 +16,9 @@ sessions = f"http://sessions.localhost:{port}"
 password = re.search(r"password (\S+) \(new each start\)", open(log).read()).group(1)
 folder = os.path.expanduser("~/" + os.environ["ATELIER_CHECK_FOLDER"])
 failed = False
+# The modifier VS Code's keys use: Control, or Meta when the flow plays a Mac browser
+# (vscode_r.py's second pass sets it; VS Code takes the OS from the user agent).
+MOD = "Control"
 
 
 def convert_code(tab, grid):
@@ -61,7 +64,7 @@ def wait_tab(tab, title, ms):
 
 def palette(tab, cmd):
     tab.keyboard.press("Escape")
-    tab.keyboard.press("Control+Shift+P")
+    tab.keyboard.press(MOD + "+Shift+P")
     tab.wait_for_selector(".quick-input-widget input", timeout=15000)
     tab.keyboard.type(cmd)
     # Enter once the list has caught up: the top row is the command. A busy window can
@@ -109,7 +112,7 @@ def open_ide(ctx, action):
         tab.locator(".statusbar-item:has-text('Restricted Mode')").first.click()
         tab.locator(".workspace-trust-editor .monaco-button:has-text('Trust')").first.click()
         tab.wait_for_timeout(3000)
-        tab.keyboard.press("Control+W")
+        tab.keyboard.press(MOD + "+W")
     return tab
 
 

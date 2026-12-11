@@ -140,6 +140,9 @@ func TestCodeServerSuspendHook(t *testing.T) {
 
 // A new user's keybindings are the image's, or empty; "{}" (an older Atelier's) counts as
 // new; anything else is the user's and stays.
+// list064 is the keybindings.json images with krarkode 0.6.4 wrote, byte for byte.
+const list064 = "[\n  { \"key\": \"ctrl+enter\", \"command\": \"-r.runSelection\" },\n  { \"key\": \"ctrl+shift+s\", \"command\": \"-r.runSource\" },\n  { \"key\": \"alt+enter\", \"command\": \"-r.runSelectionRetainCursor\" },\n  { \"key\": \"ctrl+shift+enter\", \"command\": \"-r.runSourcewithEcho\" },\n  { \"key\": \"ctrl+alt+b\", \"command\": \"-r.runFromBeginningToLine\" },\n  { \"key\": \"ctrl+alt+e\", \"command\": \"-r.runFromLineToEnd\" }\n]\n"
+
 func TestCodeServerKeybindings(t *testing.T) {
 	const image = `[{"key":"ctrl+enter","command":"-r.runSelection"}]` + "\n"
 	for _, c := range []struct {
@@ -154,6 +157,8 @@ func TestCodeServerKeybindings(t *testing.T) {
 		{"the user's own", `[{"key":"f5","command":"x"}]` + "\n", true, `[{"key":"f5","command":"x"}]` + "\n"},
 		{"the user's empty list", "[]\n", true, "[]\n"},
 		{"the user's comments", "// mine\n{}\n", true, "// mine\n{}\n"},
+		{"krarkode 0.6.4's list, unedited", list064, true, image},
+		{"krarkode 0.6.4's list, edited", list064 + "// mine\n", true, list064 + "// mine\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
