@@ -10,6 +10,11 @@
 #       View() opens the data explorer, plot() the plots pane; a project's .venv is its
 #       Python through a suspend and in the next session. Uses VSCODE_IMAGE, by default
 #       the newest atelier/code-server image on this host (scripts/build-images.sh).
+#   FLOWS=vscode-r scripts/browser-check.sh
+#       The same image with the R extension (vscode-R) installed too, from Open VSX,
+#       pinned, for the run only (scripts/browser/vscode_r.py): Ctrl+Enter, Alt+Enter,
+#       Ctrl+Shift+S and Quarto's R cells still run in krarkode's Console, and vscode-R
+#       neither starts its language server nor asks to install one.
 #       About 6 min; needs PyPI (or PIP_INDEX_URL's mirror) for the venv's pip.
 #   FLOWS=shiny scripts/browser-check.sh
 #       A Shiny app in RStudio and in VS Code, through Atelier's session URL: the app
@@ -40,6 +45,11 @@ case $flows in
     image=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=${image:-atelier/code-server}
     script=scripts/browser/vscode.py; name=browser-vscode; vscode=$image ;;
+  vscode-r)
+    # The VS Code image with the R extension (vscode-R) installed too, for this run.
+    image=${VSCODE_IMAGE:-$(newest atelier/code-server)}
+    image=${image:-atelier/code-server}
+    script=scripts/browser/vscode_r.py; name=browser-vscode-r; vscode=$image ;;
   shiny)
     # Both site images (shiny comes from the user's library or a throwaway one).
     rstudio=${RSTUDIO_IMAGE:-$(newest atelier/rstudio)}
@@ -52,7 +62,7 @@ case $flows in
     vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=$rstudio; script=scripts/browser/project.py; name=browser-project
     docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
-  *) echo "browser: FLOWS is main, vscode, shiny or project, not $flows" >&2; exit 2 ;;
+  *) echo "browser: FLOWS is main, vscode, vscode-r, shiny or project, not $flows" >&2; exit 2 ;;
 esac
 log=.logs/$name.log
 
@@ -79,11 +89,19 @@ cleanup() {
     done
   fi
   docker rm -f "$pg" >/dev/null 2>&1
+  [ -n "${vscode_r_added:-}" ] && code_server_ext --uninstall-extension REditorSupport.r --uninstall-extension REditorSupport.r-syntax >/dev/null 2>&1
   rm -rf "$work"
   # The check's own folder, made below; the VS Code flow leaves a .venv in it.
   case ${folder:-} in "$HOME"/.cache/atelier-browser-check-[0-9]*) rm -rf -- "$folder" ;; esac
 }
 trap cleanup EXIT
+
+# code-server's extension command in the image, on the user's own extensions folder.
+code_server_ext() {
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME="$HOME" -e XDG_CONFIG_HOME="$work/config" \
+    -v "$HOME/.local/share/code-server:$HOME/.local/share/code-server" -v "$work:$work" \
+    --entrypoint /usr/bin/code-server "$image" --extensions-dir "$HOME/.local/share/code-server/extensions" "$@"
+}
 
 port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 dbport=$(port); webport=$(port)
@@ -92,6 +110,21 @@ dbport=$(port); webport=$(port)
     -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=atelier postgres:16 -c fsync=off
   for _ in $(seq 1 60); do docker exec "$pg" pg_isready -q -h 127.0.0.1 -U atelier && break; sleep 0.5; done
   go build -o "$work/atelier" ./cmd/atelier
+  if [ "$flows" = vscode-r ]; then
+    # vscode-R and the R syntax extension it needs, from Open VSX, pinned by version
+    # and sha256; removed by cleanup. Not if the user has vscode-R already (theirs).
+    # (code-server's own list: an uninstalled extension's folder stays until its next start.)
+    if code_server_ext --list-extensions 2>/dev/null | grep -qix 'reditorsupport\.r'; then
+      echo "browser: vscode-R is already in your extensions; using it"
+    else
+      curl -fsSL -o "$work/r-syntax.vsix" https://open-vsx.org/api/REditorSupport/r-syntax/0.1.5/file/REditorSupport.r-syntax-0.1.5.vsix
+      curl -fsSL -o "$work/r.vsix" https://open-vsx.org/api/REditorSupport/r/3.5.20261209/file/REditorSupport.r-3.5.20261209.vsix
+      printf '%s  %s\n' 60fbfc4a3d4c9dd5be2cd001f78a950545a6c2831a83f3ec1d9d767d82b787f9 "$work/r-syntax.vsix" \
+        79c2fa299a7172d491dfbfc84aebeecb1083c84adea41443ba788927c427015e "$work/r.vsix" | sha256sum -c --quiet
+      vscode_r_added=1
+      code_server_ext --install-extension "$work/r-syntax.vsix" --install-extension "$work/r.vsix"
+    fi
+  fi
 } >"$log" 2>&1 || { echo "browser: FAILED setting up; see $log" >&2; exit 1; }
 cat >"$work/atelier.yaml" <<YAML
 server:

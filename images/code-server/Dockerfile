@@ -27,8 +27,8 @@ ARG QUARTO=1
 # version and checksum; update both together.
 # scripts/build-images.sh KRARKODE_VSIX=<file> builds with a local .vsix instead.
 FROM scratch AS krarkode-1
-ARG KRARKODE_VERSION=0.6.2
-ADD --checksum=sha256:f6f84d24adc7e98bdb89365a2458de93121145694c18c6922fd092c61b62d76d \
+ARG KRARKODE_VERSION=0.6.4
+ADD --checksum=sha256:529bad45649af10177f6e5e1c965acc351b71b07ecd913b6cd9d32a9879e5387 \
     https://github.com/gkroken/krarkode/releases/download/v${KRARKODE_VERSION}/krarkode-linux-x64.vsix /krarkode.vsix
 FROM scratch AS krarkode-0
 FROM krarkode-${R} AS krarkode
@@ -202,6 +202,14 @@ RUN --mount=type=bind,from=quarto,target=/tmp/quarto-src \
 # Before a suspend, the definition runs /usr/local/libexec/atelier/before-suspend,
 # which saves each running Ark session's workspace (before-suspend.sh).
 #
+# A new user's keybindings (the definition copies /usr/local/share/atelier/keybindings.json
+# when they have none) are krarkode's list that leaves the run keys it shares with the
+# R extension (vscode-R: Ctrl+Enter, Ctrl+Shift+S, Alt+Enter, Ctrl+Shift+Enter,
+# Ctrl+Alt+B and E) to krarkode. Without vscode-R they change nothing. VS Code gives a
+# key two extensions bind under the same condition to whichever it loaded last, and no
+# extension can take a key from another; the user's keybindings can (the user's decision
+# of 2026-12-11: krarkode's Console is the R).
+#
 # "R File" in File > New File comes from a small Atelier extension (atelier-r/).
 COPY code-server/atelier-r/ /tmp/atelier-r-ext/extension/
 COPY --chmod=0755 code-server/before-suspend.sh /tmp/before-suspend
@@ -211,7 +219,8 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
       && vsix-install /tmp/krarkode-src/krarkode.vsix gkroken.krarkode-atelier \
       && chmod 0755 "$dir"/resources/binaries/linux-x64/ark "$dir"/resources/binaries/linux-x64/vscode-r-ark-sidecar \
       && cp -R /tmp/atelier-r-ext/extension /usr/lib/code-server/lib/vscode/extensions/atelier.r \
-      && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend; \
+      && install -D -m 0755 /tmp/before-suspend /usr/local/libexec/atelier/before-suspend \
+      && install -D -m 0644 "$dir"/resources/vscode-r-keybindings.json /usr/local/share/atelier/keybindings.json; \
     fi; \
     rm -rf /tmp/atelier-r-ext /tmp/before-suspend
 
@@ -229,7 +238,12 @@ RUN --mount=type=bind,from=krarkode,target=/tmp/krarkode-src \
 # process listens: R's and Python's kernels listen on 6 to 8 ports each, which filled the
 # Ports view and could pop up notices for ports nobody can open. A server started in a
 # terminal (http.server, Streamlit, Quarto) prints its URL and is offered as before;
-# krarkode opens Shiny and other apps from the Console itself. Add other defaults there.
+# krarkode opens Shiny and other apps from the Console itself. If a user installs the R
+# extension (vscode-R), its language server is off (r.lsp.enabled: false): Ark's knows
+# the session, two would double completions and diagnostics, and the image has no R
+# languageserver package, so vscode-R would ask every user to install it. krarkode's
+# notice about vscode-R's keys is off too (krarkode.warnAboutRExtension), since the
+# keybindings above already settle them. Add other defaults there.
 COPY code-server/atelier-defaults/ /usr/lib/code-server/lib/vscode/extensions/atelier.defaults/
 
 # Add tools every user needs here, for example:

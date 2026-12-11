@@ -3,9 +3,12 @@
 // Quarto (quarto.quarto) runs an R cell only through the R extension (its ID,
 // r.runSelection) and a Python cell only through the Jupyter extension (its ID,
 // jupyter.execSelectionInteractive); without them it says "requires the R/Jupyter
-// extension". This edits Quarto's bundle so that, when that extension isn't installed,
-// the cell goes to krarkode instead (krarkode.runSelection, krarkode.runPythonSelection),
-// and when it is, Quarto works as it always did. A stand-in extension with those IDs
+// extension". This edits Quarto's bundle so that an R cell always goes to krarkode's
+// Console (krarkode.runSelection), even with the R extension installed: krarkode's
+// Console is the R (the user's decision of 2026-12-11), and the R extension would run
+// it in a terminal of its own. A Python cell goes to krarkode
+// (krarkode.runPythonSelection) when the Jupyter extension isn't installed, and to
+// Jupyter, as Quarto always did, when it is. A stand-in extension with those IDs
 // would do it without editing Quarto, but it is then built in, and VS Code refuses to
 // install the real extension over a built-in one: users couldn't get notebooks.
 //
@@ -31,11 +34,10 @@ function edit(from, to, times) {
   js = js.split(from).join(to);
 }
 
-// Helpers next to the bundle's vscode import: whether the real extensions are there.
+// A helper next to the bundle's vscode import: whether the Jupyter extension is there.
 edit(
   'var d1=require("vscode")',
   'var d1=require("vscode"),' +
-    '__atelierR=()=>!!(d1.extensions.getExtension("REditorSupport.r")||d1.extensions.getExtension("Ikuyadeu.r")),' +
     '__atelierJupyter=()=>!!d1.extensions.getExtension("ms-toolsai.jupyter")',
   1,
 );
@@ -44,12 +46,12 @@ if (r === "1") {
   // R cells (and Python cells in a knitr document, through reticulate).
   edit(
     'requiredExtension:["REditorSupport.r","Ikuyadeu.r"]',
-    'requiredExtension:__atelierR()?["REditorSupport.r","Ikuyadeu.r"]:void 0',
+    'requiredExtension:void 0',
     2,
   );
   edit(
     'd1.commands.executeCommand("r.runSelection"',
-    'd1.commands.executeCommand(__atelierR()?"r.runSelection":"krarkode.runSelection"',
+    'd1.commands.executeCommand("krarkode.runSelection"',
     3,
   );
 }

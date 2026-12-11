@@ -9,6 +9,8 @@
   "contributes": {
     "configurationDefaults": {
       "chat.disableAIFeatures": true,
+      "r.lsp.enabled": false,
+      "krarkode.warnAboutRExtension": false,
       "python.terminal.activateEnvInCurrentTerminal": true,
       "remote.autoForwardPortsSource": "output"
     }
