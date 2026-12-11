@@ -40,13 +40,7 @@ var CodeServer = Definition{
 data="$base/atelier/$ATELIER_SESSION_ID"
 mkdir -p "$base/User" "$base/extensions" "$data/User"
 [ -e "$base/User/settings.json" ] || printf '{}\n' > "$base/User/settings.json"
-# Keybindings: a new user's are the image's (/usr/local/share/atelier/keybindings.json,
-# if it has one), else empty. "{}" is what an older Atelier wrote for a new user (not a
-# valid keybindings file), so it counts as new.
-k="$base/User/keybindings.json"
-if [ ! -e "$k" ] || [ "$(cat "$k")" = "{}" ]; then
-  if [ -f /usr/local/share/atelier/keybindings.json ]; then cp /usr/local/share/atelier/keybindings.json "$k"; else printf '[]\n' > "$k"; fi
-fi
+` + codeServerKeybindings + `
 for f in settings.json keybindings.json; do
   ln -sfn "$base/User/$f" "$data/User/$f"
 done
@@ -156,3 +150,12 @@ func activityExtension() []File {
 }
 
 func init() { register(CodeServer) }
+
+// codeServerKeybindings fills a new user's keybindings.json ($base/User): the image's
+// /usr/local/share/atelier/keybindings.json if it has one, else empty. "{}" is what an
+// older Atelier wrote for a new user (no bindings, and not a valid keybindings file), so
+// it counts as new; any other content is the user's and stays.
+const codeServerKeybindings = `k="$base/User/keybindings.json"
+if [ ! -e "$k" ] || [ "$(cat "$k")" = "{}" ]; then
+  if [ -f /usr/local/share/atelier/keybindings.json ]; then cp /usr/local/share/atelier/keybindings.json "$k"; else printf '[]\n' > "$k"; fi
+fi`

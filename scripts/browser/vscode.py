@@ -55,6 +55,10 @@ with sync_playwright() as p:
     run_line(tab, 1)
     ark = rhang.wait_idle(tab, "vscode")
     check("running a line starts an Ark session", ark, tab.locator(".statusbar").inner_text())
+    if not ark:
+        # The sidecar's log is in the session's data folder, which the run removes
+        # (atelier-2cfbcb0-N1: once in 7 runs the sidecar crashed here).
+        keep_krarkode_logs()
     con = console(tab)
     check("and opens R's Console tab, idle", con is not None and idle(con), tab.locator(".statusbar").inner_text())
     # Tab completion in a new session (krarkode 0.6.3): the input is near the top, so the

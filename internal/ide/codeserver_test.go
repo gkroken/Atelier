@@ -137,3 +137,55 @@ func TestCodeServerSuspendHook(t *testing.T) {
 		t.Errorf("hook: %q, exit %d; want the data folder, exit 3", out, code)
 	}
 }
+
+// A new user's keybindings are the image's, or empty; "{}" (an older Atelier's) counts as
+// new; anything else is the user's and stays.
+func TestCodeServerKeybindings(t *testing.T) {
+	const image = `[{"key":"ctrl+enter","command":"-r.runSelection"}]` + "\n"
+	for _, c := range []struct {
+		name, have string // have "" = no file
+		imageHas   bool
+		want       string
+	}{
+		{"new user, image has a list", "", true, image},
+		{"new user, image has none", "", false, "[]\n"},
+		{"older Atelier's {}", "{}\n", true, image},
+		{"older Atelier's {}, image has none", "{}\n", false, "[]\n"},
+		{"the user's own", `[{"key":"f5","command":"x"}]` + "\n", true, `[{"key":"f5","command":"x"}]` + "\n"},
+		{"the user's empty list", "[]\n", true, "[]\n"},
+		{"the user's comments", "// mine\n{}\n", true, "// mine\n{}\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			base, imageFile := filepath.Join(dir, "base"), filepath.Join(dir, "image-keybindings.json")
+			if err := os.MkdirAll(filepath.Join(base, "User"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			k := filepath.Join(base, "User", "keybindings.json")
+			if c.have != "" {
+				if err := os.WriteFile(k, []byte(c.have), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.imageHas {
+				if err := os.WriteFile(imageFile, []byte(image), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := strings.ReplaceAll(codeServerKeybindings, "/usr/local/share/atelier/keybindings.json", imageFile)
+			if out, err := exec.Command("sh", "-c", "set -eu\nbase="+base+"\n"+script).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			got, err := os.ReadFile(k)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != c.want {
+				t.Errorf("keybindings.json = %q, want %q", got, c.want)
+			}
+		})
+	}
+	if !strings.Contains(CodeServer.Cmd[0], codeServerKeybindings) {
+		t.Error("the start script doesn't run codeServerKeybindings")
+	}
+}
