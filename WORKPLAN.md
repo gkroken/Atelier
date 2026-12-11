@@ -372,5 +372,6 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   421, which now says where Atelier is.
 - [ ] Managed data credentials (wanted by the user, 2026-12-08; after v1): short-lived
   database credentials in sessions through Kerberos, Entra tokens or an Atelier-signed
-  session identity (Vault), with the old password files kept. Design note, not
-  approved: `docs/design/managed-credentials.md`. Nothing built until the user says so.
+  session identity (Vault), with the old password files kept. Parked 2026-12-11 (the
+  user: "not a proven need yet"). Design note with the decisions and their alternatives:
+  `docs/design/managed-credentials.md`. Nothing built until the user says so.

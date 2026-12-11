@@ -1,7 +1,9 @@
 # Managed data credentials (design note, not approved)
 
-**Status:** draft, 2026-12-08; revised 2026-12-11 after review (atelier-422f21f F1,
-N1 to N3). Nothing here is built. Building any of it needs the user's
+**Status:** parked by the user on 2026-12-11 ("not a proven need yet"). Draft,
+2026-12-08; revised 2026-12-11 after review (atelier-422f21f F1, N1 to N3;
+atelier-ac35af5-N1). Nothing here is built. The decisions it needs, with alternatives,
+are at the end. Building any of it needs the user's
 OK, because it changes authentication and how secrets reach sessions (CLAUDE.md).
 
 ## Goal
@@ -43,8 +45,13 @@ Atelier -> session is an allowed path. So Atelier hands credentials in that dire
 the launcher writes each one into the running container through the backend (ADR-0003),
 as the user's account, the way the before-suspend hook already runs inside it.
 
-- The file goes where clients look, readable only by the user (mode 0600): a ccache for
-  A, a token file per resource for B and C. The helpers read it.
+- The files go in one fixed folder, `~/.local/state/atelier/credentials/` (mode 0700,
+  each file 0600), never loose in the home or a project, so they stay out of git
+  repositories, project zips and Skald publishes. Home backups will hold them. A ccache
+  for A, a token file per resource for B and C; the helpers read them.
+- One user's sessions share one home (ADR-0007), so several sessions push to the same
+  files. Each file is named per credential, not per session, and written to a temporary
+  file then renamed into place, so a client never reads half a credential.
 - The launcher refreshes it on a timer while the session runs, and again on resume.
 - The secret goes in on the exec's stdin, never as an argument: arguments show in
   process lists and Docker's events. Today's `Backend.Exec` takes no input, so the build
@@ -68,7 +75,7 @@ file, not the environment.
    for 7 days).
 2. The launcher pushes the ticket into the session once it has started. If the session
    doesn't start within a minute, Atelier discards the ticket (N3).
-3. It goes to a ccache under the home (mode 0600), and the session sets `KRB5CCNAME`.
+3. It goes to a ccache in that folder, and the session sets `KRB5CCNAME`.
    Under the home rather than a tmpfs: a suspend stops the container (ADR-0010) and a
    tmpfs ticket would be lost, so every resume after an idle suspend would need a new
    sign-in (N2). With homes on NFS, the NFS server's root can read it, as it can read
@@ -128,13 +135,12 @@ resources' permissions, and a stolen refresh token reaches no more than those (N
   Oracle with Kerberos (A) is heavy to stand up, so it may stay untested, and the
   commit will say so.
 
-## Order and decisions needed
+## Build order, if approved
 
-0. **Delivery.** Push through an exec with stdin (a backend interface change), or the
-   rejected endpoint with an ADR-0015 amendment.
-1. **A, Kerberos.** The ticket under the home, and the reach trade-off above.
-2. **C, session identity.** The issuer key, as a `${NAME}` placeholder (ADR-0018).
-3. **B, Entra.** A schema change for encrypted refresh tokens: ask first.
+0. **Delivery:** an exec with stdin in the backend interface (decision 1).
+1. **A, Kerberos** (decisions 2 and 3).
+2. **C, session identity:** the issuer key, as a `${NAME}` placeholder (ADR-0018).
+3. **B, Entra:** a schema change for encrypted refresh tokens (decision 5), asked first.
 
 Each is its own commit through review, with deny tests and a live check.
 
@@ -145,3 +151,59 @@ Each is its own commit through review, with deny tests and a live check.
   delegation for Atelier's account. Worth it only if Entra becomes the main sign-in.
 - An Atelier-managed per-user secret store, for passwords that must stay, as an
   improvement on plain files: encrypted at rest and injected as environment variables.
+
+## Decisions for later, with alternatives
+
+Parked by the user on 2026-12-11: "not a proven need yet". Each decision below lists the
+recommendation first, then the alternatives, so it can be taken when the need is proven.
+A sign the need is real: several teams asking for it, a password leak, or IT requiring
+that database passwords leave home folders.
+
+### 1. How a credential reaches the session
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Atelier pushes it in** (recommended): the launcher writes it into the running container as the user, on the exec's stdin, renewed on a timer and on resume | Uses the Atelier -> session direction ADR-0015 already allows; no secret in the session that could fetch more; no new route to protect | Needs an exec with stdin in the backend interface; renewal depends on Atelier running; a session sees a new token only when the launcher writes it |
+| A `/credentials` endpoint the session calls (the cloud instance-metadata pattern) | Familiar; the session asks when it needs a token, so nothing is refreshed in vain | Needs an ADR-0015 amendment and a new route with deny tests; a per-session bearer secret that leaks through printed environments; every session can reach an Atelier port |
+| No delivery: users run `kinit` or `az login` in the session themselves | Nothing to build or secure in Atelier; works today | Users type passwords or device codes in every session; tickets lost on suspend; exactly the error-prone setup the request wanted gone |
+
+### 2. Kerberos (way A): build it, and the ticket's lifetime
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Build it, with a shorter renewable lifetime** (recommended, e.g. 1 day) | On-prem Postgres, Oracle and SQL Server with AD logins, no passwords anywhere; a leaked ticket reaches less, for less time | Users sign in again daily for database access; IT sets the lifetime policy |
+| Build it with AD's usual lifetime (about 10 h, renewable 7 days) | Fewest sign-ins; matches Posit Workbench | A ticket reaches every service the user can (shares, mail, intranet), from any package in the session, for up to 7 days |
+| Don't build it | No tickets in sessions at all | On-prem databases with AD logins keep needing passwords, which is most of what the request was about |
+
+### 3. Where the Kerberos ticket is kept
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Under the home, in `~/.local/state/atelier/credentials/`** (recommended) | Survives a suspend (ADR-0010), so a resume needs no new sign-in; no extra mount (ADR-0006) | On NFS homes, the NFS server's root can read it; it outlives the session on disk until it expires |
+| A per-session tmpfs | Never on disk; gone when the container stops | Lost at every suspend, so each resume after idle needs a new sign-in; an extra mount to reason about under ADR-0006 |
+
+### 4. Which ways to build, and in what order
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Kerberos, then Vault identity, then Entra** (recommended) | Kerberos covers most on-prem databases; Vault then covers "anything" through temporary DB users; Entra last, for Azure data | Vault is only useful if the organisation runs Vault |
+| Kerberos only | Smallest; covers the known databases | Nothing for Azure-hosted data or databases without AD logins |
+| Entra first | Right if most data is in Azure | Doesn't help on-prem Postgres or Oracle |
+| Vault identity first | One generic route to many databases | Needs a Vault the organisation may not have; IT must set it up |
+
+### 5. Entra tokens (way B): storing refresh tokens
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Store each user's refresh token, encrypted** (recommended), key from a `${NAME}` placeholder, deleted at sign-out and expiry | Sessions keep access while the user is away, through suspends | A schema change; the database then holds the most sensitive thing in Atelier; key handling and rotation |
+| Only tokens minted while the user's web sign-in is live | No stored tokens, no schema change | Long jobs and suspended sessions lose access when that sign-in expires |
+| Leave Entra to the user (`az login` in the session) | Nothing to build | Device-code sign-ins per session; tokens lost on suspend |
+
+### 6. Instead of all of this: a managed per-user secret store
+
+| Option | Pros | Cons |
+|---|---|---|
+| Atelier keeps each user's passwords encrypted and injects them as environment variables | Small to build; works for any data source today; no AD or Entra setup | Still long-lived passwords, just better stored; rotation stays manual; a printed environment leaks them |
+
+Recommendation: the managed ways above if the need is proven; the secret store only as a
+stop-gap if the need is urgent and IT can't support Kerberos or Vault.
