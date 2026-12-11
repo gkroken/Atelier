@@ -370,3 +370,7 @@ Answered by the user on 2026-11-29 unless marked otherwise.
   address, a short name) is redirected to the same path on mainHost; nothing is
   served under the other name. Other methods, and a request with no Host, still get
   421, which now says where Atelier is.
+- [ ] Managed data credentials (wanted by the user, 2026-12-08; after v1): short-lived
+  database credentials in sessions through Kerberos, Entra tokens or an Atelier-signed
+  session identity (Vault), with the old password files kept. Design note, not
+  approved: `docs/design/managed-credentials.md`. Nothing built until the user says so.
