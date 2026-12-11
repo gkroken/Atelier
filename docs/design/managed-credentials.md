@@ -1,6 +1,7 @@
 # Managed data credentials (design note, not approved)
 
-**Status:** draft, 2026-12-08. Nothing here is built. Building any of it needs the user's
+**Status:** draft, 2026-12-08; revised 2026-12-11 after review (atelier-422f21f F1,
+N1 to N3). Nothing here is built. Building any of it needs the user's
 OK, because it changes authentication and how secrets reach sessions (CLAUDE.md).
 
 ## Goal
@@ -27,38 +28,62 @@ until an admin turns it on in the config file (ADR-0018).
 - **Atelier is not root (ADR-0017)**, so it can't write files owned by the user. Anything
   written into a session must be written by the session itself, as the user.
 - **A session mounts only its owner's home (ADR-0006).** A secret must not need another
-  user's data. Whether a per-session tmpfs counts as "something else mounted" is an
-  open question; ADR-0006 is about other users' data, so it probably doesn't.
+  user's data. Credentials go in the owner's home (mode 0600), so nothing more is
+  mounted, and the launcher pushes only into the session's own container.
 - **Never log passwords, tokens or tickets.**
 - **The proxy strips identity headers**, and every authorization goes through one place,
   with deny tests (user A can never get user B's credential).
 - **Suspend and resume (ADR-0010):** a resumed session needs fresh credentials. Where a
   fresh one can't be made without the password (A), the session says so plainly.
 
-## Delivery: one mechanism for B and C, renewal in the session for A
+## Delivery: Atelier pushes credentials into the session
 
-**Credential endpoint.** Atelier serves `/credentials` to sessions only. When a session
-starts, its entry script gets a random per-session secret, through the environment rather
-than a file in the home. The session's helper presents that secret to fetch a fresh token
-for its owner. Atelier checks that the secret maps to a live session and that the
-session's owner is the token's subject, in the one authorization place, with deny tests.
-The helper writes the token where client libraries look for it, inside the session as
-the user. Tokens are refreshed before they expire.
+**Push, not fetch.** ADR-0015 forbids a session reaching Atelier's own ports, and only
+Atelier -> session is an allowed path. So Atelier hands credentials in that direction:
+the launcher writes each one into the running container through the backend (ADR-0003),
+as the user's account, the way the before-suspend hook already runs inside it.
 
-This is the pattern clouds use for instance metadata. It keeps Atelier from writing into
-homes, and keeps the token out of the image and the config.
+- The file goes where clients look, readable only by the user (mode 0600): a ccache for
+  A, a token file per resource for B and C. The helpers read it.
+- The launcher refreshes it on a timer while the session runs, and again on resume.
+- The secret goes in on the exec's stdin, never as an argument: arguments show in
+  process lists and Docker's events. Today's `Backend.Exec` takes no input, so the build
+  adds an exec with stdin to the backend interface.
+- There is no per-session secret for a session to present, so nothing in the session's
+  environment can be pasted or published to fetch someone's tokens (N1), and no new
+  route needs deny tests beyond the existing session-ownership ones.
+- Atelier never logs the credential, the exec's input, or the file's contents.
+
+**Rejected: a `/credentials` endpoint that sessions call** (the instance-metadata
+pattern). It needs a new session -> Atelier route, which ADR-0015 forbids unless amended
+with a new row and its tests (a session reaches only that route; one session can't use
+another's secret). It also needs a bearer secret in the session, which leaks through
+`Sys.getenv()` and `os.environ` output. Only worth it if push can't work; then bind the
+secret to the calling container's address on the session bridge, and keep it in a 0600
+file, not the environment.
 
 **A, Kerberos.**
 1. At PAM sign-in Atelier already holds the password for a moment. With it, Atelier gets
    a *renewable* TGT for the user (AD's defaults are usually about 10 hours, renewable
    for 7 days).
-2. The ticket is handed to the starting session over the same endpoint.
-3. The session writes it to a ccache only the user can read, on a per-session tmpfs, or
-   under the home if tmpfs is rejected. The session sets `KRB5CCNAME`.
-4. A small loop in the session renews it (`kinit -R`) until its renewable lifetime ends.
-   Then the session shows "Sign in again to renew your database ticket."
+2. The launcher pushes the ticket into the session once it has started. If the session
+   doesn't start within a minute, Atelier discards the ticket (N3).
+3. It goes to a ccache under the home (mode 0600), and the session sets `KRB5CCNAME`.
+   Under the home rather than a tmpfs: a suspend stops the container (ADR-0010) and a
+   tmpfs ticket would be lost, so every resume after an idle suspend would need a new
+   sign-in (N2). With homes on NFS, the NFS server's root can read it, as it can read
+   the rest of the home.
+4. A small loop in the session renews it (`kinit -R`) until its renewable lifetime ends,
+   and restarts after a resume. Then the session shows "Sign in again to renew your
+   database ticket."
 
 Atelier keeps no password and no ticket after the handover.
+
+**Reach, a trade-off to accept or not (N2).** A TGT isn't only for databases: with it,
+any code in the session, including any installed R or Python package, can get tickets
+for every service the user can reach (file shares, mail, intranet sites), for up to the
+renewable lifetime (often 7 days). Posit Workbench's Kerberos support works the same way.
+Shortening the renewable lifetime for Atelier's tickets limits it.
 - **To verify:** whether pam_sss can produce the ticket itself (SSSD's krb5 ccache) so
   Atelier never calls Kerberos with the password, against Atelier doing it with a Go
   Kerberos client. Prefer the first if SSSD's ccache can be reached without root.
@@ -73,13 +98,17 @@ Atelier keeps no password and no ticket after the handover.
    wrapper, or as environment variables for SDKs.
 
 The refresh token is the most sensitive thing stored. It is per user, deleted at sign-out
-and when it expires, and never returned to a session.
+and when it expires, and never returned to a session. It can mint tokens for any resource
+the app registration is consented for, so the registration grants only the listed
+resources' permissions, and a stolen refresh token reaches no more than those (N3).
 
 **C, session identity.**
 1. Atelier is an issuer: an ES256 key from a `${NAME}` placeholder in the config, its public half at
    `/.well-known/jwks.json`.
 2. A session gets a JWT with `sub`=user, `sid`=session, `aud`=what the admin configured,
-   and 15-minute expiry, refreshed over the endpoint.
+   and 15-minute expiry, pushed in and refreshed by the launcher.
+   Each key has a `kid`; on rotation the old key stays published until its last token
+   expires (N3).
 3. Vault's JWT auth method trusts the issuer and maps `sub` to a policy. Vault's database
    engine then hands out a temporary Postgres or Oracle user.
 
@@ -101,7 +130,9 @@ and when it expires, and never returned to a session.
 
 ## Order and decisions needed
 
-1. **A, Kerberos.** The ticket's path, and tmpfs against home (an ADR-0006 note).
+0. **Delivery.** Push through an exec with stdin (a backend interface change), or the
+   rejected endpoint with an ADR-0015 amendment.
+1. **A, Kerberos.** The ticket under the home, and the reach trade-off above.
 2. **C, session identity.** The issuer key, as a `${NAME}` placeholder (ADR-0018).
 3. **B, Entra.** A schema change for encrypted refresh tokens: ask first.
 
