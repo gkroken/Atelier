@@ -1,0 +1,17 @@
+# Checksums of Posit's R builds (cdn.posit.co/r/<os>/pkgs/), which R_EXTRA_VERSIONS
+# installs in the VS Code image: a version not listed here stops the build. To add one,
+# download the .deb from the URL the build names and append its line:
+#   sha256sum r-4.4.2_1_amd64.deb   # then: <hash>  ubuntu-2404/r-4.4.2_1_amd64.deb
+# Computed on 2026-12-11 from cdn.posit.co over HTTPS.
+8449424ad6703b6cf3665021371da1abd4778d2d800e19c834921ccf19f9f128  ubuntu-2404/r-4.5.2_1_amd64.deb
+42bb8ddcfe208575e6e403f85f026eb0e87e63c4db569534392578eb663949d3  ubuntu-2404/r-4.5.2_1_arm64.deb
+74b4c61b576b5b30dbfea6729d2d52d552111a5cea079cd97d669efca69e2e35  ubuntu-2404/r-4.4.3_1_amd64.deb
+c3a51e1ff0f1ae7227f92facdab453e5a6aa9d824d9231f71614509c5b878bbd  ubuntu-2404/r-4.4.3_1_arm64.deb
+f1a4c4d4c36f7e8ddd67fd2abf2019f15e4c05e20ecc22d4c1890d64692b9ab5  ubuntu-2404/r-4.3.3_1_amd64.deb
+f8d181ba52158a86284def7abb68b7273d5e09f8e1d3337ba33607c19388d5a4  ubuntu-2404/r-4.3.3_1_arm64.deb
+f4ffcb56f031c0a5b228c5b19e007ca68a38062425bed6866bc481942fa44b29  ubuntu-2404/r-4.2.3_1_amd64.deb
+a569c9433955649e7586110741cb7582c0d4d7d945c0b86d60d12007bd64dbeb  ubuntu-2404/r-4.2.3_1_arm64.deb
+a5917bbe508589f73ce5ff14d6712fc266a59b7a2ee424c92cca73273ba18c7b  ubuntu-2404/r-4.1.3_1_amd64.deb
+d725e2b4fd20934a895697a9df712ae08da97980aa2430e34b54de7614ee53ad  ubuntu-2404/r-4.1.3_1_arm64.deb
+7a8205a30f2de576dbd690c34adca1124a48a7e04e2f9272f8bd31359d6fc50f  ubuntu-2404/r-4.0.5_1_amd64.deb
+13a393810fae251a7550ffc99be7125ed9d79e8adfaa4afb10e7f236dc168928  ubuntu-2404/r-4.0.5_1_arm64.deb

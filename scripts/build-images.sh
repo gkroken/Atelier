@@ -17,7 +17,9 @@
 #   QUARTO         0 leaves Quarto and its extension out of the VS Code image
 #                  (default 1)
 #   R_EXTRA_VERSIONS  more R versions for the VS Code image, beside its own, in
-#                  /opt/R/<version> (space-separated, e.g. "4.4.3 4.3.3"; default none)
+#                  /opt/R/<version> (space-separated, e.g. "4.4.3 4.3.3"; default none).
+#                  Each must have a checksum in images/code-server/r-versions.sha256
+#                  (4.0.5, 4.1.3, 4.2.3, 4.3.3, 4.4.3 and 4.5.2 do, for Ubuntu 24.04)
 #   KRARKODE_VSIX  a local krarkode .vsix for the VS Code image, instead of the pinned
 #                  release (to try a build of github.com/gkroken/krarkode)
 #   BUILD_NETWORK  docker build --network (e.g. host, where containers' own network

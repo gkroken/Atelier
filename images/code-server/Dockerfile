@@ -113,19 +113,27 @@ RUN if [ "$R" = 1 ]; then cat /tmp/atelier-r/atelier-activity.R /tmp/atelier-r/a
 # workspace brought back after a suspend); packages go to each version's own user
 # library (~/R/<platform>-library/<x.y>), so a build for one R never loads in another;
 # the image's site library is built for its own R and isn't on their path.
-# Space-separated versions ("4.4.3 4.3.3"); empty: none.
+# Space-separated versions ("4.4.3 4.3.3"); empty: none. Each download must match its
+# line in r-versions.sha256 (Posit publishes no checksums); a version with no line there
+# stops the build, and the file says how to add one.
 ARG R_EXTRA_VERSIONS=
+COPY code-server/r-versions.sha256 /tmp/r-versions.sha256
 RUN if [ "$R" = 1 ] && [ -n "$R_EXTRA_VERSIONS" ]; then \
       set -e; . /etc/os-release; os="ubuntu-$(echo "$VERSION_ID" | tr -d .)"; arch=$(dpkg --print-architecture); \
       apt-get update; \
       for v in $R_EXTRA_VERSIONS; do \
+        deb="$os/r-${v}_1_${arch}.deb"; \
+        sum=$(awk -v f="$deb" '$2 == f { print $1 }' /tmp/r-versions.sha256); \
+        [ -n "$sum" ] || { echo "R $v: no checksum for $deb in images/code-server/r-versions.sha256 (see its header)" >&2; exit 1; }; \
         curl -fsSL -o "/tmp/r-$v.deb" "https://cdn.posit.co/r/$os/pkgs/r-${v}_1_${arch}.deb"; \
+        echo "$sum  /tmp/r-$v.deb" | sha256sum -c --quiet; \
         apt-get install -y --no-install-recommends "/tmp/r-$v.deb"; rm "/tmp/r-$v.deb"; \
         cp /usr/local/lib/R/etc/Rprofile.site "/opt/R/$v/lib/R/etc/Rprofile.site"; \
         "/opt/R/$v/bin/R" --version | head -1; \
       done; \
       rm -rf /var/lib/apt/lists/*; \
-    fi
+    fi; \
+    rm -f /tmp/r-versions.sha256
 
 # Python for VS Code: Ubuntu's Python 3 with venv and pip, and "python" as a command
 # (python-is-python3: Ubuntu otherwise has only python3, so "python script.py" in a
