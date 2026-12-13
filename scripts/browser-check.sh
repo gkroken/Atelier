@@ -17,6 +17,11 @@
 #       Ctrl+Shift+S and Quarto's R cells still run in krarkode's Console, and vscode-R
 #       neither starts its language server nor asks to install one. Then the keys
 #       again as a Mac browser (Cmd+Enter, Option+Enter, Cmd+Shift+S).
+#   FLOWS=multi scripts/browser-check.sh
+#       One user's four sessions at once, in both site images (scripts/browser/multi.py):
+#       VS Code on two projects and twice on one, RStudio on it too, all running R. Each
+#       keeps its own R, variables, plots, jobs and project R choice; one busy or
+#       suspended session doesn't hold up the others. Session cap 4 for this flow.
 #   FLOWS=shiny scripts/browser-check.sh
 #       A Shiny app in RStudio and in VS Code, through Atelier's session URL: the app
 #       opens, and its websocket works (an input changes an output). Uses the newest
@@ -57,13 +62,19 @@ case $flows in
     vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=$rstudio; script=scripts/browser/shiny.py; name=browser-shiny
     docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
+  multi)
+    # Both site images: one user's four sessions at once (three VS Code, one RStudio).
+    rstudio=${RSTUDIO_IMAGE:-$(newest atelier/rstudio)}
+    vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
+    image=$vscode; script=scripts/browser/multi.py; name=browser-multi; cap=4
+    docker image inspect "$rstudio" >/dev/null 2>&1 || { echo "$name: skipped (${rstudio:-atelier/rstudio} not on this host)"; exit 0; } ;;
   project)
     [ -d "$HOME/${ATELIER_CHECK_PROJECT:-/nonexistent}" ] || { echo "browser: FLOWS=project needs ATELIER_CHECK_PROJECT, a folder in your home" >&2; exit 2; }
     rstudio=${RSTUDIO_IMAGE:-$(newest atelier/rstudio)}
     vscode=${VSCODE_IMAGE:-$(newest atelier/code-server)}
     image=$rstudio; script=scripts/browser/project.py; name=browser-project
     docker image inspect "$vscode" >/dev/null 2>&1 || { echo "$name: skipped (${vscode:-atelier/code-server} not on this host)"; exit 0; } ;;
-  *) echo "browser: FLOWS is main, vscode, vscode-r, shiny or project, not $flows" >&2; exit 2 ;;
+  *) echo "browser: FLOWS is main, vscode, vscode-r, shiny, multi or project, not $flows" >&2; exit 2 ;;
 esac
 log=.logs/$name.log
 
@@ -140,7 +151,7 @@ admin:
   groups: ["$(id -gn)"]
   showSessionOutput: true
 limits:
-  sessions: 2
+  sessions: ${cap:-2}
   profiles:
     - {name: small, title: Small, cpus: 1, memory: 2GiB, everyone: true}
     - {name: medium, title: Medium, cpus: 2, memory: 4GiB, everyone: true}
