@@ -105,6 +105,25 @@ cleanup() {
   rm -rf "$work"
   # The check's own folder, made below; the VS Code flow leaves a .venv in it.
   case ${folder:-} in "$HOME"/.cache/atelier-browser-check-[0-9]*) rm -rf -- "$folder" ;; esac
+  # krarkode keeps each project's chosen R in the home (r-versions.json, keyed by
+  # folder): drop the check folders' entries whose folder is gone, this run's and any an
+  # earlier run left (atelier-33bd610-N2). Written as krarkode does: a temporary file,
+  # renamed into place.
+  python3 - "$HOME/.local/share/krarkode/r-versions.json" "$HOME/.cache/atelier-browser-check-" <<'PY' 2>/dev/null || true
+import json, os, sys
+store, prefix = sys.argv[1], sys.argv[2]
+try:
+    chosen = json.load(open(store))
+except (OSError, ValueError):
+    sys.exit(0)
+if not isinstance(chosen, dict):
+    sys.exit(0)
+kept = {k: v for k, v in chosen.items() if not (k.startswith(prefix) and not os.path.isdir(k))}
+if len(kept) != len(chosen):
+    with open(store + ".tmp", "w") as f:
+        json.dump(kept, f, indent=2)
+    os.replace(store + ".tmp", store)
+PY
 }
 trap cleanup EXIT
 

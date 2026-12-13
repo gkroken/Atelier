@@ -45,24 +45,46 @@ def wait_file(path, seconds=60):
     return None
 
 
-def start_in(ctx, pg, ide, sub):
-    """Starts a session of ide on ~/<check folder>/<sub>; its tab, or None."""
+def launch(ctx, pg, ide, sub):
+    """Clicks Start for a session of ide on ~/<check folder>/<sub> and returns its new
+    tab at once, without waiting for the IDE (so several start together); None if the
+    click fails."""
     try:
         pg.goto(main + "/")
         pg.click("a:has-text('New session')")
         pg.wait_for_selector("dialog[open] form[action='/start']")
         pg.check(f"input[name=ide][value={ide}]")
         pg.fill("dialog input[name=folder]", f"~/{os.environ['ATELIER_CHECK_FOLDER']}/{sub}")
-        if ide == "code-server":
-            return open_ide(ctx, lambda: pg.click("button:has-text('Start session')"))
         with ctx.expect_page() as opened:
             pg.click("button:has-text('Start session')")
-        tab = opened.value
-        tab.wait_for_selector("#rstudio_console_input", timeout=240000)
-        tab.wait_for_timeout(3000)
+        return opened.value
+    except Exception as e:
+        print("note: the session didn't start:", repr(e)[:300], flush=True)
+        return None
+
+
+def ready(tab, ide):
+    """Waits until the IDE in tab is up (VS Code: with the folder trusted, as open_ide
+    does); the tab, or None."""
+    if tab is None:
+        return None
+    try:
+        tab.wait_for_url(re.compile(re.escape(sessions) + r"/s/([a-z0-9]+)/"), timeout=240000)
+        if ide == "rstudio":
+            tab.wait_for_selector("#rstudio_console_input", timeout=240000)
+            tab.wait_for_timeout(3000)
+            return tab
+        tab.wait_for_selector(".monaco-workbench .statusbar", timeout=240000)
+        tab.bring_to_front()
+        tab.wait_for_timeout(5000)  # extensions settle
+        if tab.locator(".statusbar-item:has-text('Restricted Mode')").count():
+            tab.locator(".statusbar-item:has-text('Restricted Mode')").first.click()
+            tab.locator(".workspace-trust-editor .monaco-button:has-text('Trust')").first.click()
+            tab.wait_for_timeout(3000)
+            tab.keyboard.press("Control+W")
         return tab
     except Exception as e:
-        print("note: the session didn't open:", repr(e)[:300], flush=True)
+        print(f"note: the {ide} session didn't open:", repr(e)[:300], flush=True)
         return None
 
 
@@ -217,10 +239,11 @@ with sync_playwright() as p:
                     f'writeLines(paste(Sys.getpid(), {MINE}), "{path}/after-{label}")\n')
 
     # Four sessions at once: three VS Code, one RStudio.
-    tabs = {}
-    for label, ide, sub in (("a", "code-server", "p1"), ("b", "code-server", "p2"),
-                            ("c", "code-server", "p1"), ("d", "rstudio", "p1")):
-        tabs[label] = start_in(ctx, pg, ide, sub)
+    # All four Start clicks first (a few seconds apart, the form's round trip), then wait
+    # for each IDE: their containers and IDEs start together (atelier-33bd610-N1).
+    plan = (("a", "code-server", "p1"), ("b", "code-server", "p2"), ("c", "code-server", "p1"), ("d", "rstudio", "p1"))
+    launched = {label: launch(ctx, pg, ide, sub) for label, ide, sub in plan}
+    tabs = {label: ready(launched[label], ide) for label, ide, _ in plan}
     check("four sessions start at once: VS Code on p1, p2 and p1 again, RStudio on p1",
           all(tabs.values()), str({k: bool(v) for k, v in tabs.items()}))
     if not all(tabs.values()):
